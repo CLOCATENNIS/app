@@ -264,7 +264,8 @@ function classements(c) {
   if (!nivs.length) { c.innerHTML = '<div class="card empty">Pas encore de résultat.</div>'; return; }
   if (nivs.indexOf(CH.nivCl) < 0) CH.nivCl = nivs[0];
   var n = CH.nivCl, cl = R.classement[n] || [];
-  var h = '<div class="chips" style="margin-bottom:12px">' + nivs.map(function (x) { return '<button class="chip' + (x === n ? ' on' : '') + '" data-chn="' + x + '">' + esc(x) + '</button>'; }).join('') + '</div>';
+  var h = COACH ? '' : envoiCarte(R);
+  h += '<div class="chips" style="margin-bottom:12px">' + nivs.map(function (x) { return '<button class="chip' + (x === n ? ' on' : '') + '" data-chn="' + x + '">' + esc(x) + '</button>'; }).join('') + '</div>';
   h += '<div class="card" style="margin-bottom:12px"><b>Classement aux points · ' + esc(n) + '</b>' + cl.map(function (x) {
     return '<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)"><span style="width:26px;font-weight:700">' + (x.rang === 1 ? '🥇' : x.rang === 2 ? '🥈' : x.rang === 3 ? '🥉' : x.rang) + '</span><div style="flex:1;min-width:0"><b class="small">' + esc(nom(x.pid)) + '</b><div class="xs mut">' +
       defisActifs().filter(function (d) { return x.detail[d.k]; }).map(function (d) { var v = x.detail[d.k]; return esc(d.nom.split(' ')[0]) + ' ' + esc(M().fmt(d, v.val)) + ' (' + v.pts + ')'; }).join(' · ') + '</div></div><b style="font-size:18px">' + x.points + '</b><span class="xs mut">pts</span></div>';
@@ -275,12 +276,59 @@ function classements(c) {
   }).join('') + '</div>';
   c.innerHTML = h;
   all('[data-chn]', c).forEach(function (b) { b.onclick = function () { CH.nivCl = b.dataset.chn; classements(c); }; });
+  if (!COACH) envoiLier(c, R);
+}
+
+// ---------- Envoi des points au classement CLOC'ARENA Tweener (direction) ----------
+// Une ligne BONUS par joueur = total de ses points du challenge (meilleur résultat de chaque défi, tous niveaux confondus).
+function envoiTotaux(R) {
+  var T = {};
+  Object.keys(R.classement).forEach(function (n) {
+    R.classement[n].forEach(function (x) {
+      var t = T[x.pid] || (T[x.pid] = { pid: x.pid, points: 0, det: [] });
+      t.points += x.points;
+      defisActifs().forEach(function (d) { var v = x.detail[d.k]; if (v && v.pts) t.det.push(d.nom.split(' ')[0] + ' ' + v.pts); });
+    });
+  });
+  return Object.keys(T).map(function (k) { return T[k]; }).filter(function (t) { return t.points > 0; });
+}
+function envoiCarte(R) {
+  var e = CH.c.envoye_le;
+  if (e) {
+    var nb = ((CH.c.envoi || {}).points || []).length;
+    return '<div class="card stack" style="gap:8px;margin-bottom:12px;border-left:4px solid var(--ok)"><b>✅ Points envoyés au classement CLOC\'ARENA Tweener</b>' +
+      '<span class="small">Le ' + esc(new Date(e).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) + ' à ' + esc(new Date(e).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) + ' · ' + nb + ' joueur' + (nb > 1 ? 's' : '') + ' (une ligne BONUS chacun).</span>' +
+      '<span class="mut xs">Tu changes un palier ou un résultat ? Annule l\'envoi, puis renvoie : les points du classement seront recalculés.</span>' +
+      '<button class="btn sm ko" id="ch-annuler-envoi" style="align-self:flex-start">Annuler l\'envoi</button></div>';
+  }
+  var T = envoiTotaux(R), tot = T.reduce(function (a, t) { return a + t.points; }, 0);
+  return '<div class="card stack" style="gap:8px;margin-bottom:12px"><b>Envoyer au classement CLOC\'ARENA Tweener</b>' +
+    '<span class="small">Chaque joueur reçoit ses points du challenge en bonus dans le classement Tweener : ' + T.length + ' joueur' + (T.length > 1 ? 's' : '') + ', ' + tot + ' points au total.</span>' +
+    '<span class="mut xs">Vérifie d\'abord tes paliers dans « Défis et paliers ». Les séances du challenge sont déjà comptées en participation : rien n\'est ajouté de ce côté. L\'envoi peut être annulé.</span>' +
+    '<button class="btn" id="ch-envoyer" style="align-self:flex-start"' + (T.length ? '' : ' disabled') + '>Envoyer au classement</button></div>';
+}
+function envoiLier(c, R) {
+  if ($('ch-envoyer')) $('ch-envoyer').onclick = function () {
+    var T = envoiTotaux(R), tot = T.reduce(function (a, t) { return a + t.points; }, 0);
+    if (!confirm('Envoyer les points de la ' + CH.c.titre + ' au classement CLOC\'ARENA Tweener ?\n\n' + T.length + ' joueurs, ' + tot + ' points au total.\nLes familles verront le classement bouger (et les nouveaux n°1 seront prévenus).')) return;
+    var data = { bonus: T.map(function (t) { return { p: t.pid, points: t.points, motif: CH.c.titre + ' : ' + t.det.join(', ') }; }) };
+    var b = this; b.disabled = true;
+    q(sb.rpc('challenge_envoyer', { p_id: CH.c.id, p_data: data })).then(function (r) { toast('Envoyé : ' + r.joueurs + ' joueurs, ' + r.points + ' points'); return charger(); }).then(function () { vue(CH.box); })
+      .catch(function (e) { b.disabled = false; err('Envoi impossible')(e); });
+  };
+  if ($('ch-annuler-envoi')) $('ch-annuler-envoi').onclick = function () {
+    if (!confirm('Retirer du classement CLOC\'ARENA Tweener tous les points envoyés pour ce challenge ?')) return;
+    var b = this; b.disabled = true;
+    q(sb.rpc('challenge_annuler_envoi', { p_id: CH.c.id })).then(function () { toast('Envoi annulé : points retirés du classement'); return charger(); }).then(function () { vue(CH.box); })
+      .catch(function (e) { b.disabled = false; err('Action impossible')(e); });
+  };
 }
 
 // ---------- Défis et paliers ----------
 function reglages(c) {
   var D = JSON.parse(JSON.stringify(CH.c.defis || [])), nr = CH.nivRg;
   var h = '<div class="card stack" style="margin-bottom:12px"><label class="l">Nom affiché<input class="f" id="ch-titre" value="' + esc(CH.c.titre) + '"></label>' +
+    (CH.c.envoye_le ? '<div class="small" style="color:var(--warn);font-weight:700">⚠ Points déjà envoyés au classement Tweener : après un changement, annule l\'envoi puis renvoie (onglet « Records et classements »).</div>' : '') +
     '<div class="sect" style="margin:0">Paliers de points</div><span class="mut xs">Un joueur marque les points du palier le plus haut atteint (le chrono doit être inférieur ou égal pour l\'étoile). Les paliers « Tous niveaux » servent quand un niveau n\'a pas les siens. Changer un palier recalcule tout le classement.</span>' +
     '<div class="chips">' + ['tous'].concat(M().NIVEAUX).map(function (x) { return '<button class="chip' + (x === nr ? ' on' : '') + '" data-chrn="' + x + '">' + (x === 'tous' ? 'Tous niveaux' : esc(x)) + '</button>'; }).join('') + '</div></div><div class="hub">';
   D.forEach(function (d, i) {
