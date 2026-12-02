@@ -20,12 +20,15 @@ Deno.serve(async (req) => {
     const secretCron = req.headers.get("x-cron-secret");
     let auteurId: string | null = null;
     let cronQuestionnaire = false;
+    let cronResultat = false; // résultat de double interne saisi ou validé : appelé automatiquement par la base
     if (secretCron) {
       const attendu = (await admin.rpc("reglage_prive", { c: "cron_secret" })).data as string;
-      if (!attendu || secretCron !== attendu || (b.mode !== "programme" && b.mode !== "questionnaire_rappel")) return json({ erreur: "non autorisé" }, 401);
+      if (!attendu || secretCron !== attendu || (b.mode !== "programme" && b.mode !== "questionnaire_rappel" && b.mode !== "resultat_double" && b.mode !== "resultat_valide")) return json({ erreur: "non autorisé" }, 401);
     }
     if (secretCron && b.mode === "questionnaire_rappel") {
       cronQuestionnaire = true; // rappel automatique la veille de la date limite
+    } else if (secretCron && (b.mode === "resultat_double" || b.mode === "resultat_valide")) {
+      cronResultat = true;
     } else if (secretCron) {
       const { data: m0 } = await admin.from("messages").select("auteur").eq("id", b.message_id).maybeSingle();
       if (!m0) return json({ erreur: "message introuvable" }, 404);
@@ -33,7 +36,7 @@ Deno.serve(async (req) => {
       b.mode = "message";
     }
     const jeton = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    const u = cronQuestionnaire ? { user: { id: "cron" } } : auteurId ? { user: { id: auteurId } } : (await admin.auth.getUser(jeton)).data;
+    const u = (cronQuestionnaire || cronResultat) ? { user: { id: "cron" } } : auteurId ? { user: { id: auteurId } } : (await admin.auth.getUser(jeton)).data;
     if (!u?.user) return json({ erreur: "non connecté" }, 401);
     const direction = async () => ((await admin.from("responsabilites").select("user_id").eq("role", "direction").is("groupe_id", null)).data || []).map((r) => r.user_id as string);
     let titre = String(b.titre || "CLOCA Tennis").slice(0, 80);
@@ -80,6 +83,43 @@ Deno.serve(async (req) => {
       texte = (jour + " · " + (ng.libelle || (ng.groupes ? ng.groupes.nom.replace(/^.*?·\s*/, "") : "")) + (abs.motif ? " · " + abs.motif : "")).slice(0, 200);
       url = "/app/gestion/#/nextgen";
       users = await direction();
+    } else if (b.mode === "resultat_double" || b.mode === "resultat_valide") {
+      // Double interne : résultat saisi (la direction est prévenue pour valider) ou validé (les joueurs du match sont prévenus)
+      if (!cronResultat) return json({ erreur: "non autorisé" }, 403);
+      const { data: r } = await admin.from("double_resultats").select("*").eq("id", b.resultat_id).maybeSingle();
+      if (!r) return json({ erreur: "résultat introuvable" }, 404);
+      if (r.statut !== (b.mode === "resultat_double" ? "en attente" : "validé")) return json({ envoyes: 0, appareils: 0 });
+      const { data: eqs } = await admin.from("double_equipes").select("id, joueur1, joueur2, personne1, personne2").in("id", [r.gagnant, r.perdant]);
+      const eq = (id: string) => (eqs || []).find((x) => x.id === id);
+      const nomEq = (id: string) => { const e = eq(id); return e ? e.joueur1 + (e.joueur2 ? " / " + e.joueur2 : "") : "?"; };
+      const score = r.forfait ? "par forfait" : (r.score || "");
+      if (b.mode === "resultat_double") {
+        titre = "Résultat à valider · Double interne";
+        texte = ((r.categorie || "") + (r.poule ? " poule " + r.poule : "") + " · " + nomEq(r.gagnant) + " bat " + nomEq(r.perdant) + " " + score + (r.saisi_nom ? " · saisi par " + r.saisi_nom : "")).slice(0, 200);
+        url = "/app/gestion/#/double";
+        b.tag = "double-resultats";
+        users = await direction();
+      } else {
+        titre = "Match validé ✅ · Double interne";
+        url = "/app/#/double";
+        const comptes = async (id: string) => {
+          const e = eq(id);
+          const pids = e ? [e.personne1, e.personne2].filter(Boolean) : [];
+          return pids.length ? (((await admin.rpc("comptes_concernes", { pids })).data || []) as { user_id: string; pour: string | null }[]) : [];
+        };
+        const gagnants = await comptes(r.gagnant), perdants = await comptes(r.perdant);
+        const txtG = ("🎉 Victoire contre " + nomEq(r.perdant) + " " + score + " · classement mis à jour").slice(0, 200);
+        const txtP = ("Match pris en compte : défaite contre " + nomEq(r.gagnant) + " " + score + " · classement mis à jour").slice(0, 200);
+        texte = txtG;
+        const ajouter = (cs: { user_id: string; pour: string | null }[], t: string) => cs.forEach((x) => {
+          if (perso[x.user_id]) return;
+          users.push(x.user_id);
+          perso[x.user_id] = (x.pour ? "Pour " + x.pour + " : " + t : t).slice(0, 200);
+        });
+        ajouter(gagnants, txtG);
+        ajouter(perdants, txtP);
+        b.tag = "double-valide-" + r.id;
+      }
     } else if (b.mode === "resa_double") {
       // Réservation d'un terrain pour un match du double interne
       const { data: r } = await admin.from("double_reservations").select("*").eq("id", b.reservation_id).maybeSingle();
@@ -128,7 +168,7 @@ Deno.serve(async (req) => {
     if (!users.length) return json({ envoyes: 0, appareils: 0 });
 
     // Cloche de l'appli : la notification est gardée pour chaque compte, même sans notifications activées sur le téléphone
-    const cleNotif = b.mode === "message" ? "msg:" + b.message_id : (b.mode === "questionnaire" || b.mode === "questionnaire_rappel") ? "q:" + b.questionnaire_id : null;
+    const cleNotif = b.mode === "message" ? "msg:" + b.message_id : (b.mode === "questionnaire" || b.mode === "questionnaire_rappel") ? "q:" + b.questionnaire_id : b.mode === "resultat_double" ? "double:resultats" : null;
     await admin.rpc("notif_ajouter", { users: [...new Set(users)], p_titre: titre, p_texte: texte, p_url: url, p_cle: cleNotif, perso });
 
     const abos: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }[] = [];
