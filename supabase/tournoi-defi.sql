@@ -148,6 +148,9 @@ drop policy if exists defi_envois_lecture on public.defi_envois;
 create policy defi_envois_lecture on public.defi_envois for select to authenticated using (prive.challenge_staff());
 
 revoke all on public.defi_catalogue, public.defi_baremes, public.defi_tournois, public.defi_espaces, public.defi_participants, public.defi_rencontres, public.defi_envois from anon;
+-- La base ne donne pas les droits par défaut aux nouvelles tables : les accorder explicitement (les règles ci-dessus limitent à l'équipe sportive)
+grant select, insert, update, delete on public.defi_catalogue, public.defi_baremes, public.defi_tournois, public.defi_espaces, public.defi_participants to authenticated;
+grant select on public.defi_rencontres, public.defi_envois to authenticated;
 
 -- Le code PIN de l'enseignant ne doit jamais sortir vers l'écran : il n'est lu que par l'équipe (table protégée ci-dessus)
 
