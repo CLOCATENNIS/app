@@ -15,7 +15,7 @@ const resultats = []; // { zone, page, ok, detail }
 const note = (zone, page, ok, detail = '') => { resultats.push({ zone, page, ok, detail }); console.log(`${ok ? '✅' : '❌'} ${zone} · ${page}${detail ? ' — ' + detail : ''}`); };
 
 // ---------- 1. Le code se lit sans erreur ----------
-const FICHIERS_JS = ['app/app.js', 'app/gestion/admin.js', 'app/sw.js'];
+const FICHIERS_JS = ['app/app.js', 'app/gestion/admin.js', 'app/sw.js', 'app/defi-moteur.js', 'app/gestion/defi.js'];
 for (const f of FICHIERS_JS) {
   try { new Function(readFileSync(join(RACINE, f), 'utf8')); note('Code', f, true); }
   catch (e) { note('Code', f, false, e.message); }

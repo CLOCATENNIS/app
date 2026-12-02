@@ -4063,6 +4063,7 @@ function pageCoach() {
   } else if (CO.tab === 'evts') {
     var du = debutJour(new Date()), au = new Date(du.getTime() + 35 * 864e5), l = evtsDuCoach(du, au);
     h += '<a class="ev" href="#/coach/challenge"><span class="bar" style="background:#7c3ce6"></span><div class="stack" style="flex:1"><b class="t">🏆 Challenge Week</b><span class="mut small">Présents, équipes par niveau et saisie des défis en direct</span></div><span class="mut">›</span></a>';
+    h += '<a class="ev" href="#/coach/defi"><span class="bar" style="background:#14427a"></span><div class="stack" style="flex:1"><b class="t">⚔️ Tournoi Défi</b><span class="mut small">Rencontres entre niveaux avec bonus et malus, tirage, écran du club</span></div><span class="mut">›</span></a>';
     h += '<a class="ev" href="#/coach/equipes"><span class="bar" style="background:var(--ac)"></span><div class="stack" style="flex:1"><b class="t">Rencontres par équipes</b><span class="mut small">Format Coupe Davis : compositions, scores, classement, bonus capitaine</span></div><span class="mut">›</span></a>';
     h += l.length ? l.map(carteEvtCoach).join('') : '<section class="card empty">Aucune séance ni événement à encadrer dans les 5 prochaines semaines.</section>';
   } else if (CO.tab === 'missions') h += '<div id="missions"><div class="skel"></div></div>';
@@ -4094,6 +4095,15 @@ function pageCoachChallenge() {
       chargerPers: function () { return q(sb.rpc('challenge_joueurs', { p_evenement: null })); } });
   });
   return '<div class="darkhead" style="background:linear-gradient(135deg,#5b3a86,#7c3ce6)"><div class="wrap">' + backLink('#/coach/evts', 'Séances et événements', true) + '<div class="kicker" style="margin-top:8px">ESPACE COACH · CLOC\'ARENA TWEENER</div><h1>Challenge Week</h1></div></div><main><div id="chw-box"><div class="skel"></div></div></main>';
+}
+// ---------- Tournoi Défi : espace coach — même module que la gestion (gestion/defi.js) ----------
+function pageCoachDefi(id) {
+  setTimeout(function () {
+    var box = $('dfi-box'); if (!box) return;
+    if (!window.gsDefi || !window.DefiMoteur) { box.innerHTML = '<section class="card empty">Module indisponible : recharge la page.</section>'; return; }
+    window.gsDefi(box, { coach: true, direction: !!S.isDir, sb: sb, q: q, esc: esc, toast: toast, $: $, id: id || null });
+  });
+  return '<div class="darkhead" style="background:linear-gradient(135deg,#14427a,#1a4f8f)"><div class="wrap">' + backLink('#/coach/evts', 'Séances et événements', true) + '<div class="kicker" style="margin-top:8px">ESPACE COACH</div><h1>Tournoi Défi</h1></div></div><main><div id="dfi-box"><div class="skel"></div></div></main>';
 }
 // ---------- Rencontres par équipes (format Coupe Davis) : espace coach ----------
 // 4 équipes, 5 tours : 3 tours de poule (chacun contre chacun), demi-finales 1er–4e et 2e–3e, puis finale et match pour la 3e place.
@@ -5429,6 +5439,7 @@ function render() {
   else if (p === 'coach') {
     if (peutModeCoach() && !enModeCoach()) { S.mode = 'coach'; localStorageSet('cloca-mode', S.user.id); } // entrer dans l'espace coach = passer en mode coach
     if (arg === 'challenge') { CO.tab = 'evts'; html = pageCoachChallenge(); actif = enModeCoach() ? 'coach/evts' : 'gestion'; }
+    else if (arg === 'defi') { CO.tab = 'evts'; html = pageCoachDefi(parts[2]); actif = enModeCoach() ? 'coach/evts' : 'gestion'; }
     else {
     if (enModeCoach() || arg) CO.tab = { evts: 1, groupes: 1, missions: 1, equipes: 1 }[arg] ? arg : 'jour';
     if (CO.tab !== 'equipes') EQ.form = null;

@@ -31,6 +31,7 @@ var MODULES = [
   ['nextgen', 'Next Gen', ['direction']],
   ['missions', 'Missions coachs', ['direction']],
   ['double', 'Double interne', ['direction']],
+  ['defi', 'Tournoi Défi', ['direction']],
   ['reseaux', 'Réseaux sociaux', ['direction', 'bureau', 'accueil']],
   ['presence', 'Présence au club', ['direction', 'bureau', 'accueil', 'cordeur']],
   ['equipe', 'Équipe du club', ['direction']],
@@ -47,6 +48,7 @@ var RUBRIQUES = [
   ['Agenda et activités', ['fetes', 'alaune', 'inscriptions'], 'agenda', 'cal', 'Événements (fête de Noël, tombola, stages, animations…), cartes à la une de l\'accueil et inscriptions à tout ce qui arrive.'],
   ['Adhérents', ['adherents', 'niveaux', 'groupes', 'adoc'], 'adherents', 'users', 'Fiches des adhérents, niveaux des joueurs, groupes et cours, mise à jour depuis ADOC.'],
   ['Compétitions', ['arena', 'double'], 'competitions', 'trophy', 'CLOC\'ARENA (Tweener, Masters, Versus : séances, inscriptions, résultats) et tournoi interne de double.'],
+  ['Tournoi Défi', ['defi'], 'defi', 'trophy', 'Rencontres entre niveaux différents, équilibrées par des bonus et des malus : joueurs, espaces de jeu, tirage, écran du club, points et export.'],
   ['Équipe pédagogique', ['nextgen', 'missions'], 'equipe', 'cap', 'Jeunes Next Gen et missions des coachs.'],
   ['Services du club', ['cordage', 'boutique', 'annonces', 'presence'], 'services', 'bag', 'Atelier cordage, boutique, stock et ardoise, petites annonces, présence au club.'],
   ['Administration', ['reglages', 'equipe', 'droits', 'acces', 'retours', 'historique'], 'admin', 'shield', 'Réglages de l\'appli, équipe du club (organigramme), rôles et accès, accès particuliers, idées et bugs des adhérents, historique de toutes les actions.']
@@ -57,7 +59,7 @@ var DESC_MOD = {
   reseaux: 'Mettre en avant des publications Instagram et Facebook.', accueilapp: 'Mot du club, ordre des blocs, raccourcis, partenaires et questions fréquentes de l\'appli.', annonces: 'Valider, créer et retrouver les petites annonces.', evenements: 'Organiser les séances CLOC\'ARENA : dates, groupes, places.',
   inscriptions: 'Voir les inscrits, les listes d\'attente et les paiements.', fetes: 'Fête de Noël, tombola, stages, animations et tournois : chaque catégorie a sa page.', presence: 'Indiquer si le club house est ouvert ou fermé.', adherents: 'Fiches des adhérents, familles, cotisations.',
   groupes: 'Groupes, niveaux CLOC\'ARENA et créneaux de cours.', adoc: 'Mettre à jour les adhérents depuis l\'export ADOC.', arena: 'Saisie des résultats, historique des matchs par jour et niveaux des joueurs.',
-  double: 'Équipes et poules du tournoi interne de double.', nextgen: 'Mini-coachs, coachs juniors et Next Gen : encadrements et absences.', missions: 'Confier des missions aux coachs et suivre ce qui est fait.',
+  double: 'Équipes et poules du tournoi interne de double.', defi: 'Préparer et piloter les Tournois Défi, gérer le catalogue de bonus, malus et formats, exporter les points.', nextgen: 'Mini-coachs, coachs juniors et Next Gen : encadrements et absences.', missions: 'Confier des missions aux coachs et suivre ce qui est fait.',
   cordage: 'Raquettes à corder, prêtes et à encaisser ; historique ; tarifs et cordages proposés.', boutique: 'Ventes, ardoise, stock de la vitrine et articles.', equipe: 'L\'organigramme : coachs, bureau, accueil. Les fonctions donnent automatiquement les bons accès.', acces: 'Cas particuliers : coach d\'un groupe CLOC\'ARENA, responsable d\'une animation…', retours: 'La boîte à idées et les bugs signalés par les adhérents depuis l\'appli.', historique: 'Tout ce qui a été ajouté, modifié ou supprimé.', reglages: 'Infos pratiques, horaires, textes du cordage, durée des annonces, terrains : tout ce que voient les familles.'
 };
 var ICG = {
@@ -1591,7 +1593,7 @@ function arLireScore(txt) {
 // Adresses : #/arena/<circuit> ou #/arena/<onglet>[/<id>] (onglets du Tweener).
 // ---------- Masters et Versus : chacun sa façon de fonctionner (notes Notion « Versus — cahier des charges V1 » et Masters) ----------
 var AR_ONGLETS = {
-  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes joueurs'], ['notifs', 'Notifications']],
+  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['defi', 'Tournoi Défi'], ['import', 'Importer des points'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes joueurs'], ['notifs', 'Notifications']],
   masters: [['classement', 'Classement ATP'], ['rush', 'Rush Points'], ['quetes', 'Quêtes'], ['saisir', 'Saisir un défi'], ['historique', 'Historique des défis'], ['joueurs', 'Participants'], ['finale', 'Tournoi final'], ['notifs', 'Notifications']],
   versus: [['joueurs', 'Joueurs par catégorie'], ['demandes', 'Demandes de terrain'], ['matchs', 'Matchs'], ['litiges', 'Litiges'], ['adoc', 'À saisir dans ADOC'], ['reglages', 'Réglages']]
 };
@@ -1943,6 +1945,8 @@ function vueArena(m, arg, suite) {
   if (AR.tab === 'affiches') return window.arAffiches ? window.arAffiches(box, { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Affiches indisponibles : recharge la page.</div>'); // affiches.js
   if (AR.tab === 'cartes') return window.arCartes ? window.arCartes(box, { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Cartes indisponibles : recharge la page.</div>'); // cartes.js
   if (AR.tab === 'notifs') return arNotifs(box, AR.circuit);
+  if (AR.tab === 'defi') return window.gsDefi ? window.gsDefi(box, { sb: sb, q: q, esc: esc, toast: toast, $: $, direction: true, contexte: 'tweener' }) : (box.innerHTML = '<div class="card empty">Tournoi Défi indisponible : recharge la page.</div>'); // defi.js
+  if (AR.tab === 'import') return window.gsDefiImport ? window.gsDefiImport(box, { sb: sb, q: q, esc: esc, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Import indisponible : recharge la page.</div>'); // defi.js
   if (AR.tab === 'challenge') return window.arChallenge ? window.arChallenge(box, { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Challenge Week indisponible : recharge la page.</div>'); // challenge.js
   if (AR.circuit === 'masters' && ['classement', 'joueurs', 'rush', 'quetes', 'finale'].indexOf(AR.tab) >= 0) return arMasters(box, AR.tab);
   var prep = Promise.all([
@@ -4620,7 +4624,12 @@ function vueAccueilApp(m, arg, O) {
   }).catch(function () { $('ac-l').innerHTML = '<div class="card empty">Impossible de charger les réglages de l\'accueil.</div>'; });
 }
 
-var VUES = { droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
+function vueDefi(m, id) {
+  m.innerHTML = entete('Tournoi Défi', 'Rencontres entre niveaux différents, équilibrées par des bonus et des malus. Les joueurs n\'utilisent pas leur téléphone : tout se pilote ici, dans l\'espace coach ou sur l\'écran du club.') + '<div id="dfi-box"></div>';
+  if (!window.gsDefi || !window.DefiMoteur) { $('dfi-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
+  window.gsDefi($('dfi-box'), { sb: sb, q: q, esc: esc, toast: toast, $: $, direction: aRole('direction'), id: id || null });
+}
+var VUES = { defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
 function router() {
   if (!A.user) return;
   fermer();
