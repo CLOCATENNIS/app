@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tournoi Défi · écran du club</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Écran du club (TV ou tablette) pour le Tournoi Défi : lisible de loin, gros boutons, les joueurs touchent l'écran eux-mêmes.
+   Aucun compte : l'écran est relié à un tournoi par un code donné dans la gestion. Toujours sombre. */
+:root{color-scheme:dark;--bg:#0d1117;--ink:#f4f6f8;--mute:#b9c2cc;--ball:#e4f24a;--card:rgba(255,255,255,.08);--line:rgba(255,255,255,.18);--ok:#3fbf7f;--ko:#ff8a7a;
+  --disp:"Barlow Condensed","Arial Narrow",sans-serif;--font:Barlow,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1a3550,transparent),var(--bg);color:var(--ink);font:17px/1.45 var(--font);min-height:100vh}
+h1,h2,h3{font-family:var(--disp);line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 18px;cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+select,input{min-height:48px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:0 12px;width:100%}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px max(2vw,16px)}
+.top h1{font-size:clamp(28px,3vw,44px);font-weight:800}.top h1 span{color:var(--ball)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.etat{font-size:14px;color:var(--mute)}.etat.ko{color:var(--ko);font-weight:600}
+.ens{background:var(--ball);color:#1b1f0a;border:0}
+main{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr);gap:18px;padding:0 max(2vw,16px) 24px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;align-content:start}
+.esp{border-radius:18px;background:var(--card);border:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+.esp.libre{border-style:dashed;background:transparent}.esp.att{border-color:var(--ball)}
+.esp .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.esp .h b{font-family:var(--disp);font-size:34px;line-height:1}.esp .h span{color:var(--mute);font-size:14px}
+.joueur{display:flex;align-items:center;gap:10px;font-family:var(--disp);font-weight:700;font-size:clamp(26px,2.2vw,34px);line-height:1.1}
+.vs{color:var(--ball);font-family:var(--disp);font-weight:800;font-size:20px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font:700 14px/20px var(--font);white-space:nowrap}
+.fmt{font-size:17px}.fmt b{color:var(--ball)}
+.h-l{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px}
+.tag{border-radius:10px;padding:3px 10px;font-weight:600;font-size:15px}.tag.bo{background:#1f5e3d}.tag.ma{background:#6e2620}.tag.co{background:#3b2f6e}
+.chrono{font-variant-numeric:tabular-nums;font-family:var(--disp);font-size:26px;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.col{display:flex;flex-direction:column;gap:14px}
+.box{border-radius:18px;background:var(--card);border:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+.box h2{font-size:28px}
+.gros{min-height:76px;font-family:var(--disp);font-size:32px;font-weight:800;background:var(--ball);color:#1b1f0a;border:0;width:100%}
+.moyen{min-height:60px;font-family:var(--disp);font-size:24px;font-weight:700;background:#fff;color:#111;border:0;width:100%}
+.noms{display:flex;flex-wrap:wrap;gap:8px}
+.nom{min-height:52px;font-size:19px;display:inline-flex;gap:8px;align-items:center}
+.nom small{color:var(--mute);font-weight:500}
+.mute{color:var(--mute)}.petit{font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:16px}td{padding:5px 4px;border-bottom:1px solid var(--line)}td.r{text-align:right}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:50}
+.dlg{background:#111a24;border:1px solid var(--line);border-radius:20px;max-width:760px;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px}
+.dlg h3{font-size:34px}
+.face{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;text-align:center}
+.face .joueur{justify-content:center;flex-direction:column;gap:6px}
+.alerte{background:rgba(228,242,74,.14);border:1px solid var(--ball);border-radius:12px;padding:10px 12px}
+.err{color:var(--ko);font-weight:600;min-height:22px}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.pad button{min-height:68px;font-size:28px;font-family:var(--disp)}
+.code{font-family:var(--disp);font-size:56px;letter-spacing:.18em;text-align:center;text-transform:uppercase}
+.relier{max-width:520px;margin:12vh auto;padding:0 16px;display:flex;flex-direction:column;gap:14px;text-align:center}
+.relier h1{font-size:46px}
+</style>
+</head>
+<body>
+<div class="relier" id="relier" hidden>
+  <h1>Tournoi <span style="color:var(--ball)">Défi</span></h1>
+  <p class="mute">Tape le code affiché dans la gestion (Tournoi Défi › Pilotage › Écran du club).</p>
+  <form id="fCode"><input id="iCode" class="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code de l'écran"></form>
+  <button class="gros" id="bRelier">Relier cet écran</button>
+  <div class="err" id="eCode" role="alert"></div>
+</div>
+<div id="app" hidden>
+  <div class="top"><h1 id="titre"></h1><div class="acts"><span class="etat" id="etat"></span><span class="etat" id="fin"></span><button id="bEns">🔒 Enseignant</button><button id="bMenu" aria-label="Réglages de l'écran">⚙</button></div></div>
+  <main><section class="grille" id="grille"></section>
+    <aside class="col">
+      <div class="box" id="actions"></div>
+      <div class="box"><div class="row"><h2>Je veux jouer</h2><span class="mute petit" id="nDispo"></span></div><span class="mute petit">Touche ton prénom.</span><div class="noms" id="dispo"></div><div id="pauses"></div></div>
+      <div class="box" id="classement" hidden></div>
+    </aside>
+  </main>
+</div>
+<div id="ov" class="ov" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="defi-moteur.js?v=202612021200"></script>
+<script>
+(function () {
+'use strict';
+var sb = window.supabase.createClient('https://ccvfdsriogqerdcopuuv.supabase.co', 'sb_publishable_01H1gmGMH3t4XLqD1EeTeg_ErdW1VvM', { auth: { persistSession: false } });
+var M = window.DefiMoteur, KEY = 'cloca-defi-ecran', cle = '', D = null, pin = '', pinJusqua = 0, timer = null, ouvert = false, sig = '';
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+function lsGet() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+function lsSet(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) { } }
+function ctx() { return { tournoi: D.tournoi, participants: D.participants, espaces: D.espaces, catalogue: D.catalogue, rencontres: D.rencontres }; }
+function part(id) { return M.participant(ctx(), id); }
+function item(id) { return D.catalogue.filter(function (c) { return c.id === id; })[0]; }
+function pill(n) { var c = M.COULEURS[n] || ['#ddd', '#222']; return '<span class="pill" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(n) + '</span>'; }
+function nom(p) { return esc(M.nomCourt(p)); }
+function ens() { if (pin && Date.now() > pinJusqua) pin = ''; return !!pin; }
+function etat(t, ko) { var e = $('etat'); e.textContent = t || ''; e.className = 'etat' + (ko ? ' ko' : ''); }
+function hm(t) { var d = new Date(t); return ('0' + d.getHours()).slice(-2) + 'h' + ('0' + d.getMinutes()).slice(-2); }
+function tags(l, desc) { return (l || []).map(function (x) { var c = x.type === 'bonus' ? 'bo' : x.type === 'malus' ? 'ma' : 'co'; return '<span class="tag ' + c + '">' + (x.type === 'bonus' ? '＋ ' : x.type === 'malus' ? '− ' : '• ') + esc(x.nom) + (desc && x.description ? ' <span class="mute petit">— ' + esc(x.description) + '</span>' : '') + '</span>'; }).join(''); }
+function ferme() { $('ov').hidden = true; ouvert = false; dessiner(); }
+function dialogue(html) { $('dlg').innerHTML = html; $('ov').hidden = false; ouvert = true; }
+$('ov').addEventListener('click', function (e) { if (e.target.id === 'ov' || e.target.closest('[data-x]')) ferme(); });
+
+// ----- Relier -----
+function relier(code) {
+  $('eCode').textContent = '';
+  sb.rpc('defi_cle_ecran', { p_code: code }).then(function (r) {
+    if (r.error || !r.data) { $('eCode').textContent = 'Code inconnu ou expiré : demande un nouveau code dans la gestion.'; return; }
+    cle = r.data; lsSet(cle); demarrer();
+  });
+}
+$('fCode').onsubmit = function (e) { e.preventDefault(); relier($('iCode').value.trim()); };
+$('bRelier').onclick = function () { relier($('iCode').value.trim()); };
+function oublier() { lsSet(''); cle = ''; D = null; clearInterval(timer); $('app').hidden = true; $('relier').hidden = false; $('iCode').value = ''; $('iCode').focus(); }
+
+// ----- Chargement (toutes les 2,5 s) -----
+function charger() {
+  return sb.rpc('defi_ecran', { p_cle: cle }).then(function (r) {
+    if (r.error) { if (/non relié/.test(r.error.message)) { oublier(); return; } etat('Connexion perdue : nouvel essai…', true); return; }
+    var s = JSON.stringify(r.data.rencontres) + JSON.stringify(r.data.participants) + JSON.stringify(r.data.tournoi) + JSON.stringify(r.data.espaces);
+    D = r.data; etat('');
+    if (s !== sig) { sig = s; if (!ouvert) dessiner(); }
+  }).catch(function () { etat('Connexion perdue : nouvel essai…', true); });
+}
+function demarrer() {
+  $('relier').hidden = true; $('app').hidden = false;
+  charger(); clearInterval(timer); timer = setInterval(function () { if (document.visibilityState === 'visible') charger(); tick(); }, 2500);
+  setInterval(tick, 1000);
+}
+function tick() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-depuis]'), function (el) { var s = Math.max(0, Math.floor((Date.now() - +el.dataset.depuis) / 1000)); el.textContent = Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); });
+  if (D && D.tournoi.fin_prevue) { var m = Math.round((+new Date(D.tournoi.fin_prevue) - Date.now()) / 60000); $('fin').textContent = m > 0 ? 'Fin dans ' + m + ' min' : 'Heure de fin atteinte'; }
+  $('bEns').textContent = ens() ? '🔓 Enseignant' : '🔒 Enseignant'; $('bEns').className = ens() ? 'ens' : '';
+}
+
+// ----- Affichage -----
+function dessiner() {
+  if (!D) return;
+  var X = ctx(), Rg = M.reglages(D.tournoi.reglages), S = M.stats(X), act = M.actives(X), fini = D.tournoi.statut === 'termine';
+  $('titre').innerHTML = esc(D.tournoi.titre) + ' <span>· défi</span>';
+  $('grille').innerHTML = D.espaces.map(function (e) {
+    var r = act.filter(function (x) { return x.espace_id === e.id; })[0], h = '<div class="h"><b>' + esc(M.codeEspace(e)) + '</b><span>' + esc(M.libelleEspace(e)) + '</span></div>';
+    if (!r) return '<div class="esp libre">' + h + '<span class="mute">' + (M.espaceLibre(X, e) ? 'Libre' : 'Bloqué (terrain entier occupé)') + '</span></div>';
+    var g = r.regles;
+    return '<div class="esp' + (r.statut === 'a_valider' ? ' att' : '') + '">' + h +
+      '<div class="joueur">' + pill(g.niveaux.a) + nom(part(r.a)) + '</div>' + (g.ha.length ? '<div class="h-l">' + tags(g.ha) + '</div>' : '') +
+      '<span class="vs">CONTRE</span><div class="joueur">' + pill(g.niveaux.b) + nom(part(r.b)) + '</div>' + (g.hb.length ? '<div class="h-l">' + tags(g.hb) + '</div>' : '') +
+      '<div class="fmt"><b>' + esc(g.format.nom) + '</b> · ' + esc(g.config.nom) + ((g.regles || []).length ? ' · ' + g.regles.map(function (x) { return esc(x.nom); }).join(', ') : '') + '</div>' +
+      (r.statut === 'a_valider' ? '<div class="alerte">En attente de l\'enseignant</div>' + (ens() ? '<div class="row"><button data-val="' + r.id + '">Valider</button><button data-ann="' + r.id + '">Refuser</button></div>' : '') :
+        '<div class="row"><span class="chrono" data-depuis="' + (+new Date(r.debut || Date.now())) + '">0:00</span><span class="row"><button data-res="' + r.id + '">Résultat</button>' + (ens() ? '<button data-ann="' + r.id + '">Annuler</button>' : '') + '</span></div>') + '</div>';
+  }).join('') || '<div class="esp libre"><span class="mute">Aucun espace de jeu dans ce tournoi.</span></div>';
+  $('actions').innerHTML = fini ? '<h2>Tournoi terminé</h2><span class="mute">Merci à tous ! VAMOS HR</span>' :
+    '<button class="gros" id="bTirer">🎲 Prochaine rencontre</button>' + (Rg.rotation === 'collectif' ? '<button class="moyen" id="bTour">Tour complet</button>' : '') + (ens() ? '<button id="bMain">Composer à la main</button>' : '');
+  var dispo = M.disponibles(X).sort(function (a, b) { return S[a.id].matchs - S[b.id].matchs || S[a.id].fin - S[b.id].fin; });
+  $('nDispo').textContent = dispo.length + ' disponible' + (dispo.length > 1 ? 's' : '');
+  $('dispo').innerHTML = dispo.map(function (p) { return '<button class="nom" data-joue="' + p.id + '">' + pill(p.niveau) + nom(p) + ' <small>' + S[p.id].matchs + ' m.</small></button>'; }).join('') || '<span class="mute">Tout le monde joue !</span>';
+  var pauses = D.participants.filter(function (p) { return p.statut === 'pause'; });
+  $('pauses').innerHTML = (ens() ? '<div class="row" style="margin-top:6px"><button data-ajout="1">＋ Ajouter un joueur</button>' + (dispo.length ? '<button data-pauses="1">Mettre en pause…</button>' : '') + '</div>' : '') +
+    (pauses.length ? '<p class="mute petit" style="margin:8px 0 4px">En pause : ' + pauses.map(function (p) { return ens() ? '<button class="nom" data-retour="' + p.id + '">▶ ' + nom(p) + '</button>' : nom(p); }).join(', ') + '</p>' : '');
+  if (Rg.classement) {
+    var L = M.classement(X, D.tournoi.bareme).filter(function (x) { return x.matchs; }).slice(0, 10);
+    $('classement').hidden = !L.length;
+    $('classement').innerHTML = '<h2>Classement</h2><table>' + L.map(function (x, i) { return '<tr><td>' + (i + 1) + '</td><td>' + pill(x.p.niveau) + ' ' + nom(x.p) + '</td><td class="r mute">' + x.v + ' V</td><td class="r"><b>' + x.pts + '</b> pts</td></tr>'; }).join('') + '</table>';
+  } else $('classement').hidden = true;
+  tick();
+}
+
+// ----- Proposition et lancement -----
+function proposer(verrous, mode, joueur) {
+  var p = M.proposer(ctx(), verrous || {}, { mode: mode });
+  if (p.erreur) { dialogue('<h3>Pas de rencontre possible</h3><p>' + esc(p.erreur) + '</p><button class="moyen" data-x>OK</button>'); return; }
+  p.mode = mode; montrer(p, verrous || {}, joueur);
+}
+// joueur : participant qui a lancé depuis son prénom (ses permissions décident de ce qu'il peut choisir)
+function montrer(p, V, joueur) {
+  var X = ctx(), pa = part(p.a), pb = part(p.b), e = D.espaces.filter(function (x) { return x.id === p.espace; })[0];
+  var peut = function (k) { return ens() || (joueur ? M.permission(X, joueur, k) : false); };
+  var detail = function (ids) { return ids.map(function (id) { return item(id) || {}; }); };
+  var sel = function (k, opts) { return '<select data-ch="' + k + '">' + opts + '</select>'; };
+  var h = '<h3>' + (p.mode === 'joueur' ? 'Ton défi' : 'Prochaine rencontre') + '</h3>' +
+    '<div class="face"><div class="joueur">' + pill(pa.niveau) + nom(pa) + '</div><span class="vs">CONTRE</span><div class="joueur">' + pill(pb.niveau) + nom(pb) + '</div></div>' +
+    (p.ha.length ? '<div class="h-l"><b>' + nom(pa) + '</b> ' + tags(detail(p.ha), true) + '</div>' : '') + (p.hb.length ? '<div class="h-l"><b>' + nom(pb) + '</b> ' + tags(detail(p.hb), true) + '</div>' : '') + (!p.ha.length && !p.hb.length ? '<div class="mute">Même niveau : pas de bonus ni de malus.</div>' : '') +
+    '<div class="fmt">Espace <b>' + esc(M.codeEspace(e)) + '</b> (' + esc(M.libelleEspace(e)) + ') · <b>' + esc((item(p.format) || {}).nom) + '</b> · ' + esc((item(p.config) || {}).nom) + '</div>' +
+    (p.alerteFin ? '<div class="alerte">Ce format risque de dépasser l\'heure de fin.</div>' : '');
+  var choix = [];
+  if (peut('choix_adversaire') && joueur) choix.push('<label class="mute petit">Adversaire' + sel('b', M.disponibles(X).filter(function (x) { return x.id !== joueur.id && M.ecart(x.niveau, joueur.niveau) <= M.reglages(D.tournoi.reglages).ecart_max; }).map(function (x) { return '<option value="' + x.id + '"' + (x.id === p.b || x.id === p.a && x.id !== joueur.id ? ' selected' : '') + '>' + nom(x) + ' · ' + esc(x.niveau) + '</option>'; }).join('')) + '</label>');
+  if (peut('choix_format')) choix.push('<label class="mute petit">Format' + sel('format', M.catalogue(X, 'format').map(function (f) { return '<option value="' + f.id + '"' + (f.id === p.format ? ' selected' : '') + '>' + esc(f.nom) + '</option>'; }).join('')) + '</label>');
+  if (peut('choix_espace')) choix.push('<label class="mute petit">Espace' + sel('espace', M.espacesLibres(X, p.config).map(function (x) { return '<option value="' + x.id + '"' + (x.id === p.espace ? ' selected' : '') + '>' + esc(M.codeEspace(x)) + '</option>'; }).join('')) + '</label>');
+  if (choix.length) h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">' + choix.join('') + '</div>';
+  h += '<div class="err" id="eLance" role="alert"></div><div class="row"><button data-x>Fermer</button><span class="row"><button id="bRel">🎲 Relancer</button><button class="moyen" id="bGo" style="width:auto;padding:0 28px">C\'est parti !</button></span></div>';
+  dialogue(h);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-ch]'), function (s) {
+    s.onchange = function () {
+      var k = s.dataset.ch, v = Object.assign({}, V); v[k] = s.value;
+      if (joueur) { v.a = joueur.id; }
+      if (k === 'b') { v.b = s.value; delete v.ha; delete v.hb; }
+      var np = M.proposer(ctx(), v, { mode: p.mode });
+      if (np.erreur) { $('eLance').textContent = np.erreur; return; }
+      np.mode = p.mode; montrer(np, v, joueur);
+    };
+  });
+  $('bRel').onclick = function () { var np = M.proposer(ctx(), V, { mode: p.mode }); if (np.erreur) { $('eLance').textContent = np.erreur; return; } np.mode = p.mode; montrer(np, V, joueur); };
+  $('bGo').onclick = function () {
+    var b = this; b.disabled = true;
+    sb.rpc('defi_ecran_lancer', { p_cle: cle, p: { a: p.a, b: p.b, espace: p.espace, format: p.format, config: p.config, ha: p.ha, hb: p.hb, regles: p.regles || [], mode: p.mode } }).then(function (r) {
+      if (r.error) { b.disabled = false; $('eLance').textContent = r.error.message; charger(); return; }
+      ferme(); charger();
+    });
+  };
+}
+function choixJoueur(id) {
+  var p = part(id); if (!p) return;
+  var X = ctx(), Rg = M.reglages(D.tournoi.reglages);
+  var adv = M.disponibles(X).filter(function (x) { return x.id !== id && M.ecart(x.niveau, p.niveau) <= Rg.ecart_max && M.configsPossibles(X, p.niveau, x.niveau).length; });
+  var libre = M.permission(X, p, 'choix_adversaire') || ens();
+  dialogue('<h3>' + nom(p) + ', à toi de jouer !</h3><button class="gros" id="bAuto">🎲 Trouve-moi un adversaire</button>' +
+    (libre ? '<p class="mute petit" style="margin:0">Ou choisis ton adversaire :</p><div class="noms">' + (adv.map(function (x) { return '<button class="nom" data-adv="' + x.id + '">' + pill(x.niveau) + nom(x) + '</button>'; }).join('') || '<span class="mute">Personne de compatible n\'est libre pour le moment.</span>') + '</div>' : '') +
+    '<button data-x>Fermer</button>');
+  $('bAuto').onclick = function () { proposer({ a: id }, 'joueur', p); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-adv]'), function (b) { b.onclick = function () { proposer({ a: id, b: b.dataset.adv }, 'joueur', p); }; });
+}
+
+// ----- Résultat -----
+function resultat(id) {
+  var r = D.rencontres.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  var Rg = M.reglages(D.tournoi.reglages), g = r.regles;
+  if (!Rg.ecran.saisie_resultat && !ens()) { demanderPin(function () { resultat(id); }); return; }
+  var opt = function (issue, v, txt, cl) { return '<button class="' + (cl || '') + '" data-is="' + issue + ':' + (v || '') + '" style="min-height:64px;font-size:20px">' + esc(txt) + '</button>'; };
+  dialogue('<h3>Résultat · ' + esc(M.codeEspace(D.espaces.filter(function (e) { return e.id === r.espace_id; })[0])) + '</h3>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' + opt('victoire', 1, g.noms.a + ' gagne', 'moyen') + opt('victoire', 2, g.noms.b + ' gagne', 'moyen') + '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">' + opt('egalite', null, 'Égalité') + opt('abandon', 2, 'Abandon de ' + g.noms.a) + opt('abandon', 1, 'Abandon de ' + g.noms.b) + opt('sans', null, 'Sans résultat') + '</div>' +
+    '<label class="mute petit">Score (facultatif)<input id="iScore" maxlength="40" placeholder="Ex. 7-5"></label><div class="err" id="eRes" role="alert"></div><button data-x>Fermer</button>');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-is]'), function (b) {
+    b.onclick = function () {
+      var v = b.dataset.is.split(':'); Array.prototype.forEach.call(document.querySelectorAll('[data-is]'), function (x) { x.disabled = true; });
+      sb.rpc('defi_ecran_saisir', { p_cle: cle, p_id: r.id, p_issue: v[0], p_vainqueur: v[1] ? +v[1] : null, p_score: $('iScore').value, p_version: r.version, p_pin: pin || null }).then(function (x) {
+        if (x.error) { $('eRes').textContent = x.error.message; if (/code enseignant/i.test(x.error.message)) pin = ''; Array.prototype.forEach.call(document.querySelectorAll('[data-is]'), function (y) { y.disabled = false; }); charger(); return; }
+        ferme(); charger();
+      });
+    };
+  });
+}
+
+// ----- Mode enseignant (code PIN du tournoi) -----
+function demanderPin(suite) {
+  var v = '';
+  var d = function () {
+    dialogue('<h3>Code enseignant</h3><div class="code">' + (v.replace(/./g, '•') || '&nbsp;') + '</div><div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, 'OK'].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join('') + '</div><button data-x>Fermer</button>');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-k]'), function (b) {
+      b.onclick = function () {
+        var k = b.dataset.k;
+        if (k === '⌫') v = v.slice(0, -1); else if (k === 'OK') { if (v.length < 4) return; pin = v; pinJusqua = Date.now() + 15 * 60000; ouvert = false; $('ov').hidden = true; if (suite) suite(); else dessiner(); return; } else if (v.length < 6) v += k;
+        d();
+      };
+    });
+  };
+  d();
+}
+function agir(id, action) {
+  sb.rpc('defi_ecran_agir', { p_cle: cle, p_id: id, p_action: action, p_data: null, p_pin: pin }).then(function (r) { if (r.error) { etat(r.error.message, true); if (/code/i.test(r.error.message)) pin = ''; } charger(); });
+}
+function joueurStatut(id, st) {
+  sb.rpc('defi_ecran_joueur', { p_cle: cle, p_pin: pin, p_participant: id, p_statut: st, p_ajout: null }).then(function (r) { if (r.error) { etat(r.error.message, true); if (/code/i.test(r.error.message)) pin = ''; } charger(); });
+}
+function ajoutJoueur() {
+  dialogue('<h3>Ajouter un joueur</h3><label class="mute petit">Prénom<input id="aP" maxlength="60"></label><label class="mute petit">Nom<input id="aN" maxlength="60"></label>' +
+    '<label class="mute petit">Niveau pour ce tournoi<select id="aL">' + M.NIVEAUX.map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label><div class="err" id="eA"></div><div class="row"><button data-x>Fermer</button><button class="moyen" id="bA" style="width:auto;padding:0 28px">Ajouter</button></div>');
+  $('bA').onclick = function () {
+    sb.rpc('defi_ecran_joueur', { p_cle: cle, p_pin: pin, p_participant: null, p_statut: 'actif', p_ajout: { prenom: $('aP').value, nom: $('aN').value, niveau: $('aL').value } }).then(function (r) { if (r.error) { $('eA').textContent = r.error.message; return; } ferme(); charger(); });
+  };
+}
+function choisirPause() {
+  var l = M.disponibles(ctx());
+  dialogue('<h3>Mettre en pause</h3><div class="noms">' + l.map(function (p) { return '<button class="nom" data-pz="' + p.id + '">⏸ ' + nom(p) + '</button>'; }).join('') + '</div><p class="mute petit">Un joueur qui part : mets-le en pause (il ne sera plus tiré).</p><button data-x>Fermer</button>');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-pz]'), function (b) { b.onclick = function () { ferme(); joueurStatut(b.dataset.pz, 'pause'); }; });
+}
+
+// ----- Événements -----
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || !D) return; var d = b.dataset;
+  if (b.id === 'bTirer') proposer({}, 'auto');
+  else if (b.id === 'bTour') tourComplet();
+  else if (b.id === 'bMain') proposer({}, 'manuel');
+  else if (b.id === 'bEns') { if (ens()) { pin = ''; dessiner(); } else demanderPin(); }
+  else if (b.id === 'bMenu') dialogue('<h3>Écran du club</h3><p class="mute">Cet écran est relié au tournoi « ' + esc(D.tournoi.titre) + ' ».</p><button id="bOubli">Délier cet écran</button><button data-x>Fermer</button>');
+  else if (b.id === 'bOubli') { ferme(); oublier(); }
+  else if (d.joue) choixJoueur(d.joue);
+  else if (d.res) resultat(d.res);
+  else if (d.val) agir(d.val, 'valider');
+  else if (d.ann) { if (ens()) agir(d.ann, 'annuler'); else demanderPin(function () { agir(d.ann, 'annuler'); }); }
+  else if (d.retour) joueurStatut(d.retour, 'actif');
+  else if (d.ajout) ajoutJoueur();
+  else if (d.pauses) choisirPause();
+});
+function tourComplet() {
+  var l = M.tour(ctx(), { mode: 'auto' });
+  if (!l.length) { dialogue('<h3>Pas de tour possible</h3><p>' + esc(M.proposer(ctx()).erreur || '') + '</p><button class="moyen" data-x>OK</button>'); return; }
+  dialogue('<h3>Tour complet · ' + l.length + ' rencontre' + (l.length > 1 ? 's' : '') + '</h3>' + l.map(function (p) {
+    var e = D.espaces.filter(function (x) { return x.id === p.espace; })[0];
+    return '<div class="fmt"><b>' + esc(M.codeEspace(e)) + '</b> · ' + nom(part(p.a)) + ' contre ' + nom(part(p.b)) + ' · ' + esc((item(p.format) || {}).nom) + '</div>';
+  }).join('') + '<div class="err" id="eT"></div><div class="row"><button data-x>Fermer</button><button class="moyen" id="bTG" style="width:auto;padding:0 28px">Lancer le tour</button></div>');
+  $('bTG').onclick = function () {
+    this.disabled = true; var ko = [];
+    l.reduce(function (pr, p) { return pr.then(function () { return sb.rpc('defi_ecran_lancer', { p_cle: cle, p: p }).then(function (r) { if (r.error) ko.push(r.error.message); }); }); }, Promise.resolve())
+      .then(function () { if (ko.length) { $('eT').textContent = ko.length + ' refusée(s) : ' + ko[0]; } else ferme(); charger(); });
+  };
+}
+
+// ----- Démarrage : code dans l'adresse, ou clé gardée sur l'appareil -----
+var url = new URLSearchParams(location.search).get('code');
+cle = lsGet();
+if (url) { history.replaceState(null, '', location.pathname); relier(url); }
+else if (cle) demarrer();
+else { $('relier').hidden = false; setTimeout(function () { $('iCode').focus(); }, 50); }
+})();
+</script>
+</body>
+</html>
