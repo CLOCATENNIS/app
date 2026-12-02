@@ -1,6 +1,6 @@
 // Service worker : les infos viennent toujours du réseau pour rester à jour.
 // La page d'accueil est gardée en réserve pour que l'appli s'ouvre même sans connexion.
-var CACHE='cloca-v103';
+var CACHE='cloca-v104';
 var SHELL=['./','index.html','app.js','confidentialite.html','manifest.webmanifest','icon-192.png','icon-512.png','logo.png','balle.png','cloche.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(SHELL)}).catch(function(){}));
@@ -35,7 +35,13 @@ self.addEventListener('notificationclick',function(e){
   e.notification.close();
   var url=(e.notification.data&&e.notification.data.url)||'/app/';
   e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(l){
-    for(var i=0;i<l.length;i++){if(l[i].url.indexOf('/app/')>=0&&'focus' in l[i]){l[i].navigate(url);return l[i].focus()}}
+    // Appli déjà ouverte : on la ramène devant et on lui dit d'aller à la bonne page
+    // (message à l'appli + navigation : sur iPhone, la navigation seule peut échouer sans rien dire)
+    for(var i=0;i<l.length;i++){if(l[i].url.indexOf('/app/')>=0&&'focus' in l[i]){
+      var c=l[i];try{c.postMessage({aller:url})}catch(x){}
+      var cible=new URL(url,self.location.origin).href,memePage=c.url.split('#')[0]===cible.split('#')[0]&&c.url.indexOf('/app/gestion')<0;
+      return c.focus().catch(function(){}).then(function(){if(!memePage&&c.navigate)return c.navigate(cible).catch(function(){})});
+    }}
     return self.clients.openWindow(url);
   }));
 });

@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
     let url = typeof b.url === "string" && b.url.startsWith("/app/") ? b.url : "/app/";
     let users: string[] = [];
     let perso: Record<string, string> = {}; // texte personnalisé par destinataire (messagerie)
+    const persoTitre: Record<string, string> = {}; // titre personnalisé par destinataire (questionnaire : « pour Emma »)
 
     if (b.mode === "questionnaire" || b.mode === "questionnaire_rappel") {
       // Questionnaire à remplir : familles des personnes concernées qui n'ont pas encore répondu
@@ -61,7 +62,12 @@ Deno.serve(async (req) => {
       texte = ("« " + qz.titre + " »" + (b.mode === "questionnaire_rappel" ? " · dernier jour demain" : limite ? " · avant le " + limite : "") + " · 1 minute dans l'appli").slice(0, 200);
       url = "/app/#/questionnaire/" + qz.id;
       users = ((cs || []) as { user_id: string; pour: string | null }[]).map((x) => x.user_id);
-      ((cs || []) as { user_id: string; pour: string | null }[]).forEach((x) => { if (x.pour) perso[x.user_id] = ("Pour " + x.pour + " : " + texte).slice(0, 200); });
+      // La notification dit pour qui : « Questionnaire pour Emma 📋 » (le texte de la cloche garde « Pour Emma : … »)
+      ((cs || []) as { user_id: string; pour: string | null }[]).forEach((x) => {
+        if (!x.pour) return;
+        perso[x.user_id] = ("Pour " + x.pour + " : " + texte).slice(0, 200);
+        persoTitre[x.user_id] = ((rappel ? "Rappel · questionnaire pour " : "Questionnaire pour ") + x.pour.replace(/, ([^,]*)$/, " et $1") + (rappel ? "" : " 📋")).slice(0, 80);
+      });
       if (b.mode === "questionnaire") await admin.from("questionnaires").update({ notifie_le: new Date().toISOString() }).eq("id", qz.id);
     } else if (b.mode === "message") {
       // Message de la messagerie : seul son auteur peut déclencher les notifications
@@ -180,7 +186,7 @@ Deno.serve(async (req) => {
 
     const cle = async (c: string) => (await admin.rpc("reglage_prive", { c })).data as string;
     webpush.setVapidDetails(await cle("vapid_sujet"), await cle("vapid_public"), await cle("vapid_prive"));
-    const corps = (uid: string) => JSON.stringify({ title: titre, body: perso[uid] || texte, url, tag: b.tag || undefined });
+    const corps = (uid: string) => JSON.stringify({ title: persoTitre[uid] || titre, body: persoTitre[uid] ? texte : perso[uid] || texte, url, tag: b.tag || undefined });
     let envoyes = 0;
     await Promise.all(abos.map(async (a) => {
       try {

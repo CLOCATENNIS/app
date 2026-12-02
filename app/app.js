@@ -5029,18 +5029,30 @@ function carteQuestionnairesAccueil() {
   var qui = aFaire.map(function (x) { var p = S.pers.filter(function (y) { return y.id === x.personne_id; })[0]; return p ? p.prenom : null; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
   return '<a class="card stack" href="#/questionnaire/' + ids[0] + '" style="gap:4px;text-decoration:none;color:inherit;border-left:4px solid var(--ac)"><span class="eyebrow">' + (ids.length > 1 ? ids.length + ' questionnaires à remplir' : 'Questionnaire à remplir') + '</span><b id="qst-acc-t">Réponds en 1 minute</b>' + (qui.length ? '<span class="mut small">Pour ' + esc(qui.join(', ')) + '</span>' : '') + '</a>';
 }
-function pageQuestionnaire(id) {
+function pageQuestionnaire(id, pour) {
   var h = '<div class="pagehead">' + backLink('#/accueil', 'Accueil') + '<h1 id="qa-t">Questionnaire</h1></div><main><div id="qa"><section class="card"><div class="skel"></div></section></div></main>';
-  setTimeout(function () { chargerQuestionnaire(id); });
+  setTimeout(function () { chargerQuestionnaire(id, pour, true); });
   return h;
 }
-function chargerQuestionnaire(id, choix) {
+function chargerQuestionnaire(id, choix, frais) {
   if (!S.user) { $('qa').innerHTML = '<section class="card stack"><b>Connecte-toi pour répondre</b><a class="btn" href="#/profil">Me connecter</a></section>'; return; }
-  var miens = (S.qst || []).filter(function (x) { return x.questionnaire_id === id; });
+  // Ouverture depuis une notification ou un lien : la liste des questionnaires de la famille est rechargée en même temps
+  // que le questionnaire (l'appli a pu rester ouverte depuis avant sa création). Tout part en parallèle : pas d'attente en plus.
+  var ids = (S.pers || []).map(function (p) { return p.id; });
   Promise.all([q(sb.from('questionnaires').select('*').eq('id', id).maybeSingle()), q(sb.from('questionnaire_questions').select('*').eq('questionnaire_id', id).order('ordre')),
-    miens.length ? q(sb.from('questionnaire_reponses').select('*').eq('questionnaire_id', id).in('personne_id', miens.map(function (x) { return x.personne_id; }))) : Promise.resolve([])]).then(function (r) {
-    var Q = r[0], QQ = r[1] || [], REP = r[2] || [];
-    if (!Q || !miens.length) { $('qa').innerHTML = '<section class="card empty">Ce questionnaire n\'est plus ouvert, ou il ne concerne personne de ta famille.</section>'; return; }
+    ids.length ? q(sb.from('questionnaire_reponses').select('*').eq('questionnaire_id', id).in('personne_id', ids)) : Promise.resolve([]),
+    frais ? chargerQuestionnaires() : Promise.resolve()]).then(function (r) {
+    var Q = r[0], QQ = r[1] || [], miens = (S.qst || []).filter(function (x) { return x.questionnaire_id === id; });
+    var REP = (r[2] || []).filter(function (y) { return miens.some(function (x) { return x.personne_id === y.personne_id; }); });
+    if (!$('qa')) return; // la personne a quitté la page entre-temps
+    if (!Q || !miens.length) {
+      var ferme = Q && (!Q.ouvert || (Q.date_limite && Q.date_limite < isoJour(new Date())));
+      if (Q) $('qa-t').textContent = Q.titre;
+      $('qa').innerHTML = ferme || !Q
+        ? '<section class="card empty">Ce questionnaire est fermé.</section>'
+        : '<section class="card stack" style="gap:10px"><b>Ce questionnaire ne concerne personne sur ce compte</b><span class="small mut">Tu es connecté avec ' + esc(S.user.email || 'ce compte') + '. Il est peut-être destiné à un enfant rattaché à un autre compte de la famille : connecte-toi avec ce compte, ou écris au club.</span><a class="btn ghost" href="#/accueil">Retour à l\'accueil</a></section>';
+      return;
+    }
     $('qa-t').textContent = Q.titre;
     var pid = choix && miens.some(function (x) { return x.personne_id === choix; }) ? choix : (miens.filter(function (x) { return !REP.some(function (y) { return y.personne_id === x.personne_id; }); })[0] || miens[0]).personne_id;
     var rep = REP.filter(function (y) { return y.personne_id === pid; })[0], V = rep ? rep.reponses || {} : {};
@@ -5407,6 +5419,8 @@ document.addEventListener('visibilitychange', function () {
   if (document.visibilityState !== 'visible' || !S.user) return;
   // Retour sur l'appli : les messages du club arrivés entre-temps apparaissent (onglet Messages, pastille)
   if (!S.apercu) chargerMessages().then(function () { var pg = document.body.getAttribute('data-page'); if (pg === 'messages' || pg === 'accueil') render(); });
+  // Un questionnaire envoyé pendant que l'appli dormait apparaît sur l'accueil au retour
+  if (!S.apercu) chargerQuestionnaires().then(function () { if (document.body.getAttribute('data-page') === 'accueil' && !S.accEd) render(); });
   chargerNotifs().then(function () { if (document.body.getAttribute('data-page') === 'notifs') render(); });
   var d = DISC.id && (S.discs || []).filter(function (x) { return x.id === DISC.id; })[0];
   if (d) discMarquerLu(d); else chargerDiscussions().then(function () { if (document.body.getAttribute('data-page') === 'accueil' || document.body.getAttribute('data-page') === 'discussions') render(); });
@@ -5453,7 +5467,7 @@ function render() {
   else if (p === 'discussion') { html = pageDiscussion(arg); actif = 'messages'; }
   else if (p === 'aide') { html = pageAide(); actif = 'profil'; }
   else if (p === 'message') { html = pageMessage(arg); actif = 'messages'; }
-  else if (p === 'questionnaire') { html = pageQuestionnaire(arg); actif = 'accueil'; }
+  else if (p === 'questionnaire') { html = pageQuestionnaire(arg, parts[2]); actif = 'accueil'; }
   else if (p === 'notifs') { html = pageNotifs(); actif = 'accueil'; setTimeout(lierNotifs); }
   else if (enModeCoach()) { location.replace('#/coach'); return; } // en mode coach, l'accueil est l'espace coach
   else { p = 'accueil'; html = pageAccueil(); actif = 'accueil'; setTimeout(function () { lierSel(); remplirPresence(); lierPart(); lierRaccourcis(); remplirReseaux(); resumeCoach(); lierAccueilAide(); setTimeout(guidesAuto, 400); }); }
@@ -5492,4 +5506,11 @@ function demarrer() {
 }
 demarrer();
 if ('serviceWorker' in navigator) window.addEventListener('load', function () { swEnregistrer().catch(function () { }); });
+// Clic sur une notification alors que l'appli est déjà ouverte : le service worker indique la page à ouvrir
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+  var u = e.data && e.data.aller; if (typeof u !== 'string' || u.indexOf('/app/') !== 0) return;
+  var h = u.indexOf('#') >= 0 ? u.slice(u.indexOf('#')) : '#/accueil';
+  if (location.pathname.indexOf('/app/gestion') === 0 || u.indexOf('/app/gestion') === 0) { if (location.pathname + location.hash !== u) location.href = u; return; }
+  if (location.hash === h) render(); else location.hash = h;
+});
 })();
