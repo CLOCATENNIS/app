@@ -601,6 +601,7 @@ $$;
 revoke all on function prive.defi_rang(text), prive.defi_verifier(public.defi_tournois, jsonb, uuid), prive.defi_creer(public.defi_tournois, jsonb, boolean),
   prive.defi_resultat(uuid, text, int, text, int), prive.defi_action(uuid, text, jsonb), prive.defi_par_cle(text), prive.defi_pin_ok(public.defi_tournois, text),
   prive.defi_points(jsonb, jsonb, boolean), prive.defi_inserer(text, uuid, text, text, date, jsonb, jsonb), prive.defi_matchs_tweener(public.defi_tournois) from public, anon, authenticated;
+grant execute on function prive.defi_rang(text) to authenticated, anon; -- utilisée par la contrainte sur le niveau des participants
 revoke all on function public.defi_lancer(uuid, jsonb), public.defi_saisir(uuid, text, int, text, int), public.defi_agir(uuid, text, jsonb), public.defi_code_ecran(uuid),
   public.defi_envoyer(uuid), public.defi_importer(text, text, date, jsonb, jsonb), public.defi_annuler_envoi(text), public.defi_joueurs(uuid) from public, anon;
 grant execute on function public.defi_lancer(uuid, jsonb), public.defi_saisir(uuid, text, int, text, int), public.defi_agir(uuid, text, jsonb), public.defi_code_ecran(uuid),
