@@ -654,7 +654,27 @@ function tuilesAccueil(cfg, dyn) {
   }).join('') + '</div>';
 }
 
+// Message important (actu « urgente ») : même mise en forme que la page Actu, replié sur quelques lignes avec « Lire la suite »
+function carteUrgent(u) {
+  var ouvert = S.urgentOuvert === u.id;
+  return '<div class="alert urgent urg' + (ouvert ? ' ouvert' : '') + '" data-urg="' + esc(u.id) + '">' + ic('alert', 20, '#fff') +
+    '<div class="stack" style="gap:6px;min-width:0;flex:1"><b style="font-size:17px;line-height:1.25">' + esc(u.titre) + '</b>' +
+    (u.texte ? '<div class="urg-txt small">' + parasTexte(u.texte) + '</div><button class="urg-plus" type="button" hidden>' + (ouvert ? 'Réduire ▴' : 'Lire la suite ▾') + '</button>' : '') + '</div></div>';
+}
+function lierUrgent() {
+  Array.prototype.forEach.call(document.querySelectorAll('.urg'), function (c) {
+    var t = c.querySelector('.urg-txt'), b = c.querySelector('.urg-plus'); if (!t || !b) return;
+    if (c.classList.contains('ouvert') || t.scrollHeight > t.clientHeight + 4) b.hidden = false; // bouton seulement si le texte dépasse
+    else c.classList.add('court');
+    b.onclick = function () {
+      var o = c.classList.toggle('ouvert'); S.urgentOuvert = o ? c.dataset.urg : null;
+      b.textContent = o ? 'Réduire ▴' : 'Lire la suite ▾';
+      if (!o) { var r = c.getBoundingClientRect(); if (r.top < 70) window.scrollBy(0, r.top - 80); }
+    };
+  });
+}
 function pageAccueil() {
+  setTimeout(lierUrgent);
   var urgent = (S.pubs || []).filter(function (p) { return p.urgent; })[0];
   var h = '<div class="hero"><div class="wrap"><div class="hero-row"><img class="logo" src="' + LOGO + '" alt="Logo CLOCA Tennis">' +
     '<div style="flex:1"><div class="hello">' + (S.user ? 'Bonjour' : 'Bienvenue au club') + '</div><div class="hello-name">' + esc(S.user ? nomAffiche() : 'CLOCA Tennis') + '</div></div>' + cloche() + '</div>' +
@@ -664,7 +684,7 @@ function pageAccueil() {
   var top = h, P = { presence: '', msg: '', disc: '', qst: carteQuestionnairesAccueil(), urgent: '', une: blocUne(une), fete: carteFeteAccueil(couvre.fetes) + carteAnimAccueil(couvre.evts), rdv: '', tiles: '', login: '', install: '', actu: '', reseaux: '<div id="reseaux"></div>', partners: '', mot: '' };
   var nl = nonLus();
   if (nl.length) P.msg = '<a class="card stack" href="#/' + (nl.length === 1 ? 'message/' + nl[0].messages.id : 'messages') + '" style="gap:4px;text-decoration:none;color:inherit;border-left:4px solid var(--ac)"><span class="eyebrow">' + (nl.length === 1 ? 'Nouveau message' : nl.length + ' nouveaux messages') + '</span><b>' + esc(nl[0].messages.titre) + '</b><span class="mut small">' + esc(nl[0].messages.expediteur) + (nl[0].pour ? ' · pour ' + esc(nl[0].pour) : '') + '</span></a>';
-  if (urgent) P.urgent = '<div class="alert urgent">' + ic('alert', 20, '#fff') + '<div class="stack"><b>' + esc(urgent.titre) + '</b>' + (urgent.texte ? '<span class="small" style="color:#fde3dc">' + esc(urgent.texte) + '</span>' : '') + '</div></div>';
+  if (urgent) P.urgent = carteUrgent(urgent);
 
   // Prochain rendez-vous
   var now = new Date(), fin = new Date(); fin.setDate(fin.getDate() + 45);
@@ -1664,6 +1684,11 @@ function clubActus() {
     (auto.length ? '<div class="dayhead">À ne pas manquer</div>' + auto.map(carteAuto).join('') : '') +
     (autres.length ? '<div class="dayhead">Dernières actus</div>' + autres.map(function (a) { return carteActu(a); }).join('') : '') + suivre();
 }
+// Texte d'une actu : paragraphes et listes numérotées (1️⃣, 2️⃣…) chacun sur sa ligne (page Actu et message important de l'accueil)
+function parasTexte(t) {
+  var texte = String(t || '').replace(/\s*([0-9]\uFE0F?\u20E3)/g, '\n$1').replace(/^\n+/, '');
+  return texte.split(/\n{2,}/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p style="margin:0 0 12px;white-space:pre-line">' + esc(p.trim()) + '</p>'; }).join('');
+}
 function pageActu(id) {
   var a = (S.pubs || []).filter(function (x) { return x.id === id; })[0];
   if (!a && !RECH['actu:' + id]) {
@@ -1674,9 +1699,7 @@ function pageActu(id) {
   }
   if (!a) return '<div class="pagehead">' + backLink('#/club/actus', 'Vie du club') + '</div><main><section class="card empty">Cette actu n\'est plus en ligne.</section></main>';
   var img = imgActu(a), link = safeUrl(a.lien);
-  // Texte : paragraphes et listes numérotées (1️⃣, 2️⃣…) chacun sur sa ligne
-  var texte = String(a.texte || '').replace(/\s*([0-9]\uFE0F?\u20E3)/g, '\n$1').replace(/^\n+/, '');
-  var paras = texte.split(/\n{2,}/).map(function (p) { return '<p style="margin:0 0 12px;white-space:pre-line">' + esc(p.trim()) + '</p>'; }).join('');
+  var paras = parasTexte(a.texte);
   return '<div class="darkhead"><div class="wrap">' + backLink('#/club/actus', 'Vie du club', true) +
     '<div class="kicker" style="margin-top:8px">' + esc(fmtJour(new Date(a.publie_le)).toUpperCase()) + '</div><h1 style="margin-top:6px">' + esc(a.titre) + '</h1></div></div><main>' +
     (img ? '<img src="' + esc(img) + '" alt="" style="width:100%;border-radius:16px" onerror="this.remove()">' : '') +
