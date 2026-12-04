@@ -1666,7 +1666,7 @@ function aNePasManquer() {
   (S.fetes || []).filter(function (f) { return f.actif && new Date(f.fin || f.debut) > now; }).forEach(function (f) {
     if (feteConcerne(f)) l.push({ d: new Date(f.debut), lien: '#/noel', k: f.inscription_ouverte ? 'Réponse attendue' : 'Fête du club', t: f.titre + ' · ' + fmtJour(new Date(f.debut)).toLowerCase(),
       s: f.inscription_ouverte ? 'Dis-nous si tu viens' : 'Toutes les infos' });
-    if (f.tombola_ouverte) l.push({ d: new Date(f.debut), lien: '#/noel/tombola', k: 'Tombola', t: '🎟️ Tickets en vente jusqu\'au ' + fmtCourt(new Date(f.debut)), s: (+f.prix_ticket) + ' € le ticket' + (f.carnet_nb ? ', ' + (+f.prix_carnet) + ' € les ' + f.carnet_nb : '') + ' · lots remis même si tu n\'es pas là au tirage' });
+    if (f.tombola_ouverte) l.push({ d: new Date(f.debut), lien: '#/noel/tombola', k: 'Tombola', t: '🎟️ Tickets en vente jusqu\'au ' + fmtCourt(new Date(f.debut)), s: texteFormules(f) + ' · lots remis même si tu n\'es pas là au tirage' });
   });
   (S.evts || []).filter(function (e) { return e.type !== 'seance' && inscOuverte(e); }).forEach(function (e) {
     l.push({ d: new Date(e.debut), lien: '#/evenement/' + e.id, k: 'Inscriptions ouvertes', t: e.titre, s: fmtJour(new Date(e.debut)) + (e.lieu ? ' · ' + e.lieu : '') });
@@ -1723,7 +1723,7 @@ function clubEvenements() {
       (f.inscription_ouverte ? '<span><span class="badge" style="background:var(--ok);color:#fff">Réponds dans l\'appli</span></span>' : '') + '</div></a>' });
     // La tombola a sa propre ligne : on peut prendre des tickets dès maintenant, jusqu'au tirage
     if (f.tombola_ouverte) it.push({ d: now, h: '<a class="ev" href="#/noel/tombola"><div class="datebox" style="background:var(--sun);color:#12304a"><span>' + esc(d.toLocaleDateString('fr-FR', { month: 'short' })) + '</span><b style="color:#12304a">' + d.getDate() + '</b></div><div class="stack" style="flex:1;min-width:0"><b>🎟️ Tombola · ' + esc(f.titre) + '</b>' +
-      '<span class="mut small">' + (+f.prix_ticket) + ' € le ticket' + (f.carnet_nb ? ', ' + (+f.prix_carnet) + ' € les ' + f.carnet_nb : '') + ' · tirage le ' + esc(fmtJour(d).toLowerCase()) + ', lots remis même aux absents</span><span><span class="badge" style="background:var(--ok);color:#fff">Tickets en vente jusqu\'au ' + d.getDate() + '</span></span></div></a>' });
+      '<span class="mut small">' + texteFormules(f) + ' · tirage le ' + esc(fmtJour(d).toLowerCase()) + ', lots remis même aux absents</span><span><span class="badge" style="background:var(--ok);color:#fff">Tickets en vente jusqu\'au ' + d.getDate() + '</span></span></div></a>' });
   });
   var pagesEnLigne = (S.fetes || []).filter(function (f) { return f.actif; }).map(function (f) { return f.edition; });
   (S.evts || []).filter(function (e) { return e.type !== 'seance' && e.statut !== 'annule' && new Date(e.fin || e.debut) >= now && !(e.fete_edition && pagesEnLigne.indexOf(e.fete_edition) >= 0); }).forEach(function (e) {
@@ -4802,7 +4802,23 @@ function feteJeton(ed) {
   }
   return j;
 }
-function prixTickets(f, n) { return Math.floor(n / f.carnet_nb) * f.prix_carnet + (n % f.carnet_nb) * f.prix_ticket; }
+// Tombola : formules du club (1 ticket, le carnet, puis les formules en plus réglées dans la gestion, ex. 7 pour 10 €, 15 pour 20 €).
+// Le prix d'un nombre de tickets = la combinaison de formules la moins chère (même calcul que la base : prive.tombola_montant).
+function formulesT(f) {
+  var l = [{ nb: 1, prix: +f.prix_ticket || 0 }];
+  if (+f.carnet_nb > 1) l.push({ nb: +f.carnet_nb, prix: +f.prix_carnet || 0 });
+  (Array.isArray(f.formules) ? f.formules : []).forEach(function (x) { if (x && +x.nb > 1) l.push({ nb: +x.nb, prix: +x.prix || 0 }); });
+  var u = {}; l.forEach(function (x) { if (!(x.nb in u) || x.prix < u[x.nb]) u[x.nb] = x.prix; });
+  return Object.keys(u).map(function (k) { return { nb: +k, prix: u[k] }; }).sort(function (a, b) { return a.nb - b.nb; });
+}
+function prixTickets(f, n) {
+  var fl = formulesT(f), b = [0];
+  for (var i = 1; i <= n; i++) { b[i] = Infinity; fl.forEach(function (x) { if (x.nb <= i && b[i - x.nb] + x.prix < b[i]) b[i] = b[i - x.nb] + x.prix; }); }
+  return Math.round(b[n] * 100) / 100;
+}
+// Plus de tickets pour le même prix ? (ex. 6 tickets = 10 € → 7 tickets = 10 €)
+function mieuxTickets(f, n) { var p = prixTickets(f, n), m = 0; for (var k = n + 1; k <= n + 20; k++) if (prixTickets(f, k) <= p + 0.001) m = k; return m; }
+function texteFormules(f) { return formulesT(f).map(function (x) { return x.nb === 1 ? euros(x.prix) + ' le ticket' : x.nb + ' pour ' + euros(x.prix); }).join(' · '); }
 function nomFamilleDefaut() {
   if (S.pers && S.pers.length) { var n = S.pers[0].nom || ''; return 'Famille ' + n.charAt(0) + n.slice(1).toLowerCase(); }
   if (S.compte && S.compte.nom_declare) return 'Famille ' + S.compte.nom_declare;
@@ -4927,7 +4943,7 @@ function blocInviter(f) {
 
 function blocTombola(f, lots, T, P, passe) {
   var h = '<section class="card stack" style="gap:12px" id="fete-tombola"><div class="stack" style="gap:4px"><b style="font-size:18px">🎟️ Tombola</b>' +
-    '<span class="small"><b>' + euros(f.prix_ticket) + ' le ticket</b> · <b>' + f.carnet_nb + ' tickets pour ' + euros(f.prix_carnet) + '</b></span>' +
+    '<span class="small">' + formulesT(f).map(function (x) { return '<b style="white-space:nowrap">' + (x.nb === 1 ? euros(x.prix) + ' le ticket' : x.nb + ' tickets = ' + euros(x.prix)) + '</b>'; }).join(' · ') + '</span>' +
     '<span class="mut small">Tirage pendant la fête. 100 % tennis !</span></div>';
   affichesA(f, 'tombola').forEach(function (a) { h += blocAffiche(a.url, a.titre || 'Affiche tombola', a.titre || 'Affiche de la tombola'); });
   h += '<div class="stack" style="gap:6px"><span class="eyebrow">Les lots</span>' + (lots.length ? lots.map(function (l, i) {
@@ -4938,7 +4954,7 @@ function blocTombola(f, lots, T, P, passe) {
   if (T.length) {
     h += '<div class="stack" style="gap:6px"><span class="eyebrow">Mes tickets</span>' + T.map(function (t) {
       var paye = t.statut === 'paye';
-      return '<div class="lot" style="align-items:flex-start"><span class="lot-n" style="background:' + (paye ? 'var(--ok)' : 'var(--ac)') + '">' + t.nb + '</span><div class="stack" style="flex:1;min-width:0"><b>' + t.nb + ' ticket' + (t.nb > 1 ? 's' : '') + ' · ' + euros(t.montant) + '</b>' +
+      return '<div class="lot" style="align-items:flex-start"><span class="lot-n" style="background:' + (paye ? 'var(--ok)' : 'var(--ac)') + '">' + t.nb + '</span><div class="stack" style="flex:1;min-width:0"><b>' + t.nb + ' ticket' + (t.nb > 1 ? 's' : '') + ' · ' + euros(t.montant) + '</b>' + (t.offerts ? '<span class="small" style="color:var(--ok)">dont ' + t.offerts + ' offert' + (t.offerts > 1 ? 's' : '') + ' 🎁</span>' : '') +
         (paye ? '<span class="small" style="color:var(--ok)">Payé ✅ · tes tickets papier t\'ont été remis</span>' : '<span class="small" style="color:var(--ac)">Réservé · à régler au club house ou le jour de la fête</span>') + '</div>' +
         (!paye ? '<button class="chip" data-tkx="' + t.id + '">Annuler</button>' : '') + '</div>';
     }).join('') + '</div>';
@@ -4947,7 +4963,8 @@ function blocTombola(f, lots, T, P, passe) {
     var n = S.feteNb || 1;
     h += '<div class="stack" style="gap:10px;border-top:1px solid var(--line);padding-top:12px"><b>Réserver des tickets</b>' +
       '<div class="stepper"><button class="btn ghost" id="tk-moins" aria-label="Un ticket de moins">−</button><div class="stack" style="align-items:center;flex:1"><b class="disp" style="font-size:30px;line-height:1" id="tk-n">' + n + '</b><span class="mut small" id="tk-p">' + euros(prixTickets(f, n)) + '</span></div><button class="btn ghost" id="tk-plus" aria-label="Un ticket de plus">+</button></div>' +
-      '<div class="chips" style="flex-wrap:wrap">' + [1, f.carnet_nb, f.carnet_nb * 2].map(function (x) { return '<button class="chip" data-tkn="' + x + '">' + x + ' ticket' + (x > 1 ? 's' : '') + ' · ' + euros(prixTickets(f, x)) + '</button>'; }).join('') + '</div>' +
+      '<div id="tk-astuce">' + astuceTickets(f, n) + '</div>' +
+      '<div class="chips" style="flex-wrap:wrap">' + formulesT(f).map(function (x) { return x.nb; }).map(function (x) { return '<button class="chip" data-tkn="' + x + '">' + x + ' ticket' + (x > 1 ? 's' : '') + ' · ' + euros(prixTickets(f, x)) + '</button>'; }).join('') + '</div>' +
       '<label class="f">Au nom de<input class="f" id="tk-nom" maxlength="80" value="' + esc((P && P.nom) || nomFamilleDefaut()) + '"></label>' +
       (S.user ? '' : '<label class="f">Téléphone <span class="mut" style="font-weight:400">(facultatif)</span><input class="f" id="tk-contact" maxlength="120" value="' + esc((P && P.contact) || '') + '"></label>') +
       '<button class="btn" id="tk-ok">Réserver mes tickets</button>' +
@@ -4956,6 +4973,11 @@ function blocTombola(f, lots, T, P, passe) {
   return h + '</section>';
 }
 
+// Coup de pouce : « Pour le même prix, prends-en 7 » (bouton qui passe directement au bon nombre)
+function astuceTickets(f, n) {
+  var m = mieuxTickets(f, n); if (!m) return '';
+  return '<button class="tk-astuce" data-tkn="' + m + '">💡 Pour le même prix (' + euros(prixTickets(f, n)) + '), prends-en <b>' + m + '</b> : ' + (m - n) + ' ticket' + (m - n > 1 ? 's' : '') + ' offert' + (m - n > 1 ? 's' : '') + ' !</button>';
+}
 function erreurFete(e) {
   var m = String((e && e.message) || '');
   if (/nom manquant/.test(m)) return 'Indique le nom de la famille';
@@ -5018,13 +5040,16 @@ function lierFete(f, P) {
   };
   Array.prototype.forEach.call(document.querySelectorAll('[data-lotimg]'), function (x) { x.onclick = function () { modale('<img src="' + esc(x.dataset.lotimg) + '" alt="Photo du lot" style="width:100%;border-radius:12px;display:block">'); }; });
   // Tombola
-  var n = S.feteNb || 1, maj = function () { if ($('tk-n')) { $('tk-n').textContent = n; $('tk-p').textContent = euros(prixTickets(f, n)); } S.feteNb = n; };
+  var n = S.feteNb || 1, lierTkn = function () { Array.prototype.forEach.call(document.querySelectorAll('[data-tkn]'), function (b) { b.onclick = function () { n = +b.dataset.tkn; maj(); }; }); };
+  var maj = function () { if ($('tk-n')) { $('tk-n').textContent = n; $('tk-p').textContent = euros(prixTickets(f, n)); $('tk-astuce').innerHTML = astuceTickets(f, n); lierTkn(); } S.feteNb = n; };
   if ($('tk-moins')) $('tk-moins').onclick = function () { n = Math.max(1, n - 1); maj(); };
   if ($('tk-plus')) $('tk-plus').onclick = function () { n = Math.min(30, n + 1); maj(); };
-  Array.prototype.forEach.call(document.querySelectorAll('[data-tkn]'), function (b) { b.onclick = function () { n = +b.dataset.tkn; maj(); }; });
+  lierTkn();
   if ($('tk-ok')) $('tk-ok').onclick = function () {
     var nom = $('tk-nom').value.trim(), b = this;
     if (!nom) { toast('Indique un nom'); $('tk-nom').focus(); return; }
+    var m = mieuxTickets(f, n);
+    if (m && confirm('Pour le même prix (' + euros(prixTickets(f, n)) + '), tu peux avoir ' + m + ' tickets au lieu de ' + n + '.\nPasser à ' + m + ' tickets ?')) { n = m; maj(); }
     if (!confirm('Réserver ' + n + ' ticket' + (n > 1 ? 's' : '') + ' pour ' + euros(prixTickets(f, n)) + ' ?\nÀ régler au club house ou le jour de la fête.')) return;
     b.disabled = true;
     q(sb.rpc('tombola_reserver', { p_edition: f.edition, p_nom: nom, p_contact: $('tk-contact') ? $('tk-contact').value.trim() || null : null, p_nb: n, p_jeton: jeton })).then(function (r) {

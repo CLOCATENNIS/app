@@ -3998,24 +3998,46 @@ function vueFetes(m, arg) {
       var som = function (a, k) { return a.reduce(function (s, x) { return s + Number(x[k] || 0); }, 0); };
       var ligne = function (x) {
         var p = x.statut === 'paye';
-        return '<div class="it"><div style="min-width:0"><b>' + esc(x.nom) + '</b> · ' + x.nb + ' ticket' + (x.nb > 1 ? 's' : '') + ' · <b>' + euros(x.montant) + '</b>' + (x.sur_place ? ' <span class="badge" style="background:var(--soft)">sur place</span>' : '') +
+        return '<div class="it"><div style="min-width:0"><b>' + esc(x.nom) + '</b> · ' + x.nb + ' ticket' + (x.nb > 1 ? 's' : '') + (x.offerts ? ' <span class="badge" style="background:var(--soft)">dont ' + x.offerts + ' offert' + (x.offerts > 1 ? 's' : '') + '</span>' : '') + ' · <b>' + euros(x.montant) + '</b>' + (x.sur_place ? ' <span class="badge" style="background:var(--soft)">sur place</span>' : '') +
           '<div class="mut small">' + (p ? 'Payé · ' + esc(MODES_T[x.mode] || 'payé') : 'Réservé le ' + esc(new Date(x.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))) + (x.contact ? ' · ' + esc(x.contact) : '') + '</div></div>' +
           '<div class="chips" style="flex:none">' + (p ? '<button class="btn sm ghost" data-tkr="' + x.id + '">Remettre en attente</button>' : '<select class="f" data-tkm="' + x.id + '" style="min-height:34px;width:auto">' + Object.keys(MODES_T).map(function (k) { return '<option value="' + k + '">' + MODES_T[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" data-tke="' + x.id + '">Encaisser</button>') +
-          '<button class="btn sm ko" data-tkd="' + x.id + '" title="Annuler">×</button></div></div>';
+          '<button class="btn sm line" data-tkmod="' + x.id + '" title="Modifier le nombre de tickets">Modifier</button><button class="btn sm ko" data-tkd="' + x.id + '" title="Annuler">×</button></div></div>';
       };
       C().innerHTML = kpis([[som(payes, 'nb'), 'tickets payés'], [euros(som(payes, 'montant')), 'encaissés'], [som(res, 'nb'), 'tickets réservés à encaisser'], [euros(som(res, 'montant')), 'à encaisser']]) +
         '<div class="chips" style="margin-bottom:12px"><button class="btn sm" id="tk-vente">+ Vente sur place</button><button class="btn sm line" id="tk-csv">Exporter la liste</button></div>' +
-        '<p class="mut small" style="margin:0 0 12px">' + euros(fete.prix_ticket) + ' le ticket · ' + fete.carnet_nb + ' pour ' + euros(fete.prix_carnet) + '. Tickets papier doubles : le nom est noté sur chaque talon, qui part dans l\'urne. Ici, on suit seulement les réservations et les paiements.</p>' +
+        '<p class="mut small" style="margin:0 0 12px">' + texteFormulesTombola(fete) + '. Tickets papier doubles : le nom est noté sur chaque talon, qui part dans l\'urne. Ici, on suit seulement les réservations et les paiements.</p>' +
         '<div class="sect">À encaisser (' + res.length + ')</div>' + (res.length ? '<div class="card"><div class="list">' + res.map(ligne).join('') + '</div></div>' : '<div class="card empty">Aucune réservation en attente.</div>') +
         '<div class="sect">Payés (' + payes.length + ')</div>' + (payes.length ? '<div class="card"><div class="list">' + payes.map(ligne).join('') + '</div></div>' : '<div class="card empty">Aucun ticket payé pour l\'instant.</div>');
       all('[data-tke]').forEach(function (b) { b.onclick = function () { var sel = document.querySelector('[data-tkm="' + b.dataset.tke + '"]'); q(sb.from('tombola_commandes').update({ statut: 'paye', mode: sel ? sel.value : 'especes' }).eq('id', b.dataset.tke)).then(function () { toast('Encaissé : remets les tickets papier et note le nom sur les talons'); charger(); }).catch(function () { toast('Action impossible'); }); }; });
       all('[data-tkr]').forEach(function (b) { b.onclick = function () { if (confirm('Remettre cette commande en attente de paiement ?')) q(sb.from('tombola_commandes').update({ statut: 'reserve', mode: null }).eq('id', b.dataset.tkr)).then(function () { toast('Remis en attente'); charger(); }); }; });
       all('[data-tkd]').forEach(function (b) { b.onclick = function () { if (confirm('Annuler cette commande de tickets ?')) q(sb.from('tombola_commandes').update({ statut: 'annule' }).eq('id', b.dataset.tkd)).then(function () { toast('Commande annulée'); charger(); }); }; });
       $('tk-csv').onclick = function () { csv('tombola-tickets-' + fete.edition + '.csv', [['Nom', 'Contact', 'Tickets', 'Montant', 'État', 'Paiement', 'Sur place']].concat(l.map(function (x) { return [x.nom, x.contact || '', x.nb, String(x.montant).replace('.', ','), x.statut === 'paye' ? 'Payé' : 'À encaisser', MODES_T[x.mode] || '', x.sur_place ? 'oui' : 'non']; }))); };
+      all('[data-tkmod]').forEach(function (b) {
+        b.onclick = function () {
+          var x = l.filter(function (c) { return c.id === b.dataset.tkmod; })[0]; if (!x) return;
+          panneau('Modifier la commande', '<div class="stack" style="gap:12px;display:flex;flex-direction:column"><b>' + esc(x.nom) + '</b><span class="mut small">Actuellement ' + x.nb + ' ticket' + (x.nb > 1 ? 's' : '') + (x.offerts ? ' dont ' + x.offerts + ' offert' + (x.offerts > 1 ? 's' : '') : '') + ' · ' + euros(x.montant) + (x.statut === 'paye' ? ' (déjà payé)' : '') + '</span>' +
+            '<label class="l">Nombre de tickets (offerts compris)<input class="f" id="tm-nb" type="number" min="1" max="60" value="' + x.nb + '"></label>' +
+            '<label class="l">Dont tickets offerts<input class="f" id="tm-off" type="number" min="0" max="59" value="' + (x.offerts || 0) + '"><span class="mut" style="font-weight:400">Les tickets offerts ne sont pas payés : le prix est calculé sur les autres.</span></label>' +
+            '<b id="tm-p"></b><span class="small" id="tm-a" style="color:var(--ok)"></span><button class="btn" id="tm-ok">Enregistrer</button></div>', function () {
+            var lire = function () {
+              var n = Math.max(1, Math.min(60, parseInt($('tm-nb').value, 10) || 1)), o = Math.max(0, Math.min(n - 1, parseInt($('tm-off').value, 10) || 0)), p = prixTombola(fete, n - o);
+              $('tm-p').textContent = n + ' ticket' + (n > 1 ? 's' : '') + (o ? ' dont ' + o + ' offert' + (o > 1 ? 's' : '') : '') + ' · ' + euros(p) + (x.statut === 'paye' && p !== +x.montant ? ' (payé : ' + euros(x.montant) + ', écart ' + euros(Math.round((p - x.montant) * 100) / 100) + ')' : '');
+              var m = 0; for (var k = n - o + 1; k <= n - o + 20; k++) if (prixTombola(fete, k) <= p + 0.001) m = k;
+              $('tm-a').textContent = m ? '💡 Pour le même prix, ' + (m + o) + ' tickets possibles.' : '';
+              return { nb: n, offerts: o };
+            };
+            $('tm-nb').oninput = lire; $('tm-off').oninput = lire; lire();
+            $('tm-ok').onclick = function () {
+              var v = lire(); if (v.nb === x.nb && v.offerts === (x.offerts || 0)) { fermer(); return; }
+              q(sb.from('tombola_commandes').update(v).eq('id', x.id)).then(function () { fermer(); toast('Commande modifiée'); charger(); }).catch(function () { toast('Modification impossible'); });
+            };
+          });
+        };
+      });
       $('tk-vente').onclick = function () {
         panneau('Vente sur place', '<div class="stack" style="gap:12px;display:flex;flex-direction:column"><label class="l">Nom<input class="f" id="tv-nom" maxlength="80"></label><label class="l">Nombre de tickets<input class="f" id="tv-nb" type="number" min="1" max="50" value="' + fete.carnet_nb + '"></label>' +
           '<label class="l">Paiement<select class="f" id="tv-mode">' + Object.keys(MODES_T).map(function (k) { return '<option value="' + k + '">' + MODES_T[k] + '</option>'; }).join('') + '</select></label><b id="tv-p"></b><button class="btn" id="tv-ok">Encaisser et donner les numéros</button></div>', function () {
-          var prix = function () { var n = Math.max(1, Math.min(50, parseInt($('tv-nb').value, 10) || 1)); $('tv-p').textContent = 'À encaisser : ' + euros(Math.floor(n / fete.carnet_nb) * fete.prix_carnet + (n % fete.carnet_nb) * fete.prix_ticket); return n; };
+          var prix = function () { var n = Math.max(1, Math.min(50, parseInt($('tv-nb').value, 10) || 1)); $('tv-p').textContent = 'À encaisser : ' + euros(prixTombola(fete, n)); return n; };
           $('tv-nb').oninput = prix; prix(); $('tv-nom').focus();
           $('tv-ok').onclick = function () {
             var nom = $('tv-nom').value.trim(), n = prix(); if (!nom) { toast('Indique un nom'); return; }
@@ -4078,6 +4100,7 @@ function vueFetes(m, arg) {
       '<label class="l">Lieu<input class="f" id="fr-lieu" value="' + esc(f.lieu || '') + '"></label><label class="l">Pour qui (texte affiché)<input class="f" id="fr-pub" value="' + esc(f.public_vise || '') + '"></label>' +
       '<label class="l">Visible dans l\'appli pour<select class="f" id="fr-cib">' + [['jeunes', 'Les familles de l\'école de tennis (jeunes)'], ['adultes', 'Les adultes'], ['tous', 'Tout le club']].map(function (x) { return '<option value="' + x[0] + '"' + ((f.public_cible || 'tous') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select><span class="mut" style="font-weight:400">La tombola reste visible par tout le club. Le lien d\'invitation marche pour tout le monde.</span></label>' +
       '<div class="row2" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"' + (adu ? ' hidden' : '') + '><label class="l">Prix du ticket (€)<input class="f" type="number" step="0.5" min="0" id="fr-pt" value="' + f.prix_ticket + '"></label><label class="l">Tickets par carnet<input class="f" type="number" min="1" id="fr-cn" value="' + f.carnet_nb + '"></label><label class="l">Prix du carnet (€)<input class="f" type="number" step="0.5" min="0" id="fr-pc" value="' + f.prix_carnet + '"></label></div>' +
+      '<label class="l"' + (adu ? ' hidden' : '') + '>Autres formules de tickets<input class="f" id="fr-form" placeholder="7=10 ; 15=20" value="' + esc(formulesVersTexte(f.formules)) + '"><span class="mut" style="font-weight:400">Nombre de tickets = prix (ex. 7=10, 15=20 : 7 tickets pour 10 €, 15 pour 20 €). L\'appli calcule toujours le prix le plus avantageux.</span></label>' +
       '<div class="l">Affiches<span class="mut" style="font-weight:400">' + affichesDe(f).length + ' affiche' + (affichesDe(f).length > 1 ? 's' : '') + ' en ligne : affiche de la fête, tombola, flyer d\'invitation…</span><a class="btn sm line" href="javascript:void 0" id="fr-aff" style="align-self:flex-start;margin-top:4px">Gérer les affiches</a></div>' +
       '<button class="btn" id="fr-ok">Enregistrer</button></div>';
     $('fr-aff').onclick = function () { F.onglet = A.feteOnglet = 'affiches'; onglets(); charger(); };
@@ -4087,6 +4110,7 @@ function vueFetes(m, arg) {
         var row = { inscription_ouverte: $('fr-ins').checked, tombola_ouverte: $('fr-tom').checked, actif: $('fr-act').checked, titre: $('fr-titre').value.trim() || f.titre, sous_titre: $('fr-st').value.trim() || null,
           debut: combine($('fr-j').value, $('fr-hd').value).toISOString(), fin: $('fr-hf').value ? combine($('fr-j').value, $('fr-hf').value).toISOString() : null, lieu: $('fr-lieu').value.trim() || null, public_vise: $('fr-pub').value.trim() || null, public_cible: $('fr-cib').value,
           prix_ticket: +$('fr-pt').value || 0, carnet_nb: Math.max(1, parseInt($('fr-cn').value, 10) || 1), prix_carnet: +$('fr-pc').value || 0 };
+        if ($('fr-form')) row.formules = texteVersFormules($('fr-form').value);
         return q(sb.from('fetes').update(row).eq('edition', f.edition).select('*').single());
       }).then(function (r) {
         var cible = r.public_cible !== f.public_cible; Object.assign(fete, r);
@@ -4247,6 +4271,23 @@ function enregistrerBudget(evtId, lignes) {
   var L = lignes.filter(function (l) { return String(l.nom || '').trim(); }).map(function (l, i) { return { evenement_id: evtId, nom: String(l.nom).trim(), prix: parseFloat(String(l.prix || 0).replace(',', '.')) || 0, quantite: parseFloat(String(l.qte || l.quantite || 1).replace(',', '.')) || 0, ordre: i }; });
   return q(sb.from('evenement_budget').delete().eq('evenement_id', evtId)).then(function () { return L.length ? q(sb.from('evenement_budget').insert(L)) : null; });
 }
+// Tombola : mêmes formules et même calcul que l'appli des familles (et que la base, prive.tombola_montant)
+function formulesTombola(f) {
+  var l = [{ nb: 1, prix: +f.prix_ticket || 0 }];
+  if (+f.carnet_nb > 1) l.push({ nb: +f.carnet_nb, prix: +f.prix_carnet || 0 });
+  (Array.isArray(f.formules) ? f.formules : []).forEach(function (x) { if (x && +x.nb > 1) l.push({ nb: +x.nb, prix: +x.prix || 0 }); });
+  var u = {}; l.forEach(function (x) { if (!(x.nb in u) || x.prix < u[x.nb]) u[x.nb] = x.prix; });
+  return Object.keys(u).map(function (k) { return { nb: +k, prix: u[k] }; }).sort(function (a, b) { return a.nb - b.nb; });
+}
+function prixTombola(f, n) {
+  var fl = formulesTombola(f), b = [0]; n = Math.max(0, n);
+  for (var i = 1; i <= n; i++) { b[i] = Infinity; fl.forEach(function (x) { if (x.nb <= i && b[i - x.nb] + x.prix < b[i]) b[i] = b[i - x.nb] + x.prix; }); }
+  return Math.round(b[n] * 100) / 100;
+}
+function texteFormulesTombola(f) { return formulesTombola(f).map(function (x) { return x.nb === 1 ? euros(x.prix) + ' le ticket' : x.nb + ' pour ' + euros(x.prix); }).join(' · '); }
+// « 7=10, 15=20 » ⇄ [{nb:7,prix:10},{nb:15,prix:20}]
+function formulesVersTexte(l) { return (Array.isArray(l) ? l : []).map(function (x) { return x.nb + '=' + String(x.prix).replace('.', ','); }).join(', '); }
+function texteVersFormules(t) { return String(t || '').split(/[;]+|,(?!\d)/).map(function (x) { var m = x.replace(/€/g, '').match(/^\s*(\d+)\s*(?:=|pour|:)\s*(\d+(?:[.,]\d+)?)\s*$/i); return m ? { nb: +m[1], prix: +m[2].replace(',', '.') } : null; }).filter(function (x) { return x && x.nb > 1; }); }
 function eurosG(n) { return (+n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €'; }
 // « Options » d'un événement déjà créé : budget du club, page avec affiche, à la une, prévenir les adhérents
 function optionsEvenement(e, apres) {
