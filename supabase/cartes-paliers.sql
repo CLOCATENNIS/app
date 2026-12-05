@@ -17,6 +17,8 @@ alter table public.arena_cartes_evenements enable row level security;
 drop policy if exists arena_cartes_evenements_staff on public.arena_cartes_evenements;
 create policy arena_cartes_evenements_staff on public.arena_cartes_evenements
   for all to authenticated using (prive.est_staff()) with check (prive.est_staff());
+-- droits explicites (le projet ne donne rien par défaut) ; la règle ci-dessus limite à l'équipe du club
+grant select, insert, update, delete on public.arena_cartes_evenements to authenticated;
 
 
 -- Stats d'une carte arrêtées à une date (jour de l'exploit ou aujourd'hui).
@@ -29,7 +31,7 @@ create or replace function prive.arena_tweener_stats_carte(p uuid, d date)
  set search_path to ''
 as $function$
 declare
-  h record; pire int; debut_mois int; serie int; rec numeric; dbl int;
+  h record; pire int; debut_mois int; serie int; rec numeric;
 begin
   select x.* into h from public.arena_tweener_rangs(d) x where x.personne_id = p;
   select max(a.rang_niveau) into pire from public.arena_tweener_hist a where a.personne_id = p and a.jour <= d and a.matchs >= 1;
@@ -53,16 +55,13 @@ begin
       union all
       select a.date_participation, 1 from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= d
     ) x group by jour) y;
-  select count(*) into dbl from public.arena_match_joueurs j
-    join public.arena_matchs mt on mt.id = j.match_id and mt.statut = 'valide' and mt.circuit = 'tweener' and mt.date_match <= d and mt.format = 'DOUBLE'
-   where j.personne_id = p and not j.invite and mt.vainqueur = j.equipe;
   return jsonb_build_object(
     'jour', d, 'points', coalesce(h.points, 0), 'matchs', coalesce(h.matchs, 0), 'victoires', coalesce(h.victoires, 0),
     'rang_general', h.rang_general, 'rang_niveau', h.rang_niveau, 'rang_sexe', h.rang_sexe,
     'participations', (select count(*) from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= d),
     'progression', greatest(0, coalesce(pire - h.rang_niveau, 0)),
     'mois', case when debut_mois is not null and h.rang_niveau is not null then debut_mois - h.rang_niveau end,
-    'serie', serie, 'record', rec, 'doubles', dbl);
+    'serie', serie, 'record', rec);
 end;
 $function$;
 revoke all on function prive.arena_tweener_stats_carte(uuid, date) from public, anon, authenticated;
@@ -118,3 +117,6 @@ end;
 $function$;
 revoke all on function public.arena_tweener_palier(uuid) from public, anon;
 grant execute on function public.arena_tweener_palier(uuid) to authenticated;
+
+-- Appliqué le 05/12/2026 (migrations cartes_paliers_v2 et cartes_evenements_droits).
+-- Rattrapage fait le même jour : « Passage niveau Orange » pour Luka Delenclos et Mila Slabicki (date approximative : 15/11/2026, la carte n'affiche que le mois).
