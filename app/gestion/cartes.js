@@ -459,6 +459,9 @@ function arCartesPage(box) {
       '<b>Carte</b> 63 x 88 mm à plastifier (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '<label class="l">Joueur<select id="ca-j"><option value="">Choisir un joueur…</option>' + J.map(function (p) { return '<option value="' + p.id + '">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' · ' + esc(p.niveau_arena) : '') + '</option>'; }).join('') + '</select></label></div>' +
       '<div id="ca-z" style="display:none">' +
+      '<div class="card stack" id="ca-coll" style="margin-bottom:12px;display:none"><b id="ca-colt">Cartes disponibles</b>' +
+      '<span class="mut xs">Touche une carte pour l\'ouvrir et la modifier avant l\'export.</span>' +
+      '<div id="ca-colz" style="display:flex;gap:12px;flex-wrap:wrap"></div></div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' +
       '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
@@ -609,6 +612,47 @@ function arCartesPage(box) {
     var chargerPhoto = function (src) { return img(src).then(function (i) { C.photo = i; C.zoom = 1; C.dx = 0; C.dy = 0; C.pz = {}; $('ca-zoom').value = 1; majPhoto(); rendu(); }); };
     var chargerPalier = function (id) { return q(sb.rpc('arena_tweener_palier', { p: id })).catch(function () { return null; }); };
 
+    // ---------- collection du joueur : cartes déjà prêtes ----------
+    // carte de palier (la meilleure, calculée) + une carte par événement enregistré
+    var collection = function () {
+      var l = [], pal = C.pal; if (!pal) return l;
+      var ex = pal.exploit, nm = infoPalier(pal.palier).nom;
+      l.push({ type: 'palier', palier: pal.palier, titre: 'Carte ' + nm, sous: ex ? ordinal(ex.rang) + ' ' + (ex.classement === 'sexe' ? (S.sexe === 'F' ? 'des filles' : 'des garçons') : ex.classement === 'niveau' ? 'du niveau ' + (ex.niveau || '') : 'du général') + ' · ' + moisAn(ex.jour).toLowerCase() : 'stats du jour' });
+      (pal.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', index: i, titre: e.titre, sous: (CFG.evenements[e.type] || 'Événement') + ' · ' + moisAn(e.jour).toLowerCase() }); });
+      return l;
+    };
+    var ouvrirCarte = function (it) {
+      if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); }
+      else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
+      all('[data-cacol]', box).forEach(function (b, k) { b.style.outline = b.dataset.cacol === String(it.k) ? '3px solid #d6a957' : 'none'; });
+      rendu();
+    };
+    var majCollection = function () {
+      var l = collection(), zone = $('ca-colz'); zone.innerHTML = '';
+      $('ca-coll').style.display = l.length ? '' : 'none'; if (!l.length) return Promise.resolve();
+      $('ca-colt').textContent = l.length + (l.length > 1 ? ' cartes disponibles' : ' carte disponible');
+      l.forEach(function (it, k) {
+        it.k = k;
+        zone.insertAdjacentHTML('beforeend', '<button type="button" data-cacol="' + k + '" style="display:flex;flex-direction:column;align-items:center;gap:4px;width:132px;padding:6px;border:0;border-radius:12px;background:transparent;cursor:pointer">' +
+          '<span style="width:120px;height:168px;border-radius:8px;background:#0b1426;display:block;overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span>' +
+          '<b class="xs" style="text-align:center">' + esc(it.titre) + '</b><span class="mut xs" style="text-align:center">' + esc(it.sous) + '</span></button>');
+      });
+      all('[data-cacol]', box).forEach(function (b) { b.onclick = function () { ouvrirCarte(l[+b.dataset.cacol]); }; });
+      // vignettes dessinées l'une après l'autre (même générateur), puis retour sur la première carte
+      var cases = (S.cases || []).slice(), suite = Promise.resolve();
+      l.forEach(function (it, k) {
+        suite = suite.then(function () {
+          if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); } else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
+          S.cases = cases;
+          var t = document.createElement('canvas'); return dessiner(t).then(function (t) {
+            var v = document.createElement('canvas'); v.width = 240; v.height = 336; v.getContext('2d').drawImage(t, 0, 0, 240, 336);
+            var im = zone.querySelector('[data-cacol="' + k + '"] img'); im.src = v.toDataURL('image/jpeg', 0.85); im.style.display = 'block';
+          });
+        });
+      });
+      return suite.then(function () { ouvrirCarte(l[0]); }).catch(function () { });
+    };
+
     $('ca-j').onchange = function () {
       var id = this.value; if (!id) { $('ca-z').style.display = 'none'; return; }
       var p = J.filter(function (x) { return x.id === id; })[0] || {};
@@ -631,7 +675,7 @@ function arCartesPage(box) {
         titresMag(); remplirMag(); $('ca-con').checked = false; $('ca-cz').style.display = 'none'; $('ca-ctx').value = ''; $('ca-csig').value = '';
         $('ca-note').textContent = C.d.rang_general ? 'Classement du ' + dateFr(C.d.jour) + '. Paliers et meilleurs rangs calculés sur toutes les journées depuis la rentrée (une place compte si le joueur a joué au moins un match ce jour-là).' : 'Ce joueur n\'a pas encore de points au classement Tweener.';
         $('ca-pp').style.display = p.photo_path ? '' : 'none';
-        rendu();
+        rendu(); majCollection();
       }).catch(function () { $('ca-note').textContent = ''; toast('Stats impossibles à charger'); });
     };
     lier('ca-prenom', 'prenom'); lier('ca-nom', 'nom'); lier('ca-niveau', 'niveau');
@@ -650,7 +694,7 @@ function arCartesPage(box) {
       var bt = this; bt.disabled = true;
       q(sb.from('arena_cartes_evenements').insert({ personne_id: p.id, type: $('ca-evtype').value, titre: titre, jour: jour }))
         .then(function () { return chargerPalier(p.id); })
-        .then(function (pal) { if (pal) C.pal.evenements = pal.evenements; toast('Événement enregistré'); remplirEv(); })
+        .then(function (pal) { if (pal) C.pal.evenements = pal.evenements; toast('Événement enregistré : il apparaît dans les cartes disponibles'); return majCollection(); })
         .catch(function () { toast('Enregistrement impossible'); })
         .then(function () { bt.disabled = false; });
     };
