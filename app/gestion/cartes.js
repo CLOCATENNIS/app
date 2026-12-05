@@ -27,7 +27,8 @@ var CFG = {
   // cases de stats au choix (1 à 4), libellé au-dessus du chiffre
   stats: [
     { id: 'matchs', lib: 'MATCHS' }, { id: 'victoires', lib: 'VICTOIRES' }, { id: 'points', lib: 'POINTS' }, { id: 'pct', lib: '% VICTOIRES' },
-    { id: 'part', lib: 'PART.' }, { id: 'prog', lib: 'PROGRESSION' }
+    { id: 'part', lib: 'PART.' }, { id: 'prog', lib: 'PROGRESSION' }, { id: 'mois', lib: 'CE MOIS' },
+    { id: 'serie', lib: 'SÉRIE' }, { id: 'record', lib: 'RECORD' }, { id: 'doubles', lib: 'VICT. DOUBLE' }
   ],
   statsDefaut: ['matchs', 'victoires', 'points', 'pct'],
   evenements: { passage_niveau: 'Passage de niveau', tournoi_gagne: 'Tournoi gagné', finaliste: 'Finaliste', stage: 'Stage', equipe: 'Victoire par équipe', animation: 'Animation du club', exploit: 'Exploit libre' }
@@ -70,6 +71,8 @@ function valeurStat(id) {
   if (id === 'pct') { var t = nombre(S.pct); return t === '' || t === '–' ? t : t + '%'; }
   if (id === 'prog') { var n = parseInt(S.prog, 10); return isNaN(n) ? '' : n > 0 ? '+' + n : String(n); }
   if (id === 'part') return nombre(S.part);
+  if (id === 'mois') { var m = parseInt(S.mois, 10); return isNaN(m) ? '' : m > 0 ? '+' + m : '0'; }
+  if (id === 'record') { var r = nombre(S.record); return r === '' ? '' : r + ' pts'; }
   return nombre(S[id]);
 }
 // 1 à 4 cases centrées : 4 = alignées sur la largeur, 3 = mêmes largeurs que la ligne des rangs, 1 ou 2 = centrées
@@ -492,7 +495,8 @@ function arCartesPage(box) {
       '<span class="mut xs">Cases affichées sur la carte : choisis-en de 1 à 4.</span>' +
       '<div class="chips" id="ca-cases" style="margin:0">' + CFG.stats.map(function (s) { return '<button class="chip" data-cacase="' + s.id + '">' + esc(s.lib) + '</button>'; }).join('') + '</div>' +
       '<div class="row3">' + champ('ca-matchs', 'Matchs', 'number', ' min="0" inputmode="numeric"') + champ('ca-victoires', 'Victoires', 'number', ' min="0" inputmode="numeric"') + champ('ca-points', 'Points', 'text', ' inputmode="decimal"') + champ('ca-pct', '% victoires', 'text', ' inputmode="numeric"') +
-      champ('ca-part', 'Participations', 'number', ' min="0" inputmode="numeric"') + champ('ca-prog', 'Progression (places)', 'number', ' inputmode="numeric"') + '</div>' +
+      champ('ca-part', 'Participations', 'number', ' min="0" inputmode="numeric"') + champ('ca-prog', 'Progression (places regagnées)', 'number', ' min="0" inputmode="numeric"') + champ('ca-mois', 'Places gagnées ce mois', 'number', ' inputmode="numeric"') +
+      champ('ca-serie', 'Meilleure série de victoires', 'number', ' min="0" inputmode="numeric"') + champ('ca-record', 'Record de points en une journée', 'text', ' inputmode="decimal"') + champ('ca-doubles', 'Victoires en double', 'number', ' min="0" inputmode="numeric"') + '</div>' +
       '<div class="sect">Rangs</div>' +
       '<div class="row3">' + champ('ca-rg', 'Général', 'number', ' min="1" inputmode="numeric"') + champ('ca-rn', 'Niveau', 'number', ' min="1" inputmode="numeric"') + champ('ca-rs', '<span id="ca-rsl">Filles</span>', 'number', ' min="1" inputmode="numeric"') + '</div>' +
       champ('ca-date', 'Date de la carte', 'text', ' placeholder="Ex. NOV. 2026"') +
@@ -525,11 +529,16 @@ function arCartesPage(box) {
       $('ca-matchs').value = S.matchs; $('ca-victoires').value = S.victoires; $('ca-points').value = nombre(S.points); $('ca-pct').value = S.pct;
       $('ca-rg').value = S.rangGeneral || ''; $('ca-rn').value = S.rangNiveau || ''; $('ca-rs').value = S.rangSexe || ''; $('ca-date').value = S.dateCarte || '';
       $('ca-rsl').textContent = S.sexe === 'F' ? 'Filles' : 'Garçons';
-      $('ca-part').value = S.part === undefined ? '' : S.part; $('ca-prog').value = S.prog === undefined || S.prog === null ? '' : S.prog;
+      ['part', 'prog', 'mois', 'serie', 'record', 'doubles'].forEach(function (k) { $('ca-' + k).value = S[k] === undefined || S[k] === null ? '' : S[k]; });
       $('ca-palier').value = S.palier || 'commune'; majCases();
     };
     // cases de stats : 1 à 4 au choix
-    var majCases = function () { all('[data-cacase]', box).forEach(function (b) { b.classList.toggle('on', (S.cases || []).indexOf(b.dataset.cacase) >= 0); }); };
+    // « Progression » et « Ce mois » ne sont proposés que s'ils sont positifs
+    var majCases = function () {
+      var ok = { prog: parseInt(S.prog, 10) > 0, mois: parseInt(S.mois, 10) > 0 };
+      S.cases = (S.cases || []).filter(function (k) { return ok[k] !== false; }); if (!S.cases.length) S.cases = CFG.statsDefaut.slice();
+      all('[data-cacase]', box).forEach(function (b) { var k = b.dataset.cacase; b.classList.toggle('on', S.cases.indexOf(k) >= 0); b.style.display = ok[k] === false ? 'none' : ''; });
+    };
     all('[data-cacase]', box).forEach(function (b) {
       b.onclick = function () {
         var k = b.dataset.cacase, l = (S.cases || []).slice(), i = l.indexOf(k);
@@ -544,6 +553,7 @@ function arCartesPage(box) {
       S.matchs = src.matchs || 0; S.victoires = src.victoires || 0; S.points = src.points || 0;
       S.rangGeneral = src.rang_general || ''; S.rangNiveau = src.rang_niveau || ''; S.rangSexe = src.rang_sexe || '';
       S.part = src.participations === undefined ? '' : src.participations; S.prog = src.progression === undefined ? null : src.progression;
+      S.mois = src.mois === undefined ? null : src.mois; S.serie = src.serie === undefined ? '' : src.serie; S.record = src.record === undefined ? '' : src.record; S.doubles = src.doubles === undefined ? '' : src.doubles;
       pct();
     };
     var appliquerPalier = function () {
@@ -629,7 +639,7 @@ function arCartesPage(box) {
     lier('ca-meilleur', 'meilleur'); lier('ca-mdate', 'meilleurDate');
     lier('ca-matchs', 'matchs', pct); lier('ca-victoires', 'victoires', pct); lier('ca-points', 'points'); lier('ca-pct', 'pct');
     lier('ca-rg', 'rangGeneral'); lier('ca-rn', 'rangNiveau'); lier('ca-rs', 'rangSexe'); lier('ca-date', 'dateCarte');
-    lier('ca-part', 'part'); lier('ca-prog', 'prog');
+    lier('ca-part', 'part'); lier('ca-prog', 'prog', function () { majCases(); }); lier('ca-mois', 'mois', function () { majCases(); }); lier('ca-serie', 'serie'); lier('ca-record', 'record'); lier('ca-doubles', 'doubles');
     $('ca-palier').onchange = function () { S.palier = this.value; appliquerPalier(); rendu(); };
     $('ca-ev').onchange = choisirEv;
     $('ca-evtitre').oninput = function () { S.ruban = this.value; rendu(); };

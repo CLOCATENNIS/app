@@ -18,6 +18,55 @@ drop policy if exists arena_cartes_evenements_staff on public.arena_cartes_evene
 create policy arena_cartes_evenements_staff on public.arena_cartes_evenements
   for all to authenticated using (prive.est_staff()) with check (prive.est_staff());
 
+
+-- Stats d'une carte arrêtées à une date (jour de l'exploit ou aujourd'hui).
+-- progression = places regagnées dans son niveau depuis son plus mauvais classement de la saison (jamais négative)
+-- mois = places gagnées dans son niveau depuis la dernière journée du mois précédent (ou la 1re du mois)
+create or replace function prive.arena_tweener_stats_carte(p uuid, d date)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to ''
+as $function$
+declare
+  h record; pire int; debut_mois int; serie int; rec numeric; dbl int;
+begin
+  select x.* into h from public.arena_tweener_rangs(d) x where x.personne_id = p;
+  select max(a.rang_niveau) into pire from public.arena_tweener_hist a where a.personne_id = p and a.jour <= d and a.matchs >= 1;
+  select a.rang_niveau into debut_mois from public.arena_tweener_hist a
+   where a.personne_id = p and a.jour < date_trunc('month', d)::date order by a.jour desc limit 1;
+  if debut_mois is null then
+    select a.rang_niveau into debut_mois from public.arena_tweener_hist a
+     where a.personne_id = p and a.jour >= date_trunc('month', d)::date and a.jour <= d order by a.jour limit 1;
+  end if;
+  with m as (
+    select mt.date_match, mt.created_at, (mt.vainqueur = j.equipe) as gagne
+    from public.arena_match_joueurs j
+    join public.arena_matchs mt on mt.id = j.match_id and mt.statut = 'valide' and mt.circuit = 'tweener' and mt.date_match <= d
+    where j.personne_id = p and not j.invite),
+  g as (select gagne, sum(case when gagne then 0 else 1 end) over (order by date_match, created_at) as grp from m)
+  select coalesce(max(n), 0) into serie from (select grp, count(*) as n from g where gagne group by grp) x;
+  select coalesce(max(pts), 0) into rec from (
+    select jour, sum(pts) as pts from (
+      select (a.date_points at time zone 'Europe/Paris')::date as jour, a.points as pts from public.arena_points a
+       where a.personne_id = p and a.circuit = 'tweener' and (a.date_points at time zone 'Europe/Paris')::date <= d
+      union all
+      select a.date_participation, 1 from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= d
+    ) x group by jour) y;
+  select count(*) into dbl from public.arena_match_joueurs j
+    join public.arena_matchs mt on mt.id = j.match_id and mt.statut = 'valide' and mt.circuit = 'tweener' and mt.date_match <= d and mt.format = 'DOUBLE'
+   where j.personne_id = p and not j.invite and mt.vainqueur = j.equipe;
+  return jsonb_build_object(
+    'jour', d, 'points', coalesce(h.points, 0), 'matchs', coalesce(h.matchs, 0), 'victoires', coalesce(h.victoires, 0),
+    'rang_general', h.rang_general, 'rang_niveau', h.rang_niveau, 'rang_sexe', h.rang_sexe,
+    'participations', (select count(*) from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= d),
+    'progression', greatest(0, coalesce(pire - h.rang_niveau, 0)),
+    'mois', case when debut_mois is not null and h.rang_niveau is not null then debut_mois - h.rang_niveau end,
+    'serie', serie, 'record', rec, 'doubles', dbl);
+end;
+$function$;
+revoke all on function prive.arena_tweener_stats_carte(uuid, date) from public, anon, authenticated;
+
 -- Palier : Diamant = 1er du général ; Or = 1er filles/garçons ou niveau ; Argent = 2e à 5e ; Bronze = 6e à 10e ;
 -- Commune = les autres. Une place ne compte que si le joueur avait joué au moins 1 match ce jour-là.
 -- La Légendaire (fin de saison) et l'Événement se choisissent à la main dans le générateur.
@@ -29,9 +78,8 @@ create or replace function public.arena_tweener_palier(p uuid)
 as $function$
 declare
   aujourdhui date := (now() at time zone 'Europe/Paris')::date;
-  ex record; st record; dep record; j record;
+  ex record;
   palier text := 'commune';
-  stats_ex jsonb := null;
 begin
   if not prive.est_staff() then raise exception 'acces refuse'; end if;
 
@@ -56,31 +104,13 @@ begin
   order by array_position(array['diamant','or','argent','bronze'], x.palier), x.rang, x.jour desc
   limit 1;
 
-  -- point de départ de la progression : première journée jouée
-  select h.jour, h.rang_niveau into dep from public.arena_tweener_hist h
-   where h.personne_id = p and h.matchs >= 1 order by h.jour limit 1;
-
-  if ex.palier is not null then
-    palier := ex.palier;
-    select h.* into st from public.arena_tweener_hist h where h.personne_id = p and h.jour = ex.jour;
-    stats_ex := jsonb_build_object(
-      'jour', ex.jour, 'points', st.points, 'matchs', st.matchs, 'victoires', st.victoires,
-      'rang_general', st.rang_general, 'rang_niveau', st.rang_niveau, 'rang_sexe', st.rang_sexe,
-      'participations', (select count(*) from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= ex.jour),
-      'progression', case when dep.rang_niveau is not null and st.rang_niveau is not null then dep.rang_niveau - st.rang_niveau end);
-  end if;
-
-  select * into j from public.arena_tweener_rangs(aujourdhui) x where x.personne_id = p;
+  if ex.palier is not null then palier := ex.palier; end if;
 
   return jsonb_build_object(
     'palier', palier,
     'exploit', case when ex.palier is null then null else jsonb_build_object('classement', ex.classement, 'rang', ex.rang, 'jour', ex.jour, 'niveau', ex.niveau) end,
-    'stats_exploit', stats_ex,
-    'stats_jour', jsonb_build_object(
-      'jour', aujourdhui, 'points', coalesce(j.points, 0), 'matchs', coalesce(j.matchs, 0), 'victoires', coalesce(j.victoires, 0),
-      'rang_general', j.rang_general, 'rang_niveau', j.rang_niveau, 'rang_sexe', j.rang_sexe,
-      'participations', (select count(*) from public.arena_participations a where a.personne_id = p and a.circuit = 'tweener' and a.date_participation <= aujourdhui),
-      'progression', case when dep.rang_niveau is not null and j.rang_niveau is not null then dep.rang_niveau - j.rang_niveau end),
+    'stats_exploit', case when ex.palier is null then null else prive.arena_tweener_stats_carte(p, ex.jour) end,
+    'stats_jour', prive.arena_tweener_stats_carte(p, aujourdhui),
     'evenements', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'type', e.type, 'titre', e.titre, 'jour', e.jour) order by e.jour desc)
                    from public.arena_cartes_evenements e where e.personne_id = p), '[]'::jsonb)
   );
