@@ -22,7 +22,8 @@ var CFG = {
   // contour = palier (rareté) ; l'intérieur garde la couleur du niveau. lueur : halo intérieur en mode « écran »
   paliers: [
     { id: 'commune', nom: 'Commune' }, { id: 'bronze', nom: 'Bronze' }, { id: 'argent', nom: 'Argent' }, { id: 'or', nom: 'Or' },
-    { id: 'diamant', nom: 'Diamant', lueur: true }, { id: 'legendaire', nom: 'Légendaire', lueur: true }, { id: 'evenement', nom: 'Événement', lueur: true }
+    { id: 'diamant', nom: 'Diamant', lueur: true }, { id: 'legendaire', nom: 'Légendaire', lueur: true }, { id: 'evenement', nom: 'Événement', lueur: true },
+    { id: 'historique', nom: 'Historique (niveau validé)', dessine: true }
   ],
   // cases de stats au choix (1 à 4), libellé au-dessus du chiffre
   stats: [
@@ -64,6 +65,7 @@ function trame() { return 'cartes/recto-' + String(S.niveau || 'Rouge').toLowerC
 function infoPalier(id) { return CFG.paliers.filter(function (p) { return p.id === id; })[0] || CFG.paliers[0]; }
 function cadrePalier() {
   var p = infoPalier(S.palier || 'commune');
+  if (p.dessine) return Promise.resolve([null, null]);
   return Promise.all([img('cartes/cadres/' + p.id + '.png?v=1').catch(function () { return null; }), p.lueur ? img('cartes/cadres/' + p.id + '-lueur.png?v=1').catch(function () { return null; }) : null]);
 }
 // valeur affichée d'une case de stats
@@ -87,6 +89,34 @@ function casesStats(c) {
     c.font = 'italic 800 25px Inter'; c.fillStyle = '#e8c27a'; c.fillText(st.lib, x + w / 2, y + 28);
     var v = valeurStat(id); if (v !== '') texte(c, v, x + w / 2, y + 72, 900, 52, w - 24, '#fff', true);
   });
+}
+// ---------- carte Historique : « NIVEAU ROUGE VALIDÉ » (décision du 05/12, pas de stats) ----------
+function anneau(c) { c.beginPath(); c.roundRect(6, 6, W - 12, H - 12, 74); c.roundRect(42, 42, W - 84, H - 84, 40); }
+function cadreHistorique(c) {
+  var acc = MACC[S.niveau] || MACC.Rouge;
+  c.save(); anneau(c); c.clip('evenodd');
+  var g = c.createLinearGradient(0, 0, W, H * 0.6); ['#2b3036', '#8a939c', '#3a4048', '#b9c1c8', '#2f353b', '#7d868f', '#2b3036'].forEach(function (k, i, a) { g.addColorStop(i / (a.length - 1), k); });
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // rivets
+  c.fillStyle = '#d6a957'; [[24, 24], [W - 24, 24], [24, H - 24], [W - 24, H - 24], [W / 2, 24], [W / 2, H - 24], [24, H / 2], [W - 24, H / 2]].forEach(function (q) { c.beginPath(); c.arc(q[0], q[1], 5, 0, 7); c.fill(); });
+  c.restore();
+  c.lineWidth = 3; c.strokeStyle = '#1b1f24'; c.beginPath(); c.roundRect(6, 6, W - 12, H - 12, 74); c.stroke();
+  c.save(); c.shadowColor = acc; c.shadowBlur = 14; c.strokeStyle = acc; c.lineWidth = 4; c.beginPath(); c.roundRect(41, 41, W - 82, H - 82, 40); c.stroke(); c.restore();
+}
+function coche(c, cx, cy, t, coul) { c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.shadowColor = coul; c.shadowBlur = 24; c.strokeStyle = coul; c.lineWidth = t * 0.16; c.beginPath(); c.moveTo(cx - t * 0.42, cy + t * 0.02); c.lineTo(cx - t * 0.12, cy + t * 0.32); c.lineTo(cx + t * 0.45, cy - t * 0.3); c.stroke(); c.restore(); }
+function contenuHistorique(c) {
+  var acc = MACC[S.niveau] || MACC.Rouge, niv = String(S.niveau || '').toUpperCase(), m = Z.meilleur;
+  // case du haut : coche, et « NIVEAU VALIDÉ » à la place de « MEILLEUR CLASSEMENT »
+  coche(c, (m[0] + m[2]) / 2, (m[1] + m[3]) / 2 + 4, 130, acc);
+  rond(c, 98, 294, 244, 94, 16); c.fillStyle = '#081022'; c.fill();
+  texte(c, 'NIVEAU', 220, 322, 900, 34, 220, '#fff', true); texte(c, 'ACQUIS', 220, 360, 900, 34, 220, '#fff', true);
+  // grande case à la place des stats et des rangs
+  var x = 60, y = 864, w = W - 120, h = 260;
+  rond(c, x, y, w, h, 24); c.fillStyle = '#0b1426'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
+  texte(c, 'NIVEAU', W / 2, y + 44, 800, 34, w - 80, '#e8c27a', false);
+  c.save(); c.shadowColor = acc; c.shadowBlur = 30; texte(c, niv, W / 2, y + 128, 900, 118, w - 80, acc, false); c.restore();
+  texte(c, 'VALIDÉ', W / 2 - 30, y + 214, 900, 54, w - 160, '#fff', true);
+  c.font = 'italic 900 54px Inter'; coche(c, W / 2 + c.measureText('VALIDÉ').width / 2 + 24, y + 212, 64, acc);
 }
 // ruban de la carte Événement (titre de l'événement), sur le bas de la photo
 function ruban(c, txt) {
@@ -186,17 +216,17 @@ function dessiner(cv) {
       c.restore();
     }
     // meilleur classement et sa date
-    var m = Z.meilleur, md = Z.meilleurDate;
-    if (S.meilleur) rang(c, S.meilleur, (m[0] + m[2]) / 2, (m[1] + m[3]) / 2 + 4, 120, m[2] - m[0] - 24);
+    var m = Z.meilleur, md = Z.meilleurDate, histo = S.palier === 'historique';
+    if (S.meilleur && !histo) rang(c, S.meilleur, (m[0] + m[2]) / 2, (m[1] + m[3]) / 2 + 4, 120, m[2] - m[0] - 24);
     if (S.meilleurDate) texte(c, S.meilleurDate, (md[0] + md[2]) / 2, (md[1] + md[3]) / 2 + 1, 800, 36, md[2] - md[0] - 20, '#fff', true);
     // prénom NOM dans le bandeau
     var n = Z.nom, nom = (joliPrenom(S.prenom) + ' ' + String(S.nom || '').toUpperCase()).trim();
     if (nom) texte(c, nom, (n[0] + n[2]) / 2, (n[1] + n[3]) / 2 + 2, 900, 76, n[2] - n[0] - 40, (S.niveau === 'Jaune' || S.niveau === 'Blanc') ? '#0e1726' : '#fff', !(S.niveau === 'Jaune' || S.niveau === 'Blanc'));
     // ligne 1 : 1 à 4 cases au choix (libellé au-dessus, chiffre en dessous)
-    casesStats(c);
+    if (histo) contenuHistorique(c); else casesStats(c);
     // ligne 2 : rangs général, niveau, filles / garçons
     var L2 = Z.ligne2;
-    [S.rangGeneral, S.rangNiveau, S.rangSexe].forEach(function (v, i) {
+    if (!histo) [S.rangGeneral, S.rangNiveau, S.rangSexe].forEach(function (v, i) {
       var x0 = L2.x0 + i * (L2.w + L2.gap), zw = L2.w * L2.part;
       if (v !== '' && v !== null && v !== undefined) rang(c, v, x0 + zw / 2 + 2, L2.y + L2.h / 2 + 4, 60, zw - 16);
     });
@@ -211,6 +241,7 @@ function dessiner(cv) {
     var cp = r[4] || [];
     if (cp[1]) { c.save(); c.globalCompositeOperation = 'screen'; c.drawImage(cp[1], 0, 0, W, H); c.restore(); }
     if (cp[0]) c.drawImage(cp[0], 0, 0, W, H);
+    if (histo) cadreHistorique(c);
     return cv;
   });
 }
@@ -475,7 +506,9 @@ function arCartesPage(box) {
       '<div class="row3"><label class="l">Type<select id="ca-evtype">' + Object.keys(CFG.evenements).map(function (k) { return '<option value="' + k + '">' + esc(CFG.evenements[k]) + '</option>'; }).join('') + '</select></label>' +
       champ('ca-evtitre', 'Titre (sur le ruban)', 'text', ' maxlength="40" placeholder="Ex. Passage niveau Orange"') + champ('ca-evjour', 'Date', 'date') + '</div>' +
       '<div class="toolbar" style="margin:0"><button class="btn sm ghost" id="ca-evsave">Enregistrer l\'événement</button></div>' +
-      '<span class="mut xs">Enregistré, l\'événement reste dans la collection du joueur.</span></div></div>' +
+      '<span class="mut xs">Enregistré, l\'événement reste dans la collection du joueur.</span></div>' +
+      '<div id="ca-hz" style="display:none;margin-top:8px"><div class="row3"><label class="l">Niveau validé<select id="ca-hniv">' + NIV.map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label>' + champ('ca-hdate', 'Date (mois)', 'text', ' placeholder="Ex. NOV. 2026"') + '</div>' +
+      '<span class="mut xs">Carte souvenir non modifiable côté familles : niveau validé, sans stats.</span></div></div>' +
       '<div id="ca-versof" style="display:none"><div class="sect">Verso</div><span class="mut xs">Le même verso pour toutes les cartes. En option, le mot du coach (édition spéciale).</span>' +
       '<label class="c"><input type="checkbox" id="ca-vcon"> Ajouter le mot du coach</label>' +
       '<div id="ca-vcz" style="display:none"><label class="l">Mot du coach (2 ou 3 phrases, 260 caractères max)<textarea class="f" id="ca-vtx" rows="3" maxlength="260" placeholder="Ex. Quelle progression cette saison ! Continue comme ça, je suis fier de toi."></textarea></label>' + champ('ca-vsig', 'Signature', 'text', ' placeholder="Ex. David, coach"') + '</div></div>' +
@@ -560,6 +593,10 @@ function arCartesPage(box) {
       pct();
     };
     var appliquerPalier = function () {
+      // la carte Historique prend la couleur du niveau validé ; les autres celle du niveau actuel du joueur
+      if (S.palier === 'historique') { S.niveau = S.niveauValide || NIV[Math.max(0, NIV.indexOf(C.niveauJoueur) - 1)]; S.niveauValide = S.niveau; }
+      else if (C.niveauJoueur) S.niveau = C.niveauJoueur;
+      $('ca-hz').style.display = S.palier === 'historique' ? '' : 'none';
       var pal = C.pal, ex = pal && pal.exploit, auto = pal ? pal.palier : 'commune', exploitTier = ['bronze', 'argent', 'or', 'diamant'].indexOf(S.palier) >= 0;
       if (exploitTier && ex && auto === S.palier) {
         appliquerStats(pal.stats_exploit);
@@ -578,6 +615,7 @@ function arCartesPage(box) {
       $('ca-palnote').textContent = txt;
       $('ca-evz').style.display = S.palier === 'evenement' ? '' : 'none';
       if (S.palier === 'evenement') remplirEv();
+      if (S.palier === 'historique') { $('ca-hniv').value = S.niveau; S.dateCarte = S.dateHisto || S.dateCarte; S.meilleurDate = S.dateCarte; $('ca-hdate').value = S.dateCarte; $('ca-date').value = S.dateCarte; $('ca-mdate').value = S.meilleurDate; $('ca-niveau').value = S.niveau; }
     };
     // cartes Événement : liste du joueur, création
     var remplirEv = function () {
@@ -619,11 +657,21 @@ function arCartesPage(box) {
       var ex = pal.exploit, nm = infoPalier(pal.palier).nom;
       l.push({ type: 'palier', palier: pal.palier, titre: 'Carte ' + nm, sous: ex ? ordinal(ex.rang) + ' ' + (ex.classement === 'sexe' ? (S.sexe === 'F' ? 'des filles' : 'des garçons') : ex.classement === 'niveau' ? 'du niveau ' + (ex.niveau || '') : 'du général') + ' · ' + moisAn(ex.jour).toLowerCase() : 'stats du jour' });
       (pal.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', index: i, titre: e.titre, sous: (CFG.evenements[e.type] || 'Événement') + ' · ' + moisAn(e.jour).toLowerCase() }); });
+      // carte Historique pour chaque passage de niveau : le niveau d'avant est validé
+      (pal.evenements || []).forEach(function (e) {
+        if (e.type !== 'passage_niveau') return;
+        var nouveau = NIV.filter(function (n) { return new RegExp('\\b' + n + '\\b', 'i').test(e.titre); })[0], k = NIV.indexOf(nouveau);
+        if (k > 0) l.push({ type: 'hist', niveau: NIV[k - 1], jour: e.jour, titre: 'Niveau ' + NIV[k - 1] + ' validé', sous: 'Historique · ' + moisAn(e.jour).toLowerCase() });
+      });
       return l;
     };
-    var ouvrirCarte = function (it) {
+    var ouvrirSans = function (it) {
       if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); }
+      else if (it.type === 'hist') { S.palier = 'historique'; S.niveauValide = it.niveau; S.dateHisto = moisAn(it.jour); appliquerPalier(); }
       else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
+    };
+    var ouvrirCarte = function (it) {
+      ouvrirSans(it);
       all('[data-cacol]', box).forEach(function (b, k) { b.style.outline = b.dataset.cacol === String(it.k) ? '3px solid #d6a957' : 'none'; });
       rendu();
     };
@@ -642,7 +690,7 @@ function arCartesPage(box) {
       var cases = (S.cases || []).slice(), suite = Promise.resolve();
       l.forEach(function (it, k) {
         suite = suite.then(function () {
-          if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); } else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
+          ouvrirSans(it);
           S.cases = cases;
           var t = document.createElement('canvas'); return dessiner(t).then(function (t) {
             var v = document.createElement('canvas'); v.width = 240; v.height = 336; v.getContext('2d').drawImage(t, 0, 0, 240, 336);
@@ -666,8 +714,9 @@ function arCartesPage(box) {
           matchs: C.d.matchs || 0, victoires: C.d.victoires || 0, points: C.d.points || 0,
           rangGeneral: C.d.rang_general || '', rangNiveau: C.d.rang_niveau || '', rangSexe: C.d.rang_sexe || '',
           dateCarte: moisAn(C.d.jour || new Date().toISOString()),
-          palier: C.pal ? C.pal.palier : 'commune', cases: CFG.statsDefaut.slice(), ruban: ''
+          palier: C.pal ? C.pal.palier : 'commune', cases: CFG.statsDefaut.slice(), ruban: '', niveauValide: '', dateHisto: ''
         };
+        C.niveauJoueur = S.niveau;
         $('ca-z').style.display = '';
         $('ca-mtype').value = 'niveau'; remplir(); meilleur(); pct(); appliquerPalier();
         V = { coachOn: false, coachTxt: '', coachSig: '' }; $('ca-vcon').checked = false; $('ca-vcz').style.display = 'none'; $('ca-vtx').value = ''; $('ca-vsig').value = '';
@@ -678,13 +727,15 @@ function arCartesPage(box) {
         rendu(); majCollection();
       }).catch(function () { $('ca-note').textContent = ''; toast('Stats impossibles à charger'); });
     };
-    lier('ca-prenom', 'prenom'); lier('ca-nom', 'nom'); lier('ca-niveau', 'niveau');
+    lier('ca-prenom', 'prenom'); lier('ca-nom', 'nom'); lier('ca-niveau', 'niveau', function () { if (S.palier === 'historique') { S.niveauValide = S.niveau; $('ca-hniv').value = S.niveau; } else C.niveauJoueur = S.niveau; });
     lier('ca-sexe', 'sexe', function () { $('ca-rsl').textContent = S.sexe === 'F' ? 'Filles' : 'Garçons'; });
     lier('ca-meilleur', 'meilleur'); lier('ca-mdate', 'meilleurDate');
     lier('ca-matchs', 'matchs', pct); lier('ca-victoires', 'victoires', pct); lier('ca-points', 'points'); lier('ca-pct', 'pct');
     lier('ca-rg', 'rangGeneral'); lier('ca-rn', 'rangNiveau'); lier('ca-rs', 'rangSexe'); lier('ca-date', 'dateCarte');
     lier('ca-part', 'part'); lier('ca-prog', 'prog', function () { majCases(); }); lier('ca-mois', 'mois', function () { majCases(); }); lier('ca-serie', 'serie'); lier('ca-record', 'record');
     $('ca-palier').onchange = function () { S.palier = this.value; appliquerPalier(); rendu(); };
+    $('ca-hniv').onchange = function () { S.niveauValide = S.niveau = this.value; $('ca-niveau').value = S.niveau; rendu(); };
+    $('ca-hdate').oninput = function () { S.dateHisto = S.dateCarte = S.meilleurDate = this.value; $('ca-date').value = this.value; rendu(); };
     $('ca-ev').onchange = choisirEv;
     $('ca-evtitre').oninput = function () { S.ruban = this.value; rendu(); };
     $('ca-evjour').onchange = function () { S.dateCarte = moisAn(this.value); $('ca-date').value = S.dateCarte; rendu(); };
