@@ -14,12 +14,37 @@ var Z = { // zones mesurées sur les trames
   ligne2: { y: 990, h: 128, x0: 66, w: 300.67, gap: 14, part: 0.36 },
   date: [640, 1366, 812, 1418], logo: [838, 1246, 987, 1402]
 };
-var C = { joueur: null, d: null, par: null, photo: null, zoom: 1, dx: 0, dy: 0, planche: [], img: {}, mode: 'carte', pz: {}, fond: '', teinte: true, fonds: {} };
-var S = {}, M = {};
+// ---------- Réglages du module (cartes V2 du 05/12/2026) ----------
+// Tout ce qui est propre au club ou à la saison est ici : c'est la seule partie à adapter
+// pour reprendre le module ailleurs (Second Service). Décisions : Notion, « Cahier des évolutions ».
+var CFG = {
+  circuit: 'CLOC\'ARENA TWEENER', edition: 'ÉDITION 2026-2027', saison: '2026-2027',
+  // contour = palier (rareté) ; l'intérieur garde la couleur du niveau. lueur : halo intérieur en mode « écran »
+  paliers: [
+    { id: 'commune', nom: 'Commune' }, { id: 'bronze', nom: 'Bronze' }, { id: 'argent', nom: 'Argent' }, { id: 'or', nom: 'Or' },
+    { id: 'diamant', nom: 'Diamant', lueur: true }, { id: 'legendaire', nom: 'Légendaire', lueur: true }, { id: 'evenement', nom: 'Événement', lueur: true }
+  ],
+  // cases de stats au choix (1 à 4), libellé au-dessus du chiffre
+  stats: [
+    { id: 'matchs', lib: 'MATCHS' }, { id: 'victoires', lib: 'VICTOIRES' }, { id: 'points', lib: 'POINTS' }, { id: 'pct', lib: '% VICTOIRES' },
+    { id: 'part', lib: 'PART.' }, { id: 'prog', lib: 'PROGRESSION' }
+  ],
+  statsDefaut: ['matchs', 'victoires', 'points', 'pct'],
+  evenements: { passage_niveau: 'Passage de niveau', tournoi_gagne: 'Tournoi gagné', finaliste: 'Finaliste', stage: 'Stage', equipe: 'Victoire par équipe', animation: 'Animation du club', exploit: 'Exploit libre' }
+};
+var MOIS_C = ['JANV.', 'FÉVR.', 'MARS', 'AVR.', 'MAI', 'JUIN', 'JUIL.', 'AOÛT', 'SEPT.', 'OCT.', 'NOV.', 'DÉC.'];
+function moisAn(iso) { if (!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? MOIS_C[parseInt(p[1], 10) - 1] + ' ' + p[0] : String(iso); }
+var C = { joueur: null, d: null, par: null, pal: null, photo: null, zoom: 1, dx: 0, dy: 0, planche: [], img: {}, mode: 'carte', pz: {}, fond: 'arene', teinte: true, fonds: {} };
+var S = {}, M = {}, V = { coachOn: false, coachTxt: '', coachSig: '' };
 // Fonds derrière le joueur détouré (cartes et affiche MAG). Images néons blanc / bleu, teintées à la couleur du niveau.
 // Pour en ajouter un : déposer l'image dans cartes/fonds/ (format 4:5) et l'ajouter ici.
 var FONDS = [
-  { id: 'arene', nom: 'Arène', src: 'cartes/fonds/arene.jpg?v=1' }
+  { id: 'arene', nom: 'Arène', src: 'cartes/fonds/arene.jpg?v=1' },
+  { id: 'electrique', nom: 'Électrique', src: 'cartes/fonds/electrique.jpg?v=1' },
+  { id: 'court', nom: 'Court central', src: 'cartes/fonds/court.jpg?v=1' },
+  { id: 'tunnel', nom: 'Tunnel', src: 'cartes/fonds/tunnel.jpg?v=1' },
+  { id: 'tribunes', nom: 'Tribunes', src: 'cartes/fonds/tribunes.jpg?v=1' },
+  { id: 'rayons', nom: 'Rayons légende', src: 'cartes/fonds/rayons.jpg?v=1' }
 ];
 
 function img(src) {
@@ -29,9 +54,48 @@ function img(src) {
 }
 function polices() {
   if (!document.fonts || !document.fonts.load) return Promise.resolve();
-  return Promise.all(['italic 900 40px Inter', 'italic 800 40px Inter'].map(function (f) { return document.fonts.load(f).catch(function () { }); }));
+  // écriture du mot du coach (verso) : Comic Relief, chargée seulement ici
+  if (!document.getElementById('police-coach')) { var l = document.createElement('link'); l.id = 'police-coach'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Comic+Relief:wght@400;700&display=swap'; document.head.appendChild(l); }
+  return Promise.all(['italic 900 40px Inter', 'italic 800 40px Inter', '700 36px "Comic Relief"'].map(function (f) { return document.fonts.load(f).catch(function () { }); }));
 }
-function trame() { return 'cartes/recto-' + String(S.niveau || 'Rouge').toLowerCase() + '-' + (S.sexe === 'F' ? 'f' : 'g') + '.jpg?v=1'; }
+// trames V2 (05/12) : sans les libellés MAT / VIC… imprimés, les cases sont dessinées par le générateur
+function trame() { return 'cartes/recto-' + String(S.niveau || 'Rouge').toLowerCase() + '-' + (S.sexe === 'F' ? 'f' : 'g') + '.jpg?v=2'; }
+function infoPalier(id) { return CFG.paliers.filter(function (p) { return p.id === id; })[0] || CFG.paliers[0]; }
+function cadrePalier() {
+  var p = infoPalier(S.palier || 'commune');
+  return Promise.all([img('cartes/cadres/' + p.id + '.png?v=1').catch(function () { return null; }), p.lueur ? img('cartes/cadres/' + p.id + '-lueur.png?v=1').catch(function () { return null; }) : null]);
+}
+// valeur affichée d'une case de stats
+function valeurStat(id) {
+  if (id === 'pct') { var t = nombre(S.pct); return t === '' || t === '–' ? t : t + '%'; }
+  if (id === 'prog') { var n = parseInt(S.prog, 10); return isNaN(n) ? '' : n > 0 ? '+' + n : String(n); }
+  if (id === 'part') return nombre(S.part);
+  return nombre(S[id]);
+}
+// 1 à 4 cases centrées : 4 = alignées sur la largeur, 3 = mêmes largeurs que la ligne des rangs, 1 ou 2 = centrées
+function casesStats(c) {
+  var ids = (S.cases && S.cases.length ? S.cases : CFG.statsDefaut).slice(0, 4), n = ids.length, gap = 14, y = 870, h = 106;
+  var w = n >= 3 ? (W - 132 - gap * (n - 1)) / n : 300, x0 = n >= 3 ? 66 : (W - (w * n + gap * (n - 1))) / 2;
+  ids.forEach(function (id, i) {
+    var st = CFG.stats.filter(function (s) { return s.id === id; })[0]; if (!st) return;
+    var x = x0 + i * (w + gap);
+    rond(c, x, y, w, h, 20); c.fillStyle = '#0b1426'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'italic 800 25px Inter'; c.fillStyle = '#e8c27a'; c.fillText(st.lib, x + w / 2, y + 28);
+    var v = valeurStat(id); if (v !== '') texte(c, v, x + w / 2, y + 72, 900, 52, w - 24, '#fff', true);
+  });
+}
+// ruban de la carte Événement (titre de l'événement), sur le bas de la photo
+function ruban(c, txt) {
+  txt = String(txt || '').toUpperCase().trim(); if (!txt) return;
+  c.save(); var taille = 30; do { c.font = 'italic 900 ' + taille + 'px Inter'; taille -= 1; } while (c.measureText(txt).width > 470 && taille > 18);
+  var tw = Math.min(560, c.measureText(txt).width + 84), x = 656 - tw / 2, y = 618;
+  c.shadowColor = '#00e5ff'; c.shadowBlur = 24; rond(c, x, y, tw, 54, 27);
+  var g = c.createLinearGradient(x, 0, x + tw, 0); g.addColorStop(0, '#00c8e6'); g.addColorStop(0.5, '#7ff6ff'); g.addColorStop(1, '#00c8e6'); c.fillStyle = g; c.fill();
+  c.shadowBlur = 0; c.fillStyle = '#02232b'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  var bx = x + 36, by = y + 27; c.beginPath(); c.moveTo(bx + 6, by - 20); c.lineTo(bx - 8, by + 3); c.lineTo(bx + 1, by + 3); c.lineTo(bx - 5, by + 21); c.lineTo(bx + 10, by - 4); c.lineTo(bx + 1, by - 4); c.closePath(); c.fill();
+  c.fillText(txt, x + tw / 2 + 14, y + 29); c.restore();
+}
 function dateFr(iso) { if (!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(iso); }
 function joliPrenom(t) { return String(t || '').split('-').map(function (x) { return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); }).join('-'); }
 function nombre(v) { if (v === '' || v === null || v === undefined) return ''; var n = Number(String(v).replace(',', '.')); if (isNaN(n)) return String(v); return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10).replace('.', ','); }
@@ -97,16 +161,25 @@ function cadre(z) {
   return { x: z[0] + (bw - w) / 2 + C.dx, y: z[1] + (bh - h) / 2 + C.dy, w: w, h: h };
 }
 function dessiner(cv) {
-  return Promise.all([img(trame()), img('../logo.png').catch(function () { return null; }), polices(), fondPret()]).then(function (r) {
+  var bal = String(S.niveau || 'Rouge').toLowerCase();
+  return Promise.all([img(trame()), img('../logo.png').catch(function () { return null; }), polices(), fondPret(), cadrePalier(), C.photo ? null : img('../balles/hd/' + bal + '.webp?v=1').catch(function () { return img('../balles/' + bal + '.webp').catch(function () { return null; }); })]).then(function (r) {
     cv.width = W; cv.height = H;
     var c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     c.drawImage(r[0], 0, 0, W, H);
     // fond puis photo
     var f = cadrePhoto(), z = Z.photo;
-    if (f || r[3]) {
+    // sans photo : la mascotte du niveau prend la place (décision du 05/12)
+    var masc = !f && r[5];
+    if (f || r[3] || masc) {
       c.save(); rond(c, z[0], z[1], z[2] - z[0], z[3] - z[1], z[4]); c.clip();
       if (r[3]) couvrir(c, r[3], z[0], z[1], z[2] - z[0], z[3] - z[1], 0.55);
       if (f) c.drawImage(C.photo, f.x, f.y, f.w, f.h);
+      else if (masc) {
+        var zw = z[2] - z[0], zh = z[3] - z[1], mh = zh * 0.68, mw = mh * masc.width / masc.height;
+        if (mw > zw * 0.82) { mw = zw * 0.82; mh = mw * masc.height / masc.width; }
+        c.shadowColor = MACC[S.niveau] || MACC.Rouge; c.shadowBlur = 40;
+        c.drawImage(masc, z[0] + (zw - mw) / 2, z[1] + zh * 0.55 - mh / 2, mw, mh);
+      }
       c.restore();
     }
     // meilleur classement et sa date
@@ -116,14 +189,8 @@ function dessiner(cv) {
     // prénom NOM dans le bandeau
     var n = Z.nom, nom = (joliPrenom(S.prenom) + ' ' + String(S.nom || '').toUpperCase()).trim();
     if (nom) texte(c, nom, (n[0] + n[2]) / 2, (n[1] + n[3]) / 2 + 2, 900, 76, n[2] - n[0] - 40, (S.niveau === 'Jaune' || S.niveau === 'Blanc') ? '#0e1726' : '#fff', !(S.niveau === 'Jaune' || S.niveau === 'Blanc'));
-    // ligne 1 : MAT, VIC, PTS, % V
-    var L1 = Z.ligne1;
-    [S.matchs, S.victoires, S.points, S.pct].forEach(function (v, i) {
-      var t = nombre(v); if (i === 3 && t !== '' && t !== '–') t += '%';
-      if (t === '') return;
-      var x0 = L1.x0 + i * (L1.w + L1.gap), zw = L1.w * L1.part;
-      texte(c, t, x0 + zw / 2 + 2, L1.y + L1.h / 2 + 2, 900, 54, zw - 18, '#fff', true);
-    });
+    // ligne 1 : 1 à 4 cases au choix (libellé au-dessus, chiffre en dessous)
+    casesStats(c);
     // ligne 2 : rangs général, niveau, filles / garçons
     var L2 = Z.ligne2;
     [S.rangGeneral, S.rangNiveau, S.rangSexe].forEach(function (v, i) {
@@ -135,6 +202,39 @@ function dessiner(cv) {
     if (S.dateCarte) texte(c, S.dateCarte, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2 + 1, 800, 30, d[2] - d[0] - 16, '#fff', false);
     // logo du club (fichier officiel de l'appli, tel quel)
     if (r[1]) { var lz = Z.logo, bw = lz[2] - lz[0], bh = lz[3] - lz[1], sc = Math.min(bw / r[1].width, bh / r[1].height), lw = r[1].width * sc, lh = r[1].height * sc; c.drawImage(r[1], lz[0] + (bw - lw) / 2, lz[1] + (bh - lh) / 2, lw, lh); }
+    // carte Événement : ruban avec le titre
+    if (S.palier === 'evenement') ruban(c, S.ruban);
+    // contour du palier (+ halo intérieur pour Diamant, Légendaire, Événement)
+    var cp = r[4] || [];
+    if (cp[1]) { c.save(); c.globalCompositeOperation = 'screen'; c.drawImage(cp[1], 0, 0, W, H); c.restore(); }
+    if (cp[0]) c.drawImage(cp[0], 0, 0, W, H);
+    return cv;
+  });
+}
+
+// ---------- verso commun : logo, édition, option « mot du coach » ----------
+function dessinerVerso(cv) {
+  return Promise.all([img('cartes/verso.jpg?v=2'), img('../logo.png').catch(function () { return null; }), polices()]).then(function (r) {
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    c.drawImage(r[0], 0, 0, W, H);
+    if (r[1]) { var s = 262; c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 24; c.drawImage(r[1], 530 - s / 2, 193 - s / 2, s, s); c.restore(); }
+    var x = 100, y = 1030, w = W - 200, h = 232;
+    rond(c, x, y, w, h, 28); c.fillStyle = '#071226'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    var txt = V.coachOn && String(V.coachTxt || '').trim();
+    if (!txt) {
+      texte(c, CFG.circuit, W / 2, y + 90, 900, 50, w - 80, '#e8c27a', false);
+      texte(c, CFG.edition, W / 2, y + 156, 800, 38, w - 80, '#fff', false);
+    } else {
+      c.font = 'italic 800 26px Inter'; c.fillStyle = '#e8c27a'; c.fillText('LE MOT DU COACH', W / 2, y + 40);
+      var sz = 36, L; do { c.font = '700 ' + sz + 'px "Comic Relief", Inter'; L = lignes(c, '« ' + txt + ' »', w - 90); sz -= 2; } while (L.length * sz * 1.32 > h - 110 && sz > 22);
+      sz += 2; c.font = '700 ' + sz + 'px "Comic Relief", Inter'; c.fillStyle = '#fff';
+      var lh = sz * 1.32, top = y + 62 + ((h - 110) - L.length * lh) / 2 + lh / 2;
+      L.forEach(function (l, i) { c.fillText(l, W / 2, top + i * lh); });
+      c.textAlign = 'left'; c.font = 'italic 800 22px Inter'; c.fillStyle = 'rgba(232,194,122,.8)'; c.fillText(CFG.edition, x + 40, y + h - 36);
+      var sig = String(V.coachSig || '').trim(); if (sig) { c.textAlign = 'right'; c.font = 'italic 700 30px Inter'; c.fillStyle = '#e8c27a'; c.fillText('— ' + sig, x + w - 40, y + h - 36); }
+    }
     return cv;
   });
 }
@@ -236,7 +336,7 @@ function dessinerMag(cv, k) {
       c.textAlign = 'center'; c.fillStyle = surAcc; c.font = police(800, 54); c.fillText('RANG', 0, -96);
       c.font = police(900, 190); var o = ordinal(S.rangNiveau), mo = /^(\d+)(er|re|e)$/.exec(o), w0 = c.measureText(mo[1]).width; c.font = police(900, 86); var w1 = c.measureText(mo[2]).width;
       ecrireOrd(c, o, -(w0 + w1 + 8) / 2, 70, 190, surAcc);
-      c.textAlign = 'center'; c.font = police(800, 44); c.fillStyle = surAcc; c.fillText(niv.toUpperCase() + ' · ' + String(S.dateCarte || '').slice(0, 5), 0, 140);
+      c.textAlign = 'center'; c.font = police(800, 44); c.fillStyle = surAcc; c.fillText(niv.toUpperCase() + ' · ' + String(S.dateCarte || ''), 0, 140);
       c.restore();
     }
     // titres de la une (colonne de gauche)
@@ -352,16 +452,28 @@ function arCartesPage(box) {
     var J = (pers || []).filter(function (p) { return p.arena_id && p.actif !== false; }).sort(function (a, b) { return (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'); });
     box.innerHTML =
       '<div class="card stack" style="margin-bottom:12px"><b>Cartes joueurs Tweener</b>' +
-      '<span class="small mut">Choisis un joueur : les stats se remplissent toutes seules (classement du jour, meilleur classement et progression depuis la rentrée). Tout reste modifiable avant l\'export.<br>' +
+      '<span class="small mut">Choisis un joueur : le palier (contour de la carte) et les stats se remplissent tout seuls. Bronze à Diamant : stats du jour de l\'exploit ; Commune : stats du jour. Tout reste modifiable avant l\'export.<br>' +
       '<b>Carte</b> 63 x 88 mm à plastifier (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '<label class="l">Joueur<select id="ca-j"><option value="">Choisir un joueur…</option>' + J.map(function (p) { return '<option value="' + p.id + '">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' · ' + esc(p.niveau_arena) : '') + '</option>'; }).join('') + '</select></label></div>' +
       '<div id="ca-z" style="display:none">' +
       '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' +
-      '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
+      '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button></div>' +
       '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche A4 (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
       '<div class="card stack" style="flex:1 1 320px">' +
+      '<div id="ca-palf"><div class="sect">Palier de la carte</div>' +
+      '<label class="l">Palier (contour)<select id="ca-palier">' + CFG.paliers.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + '</option>'; }).join('') + '</select></label>' +
+      '<span class="mut xs" id="ca-palnote"></span>' +
+      '<div id="ca-evz" style="display:none;margin-top:8px"><label class="l">Événement du joueur<select id="ca-ev"></select></label>' +
+      '<div class="row3"><label class="l">Type<select id="ca-evtype">' + Object.keys(CFG.evenements).map(function (k) { return '<option value="' + k + '">' + esc(CFG.evenements[k]) + '</option>'; }).join('') + '</select></label>' +
+      champ('ca-evtitre', 'Titre (sur le ruban)', 'text', ' maxlength="40" placeholder="Ex. Passage niveau Orange"') + champ('ca-evjour', 'Date', 'date') + '</div>' +
+      '<div class="toolbar" style="margin:0"><button class="btn sm ghost" id="ca-evsave">Enregistrer l\'événement</button></div>' +
+      '<span class="mut xs">Enregistré, l\'événement reste dans la collection du joueur.</span></div></div>' +
+      '<div id="ca-versof" style="display:none"><div class="sect">Verso</div><span class="mut xs">Le même verso pour toutes les cartes. En option, le mot du coach (édition spéciale).</span>' +
+      '<label class="c"><input type="checkbox" id="ca-vcon"> Ajouter le mot du coach</label>' +
+      '<div id="ca-vcz" style="display:none"><label class="l">Mot du coach (2 ou 3 phrases, 260 caractères max)<textarea class="f" id="ca-vtx" rows="3" maxlength="260" placeholder="Ex. Quelle progression cette saison ! Continue comme ça, je suis fier de toi."></textarea></label>' + champ('ca-vsig', 'Signature', 'text', ' placeholder="Ex. David, coach"') + '</div></div>' +
+      '<div id="ca-commun">' +
       '<div class="sect">Photo</div>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap"><button class="btn sm ghost" id="ca-pp" style="display:none">Photo du profil</button><label class="btn sm ghost" style="cursor:pointer">Prendre ou choisir une photo<input id="ca-f" type="file" accept="image/*" style="display:none"></label><button class="btn sm ghost" id="ca-px" style="display:none">Retirer</button></div>' +
       '<label class="l" id="ca-zl" style="display:none">Zoom<input id="ca-zoom" type="range" min="1" max="3" step="0.01" value="1"></label>' +
@@ -375,12 +487,16 @@ function arCartesPage(box) {
       '<label class="l">Carte<select id="ca-sexe"><option value="F">Filles</option><option value="M">Garçons</option></select></label></div>' +
       '<div class="sect">Meilleur classement</div>' +
       '<div class="row3"><label class="l">Classement<select id="ca-mtype"><option value="niveau">Dans son niveau</option><option value="general">Général</option><option value="sexe">Filles / garçons</option></select></label>' +
-      champ('ca-meilleur', 'Rang', 'number', ' min="1" inputmode="numeric"') + champ('ca-mdate', 'Date', 'text', ' placeholder="jj/mm/aaaa"') + '</div>' +
+      champ('ca-meilleur', 'Rang', 'number', ' min="1" inputmode="numeric"') + champ('ca-mdate', 'Date', 'text', ' placeholder="Ex. NOV. 2026"') + '</div>' +
       '<div class="sect">Stats</div>' +
-      '<div class="row3">' + champ('ca-matchs', 'Matchs', 'number', ' min="0" inputmode="numeric"') + champ('ca-victoires', 'Victoires', 'number', ' min="0" inputmode="numeric"') + champ('ca-points', 'Points', 'text', ' inputmode="decimal"') + champ('ca-pct', '% victoires', 'text', ' inputmode="numeric"') + '</div>' +
-      '<div class="sect">Rangs du jour</div>' +
+      '<span class="mut xs">Cases affichées sur la carte : choisis-en de 1 à 4.</span>' +
+      '<div class="chips" id="ca-cases" style="margin:0">' + CFG.stats.map(function (s) { return '<button class="chip" data-cacase="' + s.id + '">' + esc(s.lib) + '</button>'; }).join('') + '</div>' +
+      '<div class="row3">' + champ('ca-matchs', 'Matchs', 'number', ' min="0" inputmode="numeric"') + champ('ca-victoires', 'Victoires', 'number', ' min="0" inputmode="numeric"') + champ('ca-points', 'Points', 'text', ' inputmode="decimal"') + champ('ca-pct', '% victoires', 'text', ' inputmode="numeric"') +
+      champ('ca-part', 'Participations', 'number', ' min="0" inputmode="numeric"') + champ('ca-prog', 'Progression (places)', 'number', ' inputmode="numeric"') + '</div>' +
+      '<div class="sect">Rangs</div>' +
       '<div class="row3">' + champ('ca-rg', 'Général', 'number', ' min="1" inputmode="numeric"') + champ('ca-rn', 'Niveau', 'number', ' min="1" inputmode="numeric"') + champ('ca-rs', '<span id="ca-rsl">Filles</span>', 'number', ' min="1" inputmode="numeric"') + '</div>' +
-      champ('ca-date', 'Stats au (date de la carte)', 'text', ' placeholder="jj/mm/aaaa"') +
+      champ('ca-date', 'Date de la carte', 'text', ' placeholder="Ex. NOV. 2026"') +
+      '</div>' +
       '<div id="ca-magf" style="display:none"><div class="sect">Affiche MAG</div>' +
       '<div class="row3"><label class="l">Format du PDF<select id="ca-fmt"><option value="A4">A4 (21 x 29,7 cm)</option><option value="A3">A3 (29,7 x 42 cm)</option></select></label>' + champ('ca-num', 'Numéro (en haut à gauche)') + '</div>' +
       '<div class="sect">Options</div><label class="c"><input type="checkbox" id="ca-pon" checked> Mettre la photo du joueur <span class="mut xs">(décoché : la mascotte seule en couverture)</span></label>' +
@@ -400,7 +516,7 @@ function arCartesPage(box) {
     var rendu = function () {
       if (enCours) { enCours.encore = true; return; }
       enCours = {};
-      (C.mode === 'mag' ? dessinerMag(cv, 0.5) : dessiner(cv)).catch(function () { toast('Dessin impossible'); }).then(function () { var e = enCours; enCours = null; if (e && e.encore) rendu(); });
+      (C.mode === 'mag' ? dessinerMag(cv, 0.5) : C.mode === 'verso' ? dessinerVerso(cv) : dessiner(cv)).catch(function () { toast('Dessin impossible'); }).then(function () { var e = enCours; enCours = null; if (e && e.encore) rendu(); });
     };
     var lier = function (id, cle, apres) { var el = $(id); el.oninput = el.onchange = function () { S[cle] = el.value; if (apres) apres(); rendu(); }; };
     var remplir = function () {
@@ -409,10 +525,64 @@ function arCartesPage(box) {
       $('ca-matchs').value = S.matchs; $('ca-victoires').value = S.victoires; $('ca-points').value = nombre(S.points); $('ca-pct').value = S.pct;
       $('ca-rg').value = S.rangGeneral || ''; $('ca-rn').value = S.rangNiveau || ''; $('ca-rs').value = S.rangSexe || ''; $('ca-date').value = S.dateCarte || '';
       $('ca-rsl').textContent = S.sexe === 'F' ? 'Filles' : 'Garçons';
+      $('ca-part').value = S.part === undefined ? '' : S.part; $('ca-prog').value = S.prog === undefined || S.prog === null ? '' : S.prog;
+      $('ca-palier').value = S.palier || 'commune'; majCases();
+    };
+    // cases de stats : 1 à 4 au choix
+    var majCases = function () { all('[data-cacase]', box).forEach(function (b) { b.classList.toggle('on', (S.cases || []).indexOf(b.dataset.cacase) >= 0); }); };
+    all('[data-cacase]', box).forEach(function (b) {
+      b.onclick = function () {
+        var k = b.dataset.cacase, l = (S.cases || []).slice(), i = l.indexOf(k);
+        if (i >= 0) { if (l.length === 1) { toast('Garde au moins une case'); return; } l.splice(i, 1); }
+        else { if (l.length >= 4) { toast('4 cases maximum : retires-en une d\'abord'); return; } l.push(k); l.sort(function (a, c) { return CFG.stats.map(function (x) { return x.id; }).indexOf(a) - CFG.stats.map(function (x) { return x.id; }).indexOf(c); }); }
+        S.cases = l; majCases(); rendu();
+      };
+    });
+    // stats d'une source : jour de l'exploit (Bronze à Diamant) ou aujourd'hui (Commune, Légendaire, Événement)
+    var appliquerStats = function (src) {
+      src = src || {};
+      S.matchs = src.matchs || 0; S.victoires = src.victoires || 0; S.points = src.points || 0;
+      S.rangGeneral = src.rang_general || ''; S.rangNiveau = src.rang_niveau || ''; S.rangSexe = src.rang_sexe || '';
+      S.part = src.participations === undefined ? '' : src.participations; S.prog = src.progression === undefined ? null : src.progression;
+      pct();
+    };
+    var appliquerPalier = function () {
+      var pal = C.pal, ex = pal && pal.exploit, auto = pal ? pal.palier : 'commune', exploitTier = ['bronze', 'argent', 'or', 'diamant'].indexOf(S.palier) >= 0;
+      if (exploitTier && ex && auto === S.palier) {
+        appliquerStats(pal.stats_exploit);
+        $('ca-mtype').value = ex.classement; S.meilleur = ex.rang; S.meilleurDate = moisAn(ex.jour); S.dateCarte = moisAn(ex.jour);
+      } else {
+        appliquerStats(pal ? pal.stats_jour : { matchs: C.d.matchs, victoires: C.d.victoires, points: C.d.points, rang_general: C.d.rang_general, rang_niveau: C.d.rang_niveau, rang_sexe: C.d.rang_sexe });
+        $('ca-mtype').value = 'niveau'; meilleur(); S.dateCarte = S.palier === 'legendaire' ? CFG.saison : moisAn((pal && pal.stats_jour && pal.stats_jour.jour) || C.d.jour || new Date().toISOString());
+      }
+      remplir(); $('ca-mdate').value = S.meilleurDate || '';
+      // note : ce que l'appli a calculé
+      var nm = infoPalier(auto).nom, txt;
+      if (!pal) txt = 'Calcul automatique du palier pas encore disponible : choisis le palier à la main.';
+      else if (!ex) txt = 'Calculé automatiquement : ' + nm + ' (pas encore de place dans un top 10 avec au moins un match joué).';
+      else txt = 'Calculé automatiquement : ' + nm + ' (' + ordinal(ex.rang) + ' ' + (ex.classement === 'sexe' ? (S.sexe === 'F' ? 'des filles' : 'des garçons') : ex.classement === 'niveau' ? 'du niveau ' + (ex.niveau || '') : 'du général') + ', ' + moisAn(ex.jour).toLowerCase() + ').';
+      if (S.palier !== auto && exploitTier) txt += ' Palier changé à la main : stats du jour.';
+      $('ca-palnote').textContent = txt;
+      $('ca-evz').style.display = S.palier === 'evenement' ? '' : 'none';
+      if (S.palier === 'evenement') remplirEv();
+    };
+    // cartes Événement : liste du joueur, création
+    var remplirEv = function () {
+      var evs = (C.pal && C.pal.evenements) || [];
+      $('ca-ev').innerHTML = evs.map(function (e, i) { return '<option value="' + i + '">' + esc(e.titre + ' · ' + moisAn(e.jour).toLowerCase()) + '</option>'; }).join('') + '<option value="nouveau">Nouvel événement…</option>';
+      if (evs.length) { $('ca-ev').value = '0'; choisirEv(); } else { $('ca-ev').value = 'nouveau'; choisirEv(); }
+    };
+    var choisirEv = function () {
+      var v = $('ca-ev').value, e = v === 'nouveau' ? null : ((C.pal && C.pal.evenements) || [])[+v];
+      $('ca-evsave').style.display = e ? 'none' : '';
+      $('ca-evtype').disabled = !!e; $('ca-evjour').disabled = !!e;
+      if (e) { $('ca-evtype').value = e.type; $('ca-evtitre').value = e.titre; $('ca-evjour').value = e.jour; S.ruban = e.titre; S.dateCarte = moisAn(e.jour); }
+      else { $('ca-evtitre').value = ''; S.ruban = ''; $('ca-evtype').value = 'passage_niveau'; $('ca-evjour').value = new Date().toISOString().slice(0, 10); S.dateCarte = moisAn($('ca-evjour').value); }
+      $('ca-date').value = S.dateCarte || ''; rendu();
     };
     var meilleur = function () {
       var d = C.d || {}, m = d['meilleur_' + $('ca-mtype').value];
-      S.meilleur = m && m.rang ? m.rang : ''; S.meilleurDate = m && m.jour ? dateFr(m.jour) : '';
+      S.meilleur = m && m.rang ? m.rang : ''; S.meilleurDate = m && m.jour ? moisAn(m.jour) : '';
       $('ca-meilleur').value = S.meilleur; $('ca-mdate').value = S.meilleurDate;
     };
     var pct = function () { var m = parseInt(S.matchs, 10), v = parseInt(S.victoires, 10); S.pct = m > 0 && v >= 0 ? String(Math.round(v * 100 / m)) : '–'; $('ca-pct').value = S.pct; };
@@ -427,26 +597,29 @@ function arCartesPage(box) {
       }
     };
     var chargerPhoto = function (src) { return img(src).then(function (i) { C.photo = i; C.zoom = 1; C.dx = 0; C.dy = 0; C.pz = {}; $('ca-zoom').value = 1; majPhoto(); rendu(); }); };
+    var chargerPalier = function (id) { return q(sb.rpc('arena_tweener_palier', { p: id })).catch(function () { return null; }); };
 
     $('ca-j').onchange = function () {
       var id = this.value; if (!id) { $('ca-z').style.display = 'none'; return; }
       var p = J.filter(function (x) { return x.id === id; })[0] || {};
       C.joueur = p; C.photo = null; majPhoto();
       $('ca-note').textContent = 'Chargement des stats…';
-      Promise.all([q(sb.rpc('arena_tweener_carte', { p: id })), q(sb.rpc('arena_tweener_parcours', { p: id })).catch(function () { return null; })]).then(function (rr) {
-        var d = rr[0]; C.d = d || {}; C.par = rr[1] || {};
+      Promise.all([q(sb.rpc('arena_tweener_carte', { p: id })), q(sb.rpc('arena_tweener_parcours', { p: id })).catch(function () { return null; }), chargerPalier(id)]).then(function (rr) {
+        var d = rr[0]; C.d = d || {}; C.par = rr[1] || {}; C.pal = rr[2] || null;
         var niv = C.d.niveau || p.niveau_arena;
         S = {
           prenom: p.prenom || '', nom: p.nom || '', niveau: NIV.indexOf(niv) >= 0 ? niv : 'Rouge', sexe: (C.d.sexe || p.sexe) === 'F' ? 'F' : 'M',
           matchs: C.d.matchs || 0, victoires: C.d.victoires || 0, points: C.d.points || 0,
           rangGeneral: C.d.rang_general || '', rangNiveau: C.d.rang_niveau || '', rangSexe: C.d.rang_sexe || '',
-          dateCarte: dateFr(C.d.jour || new Date().toISOString())
+          dateCarte: moisAn(C.d.jour || new Date().toISOString()),
+          palier: C.pal ? C.pal.palier : 'commune', cases: CFG.statsDefaut.slice(), ruban: ''
         };
         $('ca-z').style.display = '';
-        $('ca-mtype').value = 'niveau'; remplir(); meilleur(); pct();
+        $('ca-mtype').value = 'niveau'; remplir(); meilleur(); pct(); appliquerPalier();
+        V = { coachOn: false, coachTxt: '', coachSig: '' }; $('ca-vcon').checked = false; $('ca-vcz').style.display = 'none'; $('ca-vtx').value = ''; $('ca-vsig').value = '';
         var now = new Date(); M = { photoOn: true, style: 'mascotte', format: $('ca-fmt').value || 'A4', numero: MOIS[now.getMonth()] + ' ' + now.getFullYear(), coachOn: false, coachTxt: '', coachSig: '' };
         titresMag(); remplirMag(); $('ca-con').checked = false; $('ca-cz').style.display = 'none'; $('ca-ctx').value = ''; $('ca-csig').value = '';
-        $('ca-note').textContent = C.d.rang_general ? 'Stats au ' + dateFr(C.d.jour) + '. Meilleurs rangs calculés sur toutes les journées depuis la rentrée.' : 'Ce joueur n\'a pas encore de points au classement Tweener.';
+        $('ca-note').textContent = C.d.rang_general ? 'Classement du ' + dateFr(C.d.jour) + '. Paliers et meilleurs rangs calculés sur toutes les journées depuis la rentrée (une place compte si le joueur a joué au moins un match ce jour-là).' : 'Ce joueur n\'a pas encore de points au classement Tweener.';
         $('ca-pp').style.display = p.photo_path ? '' : 'none';
         rendu();
       }).catch(function () { $('ca-note').textContent = ''; toast('Stats impossibles à charger'); });
@@ -456,6 +629,25 @@ function arCartesPage(box) {
     lier('ca-meilleur', 'meilleur'); lier('ca-mdate', 'meilleurDate');
     lier('ca-matchs', 'matchs', pct); lier('ca-victoires', 'victoires', pct); lier('ca-points', 'points'); lier('ca-pct', 'pct');
     lier('ca-rg', 'rangGeneral'); lier('ca-rn', 'rangNiveau'); lier('ca-rs', 'rangSexe'); lier('ca-date', 'dateCarte');
+    lier('ca-part', 'part'); lier('ca-prog', 'prog');
+    $('ca-palier').onchange = function () { S.palier = this.value; appliquerPalier(); rendu(); };
+    $('ca-ev').onchange = choisirEv;
+    $('ca-evtitre').oninput = function () { S.ruban = this.value; rendu(); };
+    $('ca-evjour').onchange = function () { S.dateCarte = moisAn(this.value); $('ca-date').value = S.dateCarte; rendu(); };
+    $('ca-evsave').onclick = function () {
+      var p = C.joueur, titre = $('ca-evtitre').value.trim(), jour = $('ca-evjour').value;
+      if (!p || !titre || !jour) { toast('Titre et date obligatoires'); return; }
+      var bt = this; bt.disabled = true;
+      q(sb.from('arena_cartes_evenements').insert({ personne_id: p.id, type: $('ca-evtype').value, titre: titre, jour: jour }))
+        .then(function () { return chargerPalier(p.id); })
+        .then(function (pal) { if (pal) C.pal.evenements = pal.evenements; toast('Événement enregistré'); remplirEv(); })
+        .catch(function () { toast('Enregistrement impossible'); })
+        .then(function () { bt.disabled = false; });
+    };
+    // verso : mot du coach
+    $('ca-vcon').onchange = function () { V.coachOn = this.checked; $('ca-vcz').style.display = this.checked ? '' : 'none'; rendu(); };
+    $('ca-vtx').oninput = function () { V.coachTxt = this.value; rendu(); };
+    $('ca-vsig').oninput = function () { V.coachSig = this.value; rendu(); };
     $('ca-mtype').onchange = function () { meilleur(); rendu(); };
 
     // Affiche MAG : champs et mode
@@ -471,10 +663,12 @@ function arCartesPage(box) {
     $('ca-ctx').oninput = function () { M.coachTxt = this.value; rendu(); };
     $('ca-csig').oninput = function () { M.coachSig = this.value; rendu(); };
     var modeAff = function () {
-      var mag = C.mode === 'mag';
+      var mag = C.mode === 'mag', verso = C.mode === 'verso';
       all('[data-camode]', box).forEach(function (b) { b.classList.toggle('on', b.dataset.camode === C.mode); });
       $('ca-magf').style.display = mag ? '' : 'none'; $('ca-plr').style.display = mag ? 'none' : '';
-      $('ca-pdf').textContent = mag ? 'PDF à imprimer' : 'PDF carte';
+      $('ca-palf').style.display = C.mode === 'carte' ? '' : 'none'; $('ca-versof').style.display = verso ? '' : 'none'; $('ca-commun').style.display = verso ? 'none' : '';
+      $('ca-aide').style.display = verso ? 'none' : '';
+      $('ca-pdf').textContent = mag ? 'PDF à imprimer' : verso ? 'PDF verso' : 'PDF carte';
       $('ca-zoom').value = C.zoom; majPhoto();
     };
     all('[data-camode]', box).forEach(function (b) {
@@ -505,19 +699,19 @@ function arCartesPage(box) {
     $('ca-teinte').onchange = function () { C.teinte = this.checked; rendu(); };
     majFond();
     var glisse = null;
-    cv.onpointerdown = function (e) { if (!C.photo) return; glisse = { x: e.clientX, y: e.clientY, dx: C.dx, dy: C.dy }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+    cv.onpointerdown = function (e) { if (!C.photo || C.mode === 'verso') return; glisse = { x: e.clientX, y: e.clientY, dx: C.dx, dy: C.dy }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
     cv.onpointermove = function (e) { if (!glisse) return; var k = (C.mode === 'mag' ? MW : W) / cv.getBoundingClientRect().width; C.dx = glisse.dx + (e.clientX - glisse.x) * k; C.dy = glisse.dy + (e.clientY - glisse.y) * k; rendu(); };
     cv.onpointerup = cv.onpointercancel = function () { glisse = null; cv.style.cursor = 'grab'; };
 
     // exports
-    var toile = function () { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : dessiner(t); };
+    var toile = function () { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : C.mode === 'verso' ? dessinerVerso(t) : dessiner(t); };
     var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche A4 (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
-    $('ca-png').onclick = function () { toile().then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : nomFichier('png')); }); };
+    $('ca-png').onclick = function () { toile().then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
     $('ca-pdf').onclick = function () {
       Promise.all([toile(), jsPDF()]).then(function (r) {
         var mag = C.mode === 'mag', dim = mag ? (M.format === 'A3' ? [297, 420] : [210, 297]) : [63, 88];
         var doc = new r[1]({ unit: 'mm', format: dim, orientation: 'portrait' }); doc.addImage(r[0].toDataURL('image/jpeg', 0.97), 'JPEG', 0, 0, dim[0], dim[1]);
-        doc.save(mag ? nomFichier('pdf').replace('Carte_', 'MAG_' + M.format + '_') : nomFichier('pdf'));
+        doc.save(mag ? nomFichier('pdf').replace('Carte_', 'MAG_' + M.format + '_') : C.mode === 'verso' ? nomFichier('pdf').replace('Carte_', 'Verso_') : nomFichier('pdf'));
       }).catch(function () { toast('PDF impossible'); });
     };
     $('ca-sh').onclick = function () {
