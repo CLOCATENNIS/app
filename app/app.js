@@ -1509,7 +1509,42 @@ function blocCircuit(ci) {
   }).join('') : '<div class="empty">Pas encore de match.</div>') + '</section>';
   return h;
 }
-function pageJoueur(id) {
+// ---------- Cartes joueurs dans la fiche (étape 2, décision du 06/12) ----------
+// Visibles par tous les adhérents connectés, toujours en aperçu basse définition avec filigrane.
+// Le dessin réutilise le générateur de la gestion (gestion/cartes.js), chargé seulement ici.
+var CARTES_JS = null;
+function chargerCartesJs() {
+  if (CARTES_JS) return CARTES_JS;
+  window.CARTES_BASE = 'gestion/';
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612062100'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  return CARTES_JS;
+}
+function blocCartes(id, ouvrir) {
+  q(sb.rpc('arena_cartes_joueur', { p: id })).then(function (d) {
+    var zone = $('jr-cartes'); if (!zone || !d || !d.palier) return;
+    return chargerCartesJs().then(function () {
+      var l = window.cartesListe(d); if (!l.length) return;
+      zone.hidden = false;
+      zone.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">' + (d.famille ? 'Ses cartes' : 'Cartes') + ' · ' + l.length + '</span><span class="mut xs">Aperçus</span></div>' +
+        '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">' + l.map(function (c, i) {
+          return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(c.titre) + '</span></button>';
+        }).join('') + '</div>' +
+        '<span class="mut xs">' + (d.famille ? 'Les cartes imprimées et plastifiées se commandent au club.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
+      var urls = [];
+      l.forEach(function (c, i) {
+        window.carteApercu(d, c).then(function (u) { urls[i] = u; var im = zone.querySelector('[data-jcarte="' + i + '"] img'); if (im) { im.src = u; im.style.display = 'block'; } }).catch(function () { });
+      });
+      all('[data-jcarte]', zone).forEach(function (b) {
+        b.onclick = function () {
+          var i = +b.dataset.jcarte, c = l[i]; if (!urls[i]) return;
+          modale('<div class="stack" style="gap:10px;align-items:center"><b>' + esc(c.titre) + '</b><img src="' + urls[i] + '" alt="" style="width:220px;max-width:100%;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="text-align:center">Aperçu de la carte. La version imprimée est plus nette.</span></div>');
+        };
+      });
+      if (ouvrir) zone.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }).catch(function () { });
+}
+function pageJoueur(id, section) {
   var retour = '<a class="back" href="#/club" data-retour style="color:#fff">' + ic('back', 20, '#fff') + 'Retour</a>';
   if (!estAdherent()) return '<div class="pagehead wrap">' + backLink('#/club', 'Retour') + '</div><main>' + carteReservee('Fiche réservée aux adhérents du club') + '</main>';
   setTimeout(function () {
@@ -1534,12 +1569,14 @@ function pageJoueur(id) {
       if (fft) h += '<section class="card stack" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">' + (f.niveau_fft ? 'Niveau et classement FFT' : 'Classement FFT') + '</span>' + (f.niveau_fft ? '<span class="badge" style="background:' + (NIV[f.niveau_fft] || { bg: '#667068' }).bg + ';color:' + (NIV[f.niveau_fft] || { fg: '#fff' }).fg + '">Niveau FFT ' + esc(f.niveau_fft) + '</span>' : '') + '</div><div class="grid2"><div class="stat"><b>' + esc(f.classement_fft || '—') + '</b><span class="mut xs">actuel</span></div><div class="stat"><b>' + esc(f.meilleur_classement_fft || f.classement_fft || '—') + '</b><span class="mut xs">meilleur</span></div></div></section>';
       // Un bloc par circuit CLOC'ARENA (Tweener, Masters, Versus) où le joueur a joué
       (f.circuits || []).forEach(function (ci) { h += blocCircuit(ci); });
+      h += '<section class="card stack" id="jr-cartes" style="gap:10px" hidden></section>';
       h += '<p class="mut xs" style="text-align:center">Fiche visible par les adhérents connectés.</p></main>';
       $('app').innerHTML = h;
       var r = document.querySelector('[data-retour]'); if (r && history.length > 1) r.onclick = function (e) { e.preventDefault(); history.back(); };
       if ($('jr-dem')) $('jr-dem').onclick = function () { demanderNiveau(f); };
       if ($('jr-photo')) $('jr-photo').onclick = function () { changerPhoto(f); };
       afficherPhoto(f.photo_path, $('jr-img'));
+      blocCartes(id, section === 'cartes');
       q(sb.rpc('masters_titres', { p: id })).then(function (t) {
         var m = document.querySelector('#app main'); if (!m || !(t || []).length) return;
         m.insertAdjacentHTML('afterbegin', '<section class="card" style="display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#102f4a,#2f5b7d);color:#fff"><span style="font-size:30px">🏆</span><span class="stack" style="gap:2px">' + t.map(function (x) { return '<b>' + esc(typeof x === 'string' ? x : (x.masters_titres || '')) + '</b>'; }).join('') + '</span></section>');
@@ -2647,7 +2684,7 @@ function blocPersonneProfil(p) {
       var j = (S.jeunesComptes || []).filter(function (x) { return x.personne_id === p.id; })[0];
       return j ? '<label class="check pf-jeune"><input type="checkbox" data-jmsg="' + p.id + '"' + (j.je_recois ? ' checked' : '') + '><span class="small">Je vois tous les messages de ' + esc(p.prenom) + '<span class="xs mut" style="display:block">' + esc(p.prenom) + ' a son propre compte. Coché : tu reçois en copie (lecture seule) ses conversations privées, celles qu\'on lui envoie comme celles qu\'il lance. Ce choix ne concerne que toi.</span></span></label>' : '';
     })() +
-    '<a href="#/joueur/' + p.id + '" class="small pf-fiche">Voir la fiche joueur →</a></div>';
+    '<a href="#/joueur/' + p.id + '" class="small pf-fiche">Voir la fiche joueur →</a>' + (p.niveau_arena ? '<a href="#/joueur/' + p.id + '/cartes" class="small pf-fiche">Ses cartes CLOC\'ARENA →</a>' : '') + '</div>';
 }
 // Une seule carte « Réglages et aide » au lieu de 4 blocs séparés (installer, notifications, aide, mon accueil)
 function ligneReglage(icone, titre, droite, href) {
@@ -5483,7 +5520,7 @@ function render() {
   var html, actif = p;
   if (p === 'agenda') html = pageAgenda();
   else if (p === 'arena') actif = 'club', html = arg === 'regles' ? pageReglesArena(parts[2]) : arg === 'tweener' ? pageArena() : arg === 'challenge' ? pageChallengeWeek() : arg === 'masters' ? pageMasters() : arg === 'versus' ? pageVersus() : pageArenaAccueil();
-  else if (p === 'fiche' || p === 'joueur') { html = pageJoueur(arg); actif = 'club'; }
+  else if (p === 'fiche' || p === 'joueur') { html = pageJoueur(arg, parts[2]); actif = 'club'; }
   else if (p === 'club') html = pageClub(arg);
   else if (p === 'evenement') { html = pageEvenement(arg); actif = 'club'; }
   else if (p === 'fete' || p === 'noel') {

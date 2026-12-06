@@ -48,7 +48,10 @@ var FONDS = [
   { id: 'rayons', nom: 'Rayons légende', src: 'cartes/fonds/rayons.jpg?v=1' }
 ];
 
+// les chemins des images sont relatifs au dossier gestion ; l'appli des familles fixe window.CARTES_BASE = 'gestion/'
+var BASE = window.CARTES_BASE || '';
 function img(src) {
+  if (BASE && !/^(data:|blob:|https?:|\/)/.test(src)) src = BASE + src;
   if (C.img[src]) return C.img[src];
   C.img[src] = new Promise(function (ok, ko) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { delete C.img[src]; ko(); }; i.src = src; });
   return C.img[src];
@@ -782,6 +785,53 @@ function arCartesPage(box) {
   }).catch(function () { box.innerHTML = '<div class="card empty">Impossible de charger les joueurs.</div>'; });
 }
 
+// ---------- aperçus pour l'appli des familles (étape 2, décision du 06/12) ----------
+// Toujours en basse définition (220 px de large, JPEG) avec filigrane : la HD n'existe que dans la gestion.
+function sDepuis(d, carte) {
+  var pal = d || {}, ex = pal.exploit, exploitTier = ex && carte.type === 'palier' && ['bronze', 'argent', 'or', 'diamant'].indexOf(pal.palier) >= 0;
+  var st = (exploitTier ? pal.stats_exploit : pal.stats_jour) || {};
+  var s = {
+    prenom: d.prenom, nom: d.nom, niveau: d.niveau || 'Rouge', sexe: d.sexe === 'F' ? 'F' : 'M',
+    matchs: st.matchs || 0, victoires: st.victoires || 0, points: st.points || 0,
+    pct: st.matchs ? Math.round((st.victoires || 0) * 100 / st.matchs) : '–',
+    rangGeneral: st.rang_general || '', rangNiveau: st.rang_niveau || '', rangSexe: st.rang_sexe || '',
+    part: st.participations, prog: st.progression, mois: st.mois, serie: st.serie, record: st.record,
+    cases: CFG.statsDefaut.slice(), palier: carte.type === 'palier' ? pal.palier : 'evenement', ruban: ''
+  };
+  if (exploitTier) { s.meilleur = ex.rang; s.meilleurDate = moisAn(ex.jour); s.dateCarte = moisAn(ex.jour); }
+  else { var m = d.meilleur_niveau; s.meilleur = m && m.rang ? m.rang : ''; s.meilleurDate = m && m.jour ? moisAn(m.jour) : ''; s.dateCarte = moisAn(st.jour); }
+  if (carte.type === 'ev') { var e = (pal.evenements || [])[carte.index] || {}; s.ruban = e.titre || ''; s.dateCarte = moisAn(e.jour); }
+  return s;
+}
+function filigrane(c) {
+  c.save(); c.translate(W / 2, H / 2); c.rotate(-0.56); c.font = 'italic 900 64px Inter'; c.fillStyle = 'rgba(255,255,255,.30)'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (var y = -H; y < H; y += 150) for (var x = -W; x < W; x += 720) c.fillText('APERÇU · CLOCA TENNIS', x + (Math.abs(y / 150) % 2) * 360, y);
+  c.restore();
+}
+// liste des cartes d'un joueur : carte de palier + cartes Événement
+window.cartesListe = function (d) {
+  if (!d || !d.palier) return [];
+  var l = [{ type: 'palier', titre: 'Carte ' + infoPalier(d.palier).nom }];
+  (d.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', index: i, titre: e.titre, jour: e.jour }); });
+  return l;
+};
+var fileApercu = Promise.resolve();
+window.carteApercu = function (d, carte) {
+  // une carte à la fois (le générateur utilise un état commun)
+  fileApercu = fileApercu.catch(function () { }).then(function () {
+    var sauveS = S, sauveC = { photo: C.photo, fond: C.fond, teinte: C.teinte, zoom: C.zoom, dx: C.dx, dy: C.dy };
+    S = sDepuis(d, carte); C.photo = null; C.fond = 'arene'; C.teinte = true;
+    var t = document.createElement('canvas');
+    return dessiner(t).then(function (t) {
+      filigrane(t.getContext('2d'));
+      var v = document.createElement('canvas'); v.width = 220; v.height = Math.round(220 * H / W);
+      var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
+      t.width = t.height = 1; // la version HD n'est pas gardée
+      return v.toDataURL('image/jpeg', 0.72);
+    }).then(function (u) { S = sauveS; Object.assign(C, sauveC); return u; }, function (e) { S = sauveS; Object.assign(C, sauveC); throw e; });
+  });
+  return fileApercu;
+};
 window.arCartes = function (box, o) {
   sb = o.sb; q = o.q; chargerPers = o.chargerPers; esc = o.esc; all = o.all; toast = o.toast; $ = o.$;
   return arCartesPage(box);
