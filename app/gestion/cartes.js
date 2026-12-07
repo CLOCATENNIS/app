@@ -539,24 +539,30 @@ function jsPDF() {
 }
 function nomFichier(ext) { return ('Carte_' + joliPrenom(S.prenom) + '_' + String(S.nom || '').toUpperCase()).replace(/[^A-Za-z0-9À-ÿ_-]+/g, '_') + '.' + ext; }
 // Planche A4 : 9 cartes 63 x 88 mm, traits de coupe aux coins
+// traits de coupe pour une grille de cartes séparées par une bande blanche (décision du 07/12, 15h59)
+function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
+  doc.setDrawColor(120); doc.setLineWidth(0.2);
+  xs.forEach(function (x) { doc.line(x, top - 6, x, top - 1.5); doc.line(x, bas + 1.5, x, bas + 6); });
+  ys.forEach(function (y) { doc.line(gauche - 6, y, gauche - 1.5, y); doc.line(droite + 1.5, y, droite + 6, y); });
+}
+var GAP = 4; // bande blanche de 4 mm entre les cartes : on coupe dedans, sans entamer les cartes
 // planche recto + verso (décision de Dorian du 07/12, 15h37) : 3 cartes par A4, chaque recto avec son verso à côté.
-// On découpe le contour, on plie au milieu (le verso passe derrière, à l'endroit), puis on plastifie.
+// Chaque carte est découpée séparément ; le recto et son verso vont dos à dos dans la pochette à plastifier.
 function pdfPaires(paires) {
   return jsPDF().then(function (PDF) {
-    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 2 * cw) / 2, y0 = (297 - 3 * ch) / 2;
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 2 * cw - GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
     paires.forEach(function (p, k) {
       var i = k % 3; if (k && !i) doc.addPage('a4', 'portrait');
-      var y = y0 + i * ch;
+      var y = y0 + i * (ch + GAP);
       doc.addImage(p.r, 'JPEG', x0, y, cw, ch);
-      if (p.v) doc.addImage(p.v, 'JPEG', x0 + cw, y, cw, ch);
+      if (p.v) doc.addImage(p.v, 'JPEG', x0 + cw + GAP, y, cw, ch);
       if (i === 2 || k === paires.length - 1) {
-        var n = i + 1, bas = y0 + n * ch;
-        doc.setDrawColor(120); doc.setLineWidth(0.2);
-        // traits de coupe autour, trait de pli au milieu (pointillés hors des cartes)
-        for (var a = 0; a <= n; a++) { doc.line(x0 - 6, y0 + a * ch, x0 - 1.5, y0 + a * ch); doc.line(x0 + 2 * cw + 1.5, y0 + a * ch, x0 + 2 * cw + 6, y0 + a * ch); }
-        [0, 2].forEach(function (b) { doc.line(x0 + b * cw, y0 - 6, x0 + b * cw, y0 - 1.5); doc.line(x0 + b * cw, bas + 1.5, x0 + b * cw, bas + 6); });
-        doc.setLineDashPattern([1, 1], 0); doc.line(x0 + cw, y0 - 6, x0 + cw, y0 - 1.5); doc.line(x0 + cw, bas + 1.5, x0 + cw, bas + 6); doc.setLineDashPattern([], 0);
-        doc.setFontSize(7); doc.setTextColor(120); doc.text('pli', x0 + cw, y0 - 7, { align: 'center' }); doc.text('Découper le contour, plier au milieu, plastifier', 105, bas + 10, { align: 'center' });
+        var n = i + 1, bas = y0 + n * ch + (n - 1) * GAP, ys = [];
+        for (var a = 0; a < n; a++) { ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
+        traitsCoupe(doc, [x0, x0 + cw, x0 + cw + GAP, x0 + 2 * cw + GAP], ys, y0, bas, x0, x0 + 2 * cw + GAP);
+        doc.setFontSize(7); doc.setTextColor(120);
+        doc.text('RECTO', x0 + cw / 2, y0 - 3, { align: 'center' }); doc.text('VERSO', x0 + cw + GAP + cw / 2, y0 - 3, { align: 'center' });
+        doc.text('Découper chaque carte dans la bande blanche, mettre le recto et son verso dos à dos dans la pochette, plastifier', 105, Math.min(bas + 7, 293), { align: 'center' });
       }
     });
     doc.save('Planche_cartes_recto_verso.pdf');
@@ -564,14 +570,15 @@ function pdfPaires(paires) {
 }
 function pdfPlanche(cartes) {
   return jsPDF().then(function (PDF) {
-    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw) / 2, y0 = (297 - 3 * ch) / 2;
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw - 2 * GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
     cartes.forEach(function (u, k) {
       var i = k % 9; if (k && !i) doc.addPage('a4', 'portrait');
-      var x = x0 + (i % 3) * cw, y = y0 + Math.floor(i / 3) * ch;
+      var x = x0 + (i % 3) * (cw + GAP), y = y0 + Math.floor(i / 3) * (ch + GAP);
       doc.addImage(u, 'JPEG', x, y, cw, ch);
       if (i === 8 || k === cartes.length - 1) {
-        doc.setDrawColor(120); doc.setLineWidth(0.2);
-        for (var a = 0; a <= 3; a++) { doc.line(x0 + a * cw, y0 - 6, x0 + a * cw, y0 - 1.5); doc.line(x0 + a * cw, y0 + 3 * ch + 1.5, x0 + a * cw, y0 + 3 * ch + 6); doc.line(x0 - 6, y0 + a * ch, x0 - 1.5, y0 + a * ch); doc.line(x0 + 3 * cw + 1.5, y0 + a * ch, x0 + 3 * cw + 6, y0 + a * ch); }
+        var xs = [], ys = [];
+        for (var a = 0; a < 3; a++) { xs.push(x0 + a * (cw + GAP)); xs.push(x0 + a * (cw + GAP) + cw); ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
+        traitsCoupe(doc, xs, ys, y0, y0 + 3 * ch + 2 * GAP, x0, x0 + 3 * cw + 2 * GAP);
       }
     });
     doc.save('Planche_cartes_Tweener.pdf');
@@ -594,7 +601,7 @@ function arCartesPage(box) {
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Commandes des familles</b><select id="cmd-f" class="f" style="width:auto"><option value="nouvelle">À imprimer</option><option value="imprimee">Imprimées</option><option value="remise">Remises</option><option value="annulee">Annulées</option></select></div>' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
       '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto + verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
-      '<span class="mut xs">Coche les commandes à imprimer : 3 cartes par A4, chaque recto avec son verso à côté (découper, plier au milieu, plastifier). Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
+      '<span class="mut xs">Coche les commandes à imprimer : 3 cartes par A4, chaque recto avec son verso à côté, séparés par une bande blanche (découper, mettre dos à dos, plastifier). Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
       '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
       '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
