@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071430'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071535'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1719,7 +1719,7 @@ function studioCarte(pid, d, c, pe, fini) {
     '<label class="small" style="display:flex;align-items:center;justify-content:space-between;gap:8px">Nombre d\'exemplaires<select id="st-qte" class="f" style="width:auto">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label>' +
     '<label class="check" id="st-motl" style="display:none"><input type="checkbox" id="st-mot"><span class="small">Ajouter le « Mot du coach » au dos (écrit par son enseignant) <b id="st-motp"></b></span></label>' +
     '<span id="st-motinfo" class="xs" style="display:none;color:#e07b00;font-weight:600">Le mot du coach est rédigé par l\'enseignant : compte quelques jours de plus pour recevoir la carte.</span>' +
-    '<label class="check" id="st-affl" style="display:none"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG » encadrée</span></label>' +
+    '<label class="check" id="st-affl" style="display:none"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG » encadrée <span class="mut xs">(avec la mascotte de son niveau, sans photo)</span></span></label>' +
     '<select id="st-affs" class="f" style="display:none"><option value="A4">Cadre A4</option><option value="A3">Cadre A3</option></select>' +
     '<label class="small">Un mot pour le club (facultatif)<textarea class="f" id="st-note" rows="2" maxlength="300"></textarea></label>' +
     '<div id="st-prix" class="stack" style="gap:2px"></div>' +

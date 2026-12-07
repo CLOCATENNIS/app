@@ -5,6 +5,8 @@
 (function () {
 'use strict';
 var sb, q, chargerPers, esc, all, toast, $;
+// Affiche MAG : photo du joueur en suspens (décision de Dorian, 07/12/2026, rendu à retravailler). true = la remettre.
+var PHOTO_MAG = false;
 var W = 1060, H = 1484; // taille des trames (cartes/recto-<niveau>-<f|g>.jpg)
 var NIV = ['Blanc', 'Violet', 'Rouge', 'Orange', 'Vert', 'Jaune'];
 var Z = { // zones mesurées sur les trames
@@ -380,7 +382,7 @@ function dessinerMag(cv, k) {
       g = c.createRadialGradient(MW * 0.72, MH * 0.42, 60, MW * 0.72, MH * 0.42, MW * 0.9); g.addColorStop(0, affRgba(acc, 0.55)); g.addColorStop(1, 'rgba(6,10,24,0)'); c.fillStyle = g; c.fillRect(0, 0, MW, MH);
       g = c.createRadialGradient(0, MH, 60, 0, MH, MW); g.addColorStop(0, 'rgba(40,70,160,.45)'); g.addColorStop(1, 'rgba(6,10,24,0)'); c.fillStyle = g; c.fillRect(0, 0, MW, MH);
     }
-    var avecPhoto = C.photo && M.photoOn !== false, pleine = avecPhoto && M.style === 'photo', polaroid = avecPhoto && !pleine;
+    var avecPhoto = PHOTO_MAG && C.photo && M.photoOn !== false, pleine = avecPhoto && M.style === 'photo', polaroid = avecPhoto && !pleine;
     var f = pleine ? cadre([0, 0, MW, MH]) : null;
     if (f) c.drawImage(C.photo, f.x, f.y, f.w, f.h);
     else if (masc) {
@@ -562,13 +564,13 @@ function arCartesPage(box) {
       '<label class="c"><input type="checkbox" id="ca-vcon"> Ajouter le mot du coach</label>' +
       '<div id="ca-vcz" style="display:none"><label class="l">Mot du coach (2 ou 3 phrases, 260 caractères max)<textarea class="f" id="ca-vtx" rows="3" maxlength="260" placeholder="Ex. Quelle progression cette saison ! Continue comme ça, je suis fier de toi."></textarea></label>' + champ('ca-vsig', 'Signature', 'text', ' placeholder="Ex. David, coach"') + '</div></div>' +
       '<div id="ca-commun">' +
-      '<div class="sect">Photo</div>' +
+      '<div id="ca-photoz"><div class="sect">Photo</div>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap"><button class="btn sm ghost" id="ca-pp" style="display:none">Photo du profil</button><label class="btn sm ghost" style="cursor:pointer">Prendre ou choisir une photo<input id="ca-f" type="file" accept="image/*" style="display:none"></label><button class="btn sm ghost" id="ca-px" style="display:none">Retirer</button></div>' +
-      '<label class="l" id="ca-zl" style="display:none">Zoom<input id="ca-zoom" type="range" min="1" max="3" step="0.01" value="1"></label>' +
+      '<label class="l" id="ca-zl" style="display:none">Zoom<input id="ca-zoom" type="range" min="1" max="3" step="0.01" value="1"></label></div>' +
       '<div class="sect">Fond derrière le joueur</div>' +
       '<div class="chips" id="ca-fonds" style="margin:0"><button class="chip on" data-cafond="">Aucun</button>' + FONDS.map(function (f) { return '<button class="chip" data-cafond="' + f.id + '">' + esc(f.nom) + '</button>'; }).join('') + '</div>' +
       '<label class="c" id="ca-tl" style="display:none"><input type="checkbox" id="ca-teinte" checked> Néons à la couleur du niveau</label>' +
-      '<span class="mut xs">Pour une photo détourée (sans fond). Avec un fond, tu peux dézoomer et descendre le joueur pour poser ses pieds sur le sol.</span>' +
+      '<span class="mut xs" id="ca-fondaide">Pour une photo détourée (sans fond). Avec un fond, tu peux dézoomer et descendre le joueur pour poser ses pieds sur le sol.</span>' +
       '<div class="sect">Joueur</div>' +
       '<div class="row3">' + champ('ca-prenom', 'Prénom') + champ('ca-nom', 'Nom') +
       '<label class="l">Niveau<select id="ca-niveau">' + NIV.map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label>' +
@@ -597,8 +599,8 @@ function arCartesPage(box) {
       '</div>' +
       '<div id="ca-magf" style="display:none"><div class="sect">Affiche MAG</div>' +
       '<div class="row3"><label class="l">Format du PDF<select id="ca-fmt"><option value="A4">A4 (21 x 29,7 cm)</option><option value="A3">A3 (29,7 x 42 cm)</option></select></label>' + champ('ca-num', 'Numéro (en haut à gauche)') + '</div>' +
-      '<div class="sect">Options</div><label class="c"><input type="checkbox" id="ca-pon" checked> Mettre la photo du joueur <span class="mut xs">(décoché : la mascotte seule en couverture)</span></label>' +
-      '<div class="row3" id="ca-pz"><label class="l">Place de la photo<select id="ca-style"><option value="mascotte">Mascotte en couverture + photo en polaroïd</option><option value="photo">Photo en pleine page</option></select></label>' + champ('ca-leg', 'Légende du polaroïd') + '</div>' +
+      '<div class="sect">Options</div><div' + (PHOTO_MAG ? '' : ' style="display:none"') + '><label class="c"><input type="checkbox" id="ca-pon" checked> Mettre la photo du joueur <span class="mut xs">(décoché : la mascotte seule en couverture)</span></label>' +
+      '<div class="row3" id="ca-pz"><label class="l">Place de la photo<select id="ca-style"><option value="mascotte">Mascotte en couverture + photo en polaroïd</option><option value="photo">Photo en pleine page</option></select></label>' + champ('ca-leg', 'Légende du polaroïd') + '</div></div>' +
       '<label class="c" style="margin-top:6px"><input type="checkbox" id="ca-con"> Ajouter le mot du coach</label>' +
       '<div id="ca-cz" style="display:none"><label class="l">Mot du coach (220 caractères max)<textarea class="f" id="ca-ctx" rows="3" maxlength="220" placeholder="Ex. Une saison pleine d\'envie : tu ne lâches rien et ça se voit sur le court !"></textarea></label>' + champ('ca-csig', 'Signature', 'text', ' placeholder="Ex. David, ton coach"') + '</div>' +
       '<div class="sect">Titres de la une <button class="btn sm ghost" id="ca-retitre" style="margin-left:8px">Reproposer</button></div>' +
@@ -1038,7 +1040,8 @@ function arCartesPage(box) {
       all('[data-camode]', box).forEach(function (b) { b.classList.toggle('on', b.dataset.camode === C.mode); });
       $('ca-magf').style.display = mag ? '' : 'none'; $('ca-plr').style.display = mag ? 'none' : '';
       $('ca-palf').style.display = C.mode === 'carte' ? '' : 'none'; $('ca-versof').style.display = verso ? '' : 'none'; $('ca-commun').style.display = verso ? 'none' : '';
-      $('ca-aide').style.display = verso ? 'none' : '';
+      var sansPhoto = mag && !PHOTO_MAG; $('ca-aide').style.display = verso || sansPhoto ? 'none' : '';
+      $('ca-photoz').style.display = sansPhoto ? 'none' : ''; $('ca-fondaide').style.display = sansPhoto ? 'none' : '';
       $('ca-pdf').textContent = mag ? 'PDF à imprimer' : verso ? 'PDF verso' : 'PDF carte';
       $('ca-zoom').value = C.zoom; majPhoto();
     };
@@ -1070,7 +1073,7 @@ function arCartesPage(box) {
     $('ca-teinte').onchange = function () { C.teinte = this.checked; rendu(); };
     majFond();
     var glisse = null;
-    cv.onpointerdown = function (e) { if (!C.photo || C.mode === 'verso') return; glisse = { x: e.clientX, y: e.clientY, dx: C.dx, dy: C.dy }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+    cv.onpointerdown = function (e) { if (!C.photo || C.mode === 'verso' || (C.mode === 'mag' && !PHOTO_MAG)) return; glisse = { x: e.clientX, y: e.clientY, dx: C.dx, dy: C.dy }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
     cv.onpointermove = function (e) { if (!glisse) return; var k = (C.mode === 'mag' ? MW : W) / cv.getBoundingClientRect().width; C.dx = glisse.dx + (e.clientX - glisse.x) * k; C.dy = glisse.dy + (e.clientY - glisse.y) * k; rendu(); };
     cv.onpointerup = cv.onpointercancel = function () { glisse = null; cv.style.cursor = 'grab'; };
 
