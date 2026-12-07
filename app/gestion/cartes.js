@@ -546,25 +546,24 @@ function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
   ys.forEach(function (y) { doc.line(gauche - 6, y, gauche - 1.5, y); doc.line(droite + 1.5, y, droite + 6, y); });
 }
 var GAP = 4; // bande blanche de 4 mm entre les cartes : on coupe dedans, sans entamer les cartes
-// planche recto + verso (décision de Dorian du 07/12, 15h37) : 3 cartes par A4, chaque recto avec son verso à côté.
-// Chaque carte est découpée séparément ; le recto et son verso vont dos à dos dans la pochette à plastifier.
+// planche recto verso (décision de Dorian du 07/12, 16h14) : une seule carte imprimée des deux côtés de la feuille.
+// Page impaire : 9 rectos ; page paire : leurs 9 versos, colonnes inversées pour tomber pile derrière
+// (impression recto verso, « retourner sur le bord long »). Bande blanche de 4 mm pour couper.
 function pdfPaires(paires) {
   return jsPDF().then(function (PDF) {
-    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 2 * cw - GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
-    paires.forEach(function (p, k) {
-      var i = k % 3; if (k && !i) doc.addPage('a4', 'portrait');
-      var y = y0 + i * (ch + GAP);
-      doc.addImage(p.r, 'JPEG', x0, y, cw, ch);
-      if (p.v) doc.addImage(p.v, 'JPEG', x0 + cw + GAP, y, cw, ch);
-      if (i === 2 || k === paires.length - 1) {
-        var n = i + 1, bas = y0 + n * ch + (n - 1) * GAP, ys = [];
-        for (var a = 0; a < n; a++) { ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
-        traitsCoupe(doc, [x0, x0 + cw, x0 + cw + GAP, x0 + 2 * cw + GAP], ys, y0, bas, x0, x0 + 2 * cw + GAP);
-        doc.setFontSize(7); doc.setTextColor(120);
-        doc.text('RECTO', x0 + cw / 2, y0 - 3, { align: 'center' }); doc.text('VERSO', x0 + cw + GAP + cw / 2, y0 - 3, { align: 'center' });
-        doc.text('Découper chaque carte dans la bande blanche, mettre le recto et son verso dos à dos dans la pochette, plastifier', 105, Math.min(bas + 7, 293), { align: 'center' });
-      }
-    });
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw - 2 * GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
+    var xs = [], ys = [];
+    for (var a = 0; a < 3; a++) { xs.push(x0 + a * (cw + GAP)); xs.push(x0 + a * (cw + GAP) + cw); ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
+    for (var f = 0; f < paires.length; f += 9) {
+      var lot = paires.slice(f, f + 9);
+      if (f) doc.addPage('a4', 'portrait');
+      lot.forEach(function (p, i) { doc.addImage(p.r, 'JPEG', x0 + (i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
+      traitsCoupe(doc, xs, ys, y0, y0 + 3 * ch + 2 * GAP, x0, x0 + 3 * cw + 2 * GAP);
+      doc.setFontSize(7); doc.setTextColor(120); doc.text('RECTO · imprimer en recto verso, retourner sur le bord long', 105, 293, { align: 'center' });
+      doc.addPage('a4', 'portrait');
+      lot.forEach(function (p, i) { if (p.v) doc.addImage(p.v, 'JPEG', x0 + (2 - i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
+      doc.setFontSize(7); doc.setTextColor(120); doc.text('VERSO', 105, 293, { align: 'center' });
+    }
     doc.save('Planche_cartes_recto_verso.pdf');
   });
 }
@@ -600,8 +599,8 @@ function arCartesPage(box) {
       '</div>' +
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Commandes des familles</b><select id="cmd-f" class="f" style="width:auto"><option value="nouvelle">À imprimer</option><option value="imprimee">Imprimées</option><option value="remise">Remises</option><option value="annulee">Annulées</option></select></div>' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
-      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto + verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
-      '<span class="mut xs">Coche les commandes à imprimer : 3 cartes par A4, chaque recto avec son verso à côté, séparés par une bande blanche (découper, mettre dos à dos, plastifier). Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
+      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
+      '<span class="mut xs">Coche les commandes à imprimer : 9 cartes par feuille imprimée en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
       '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
       '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
@@ -614,7 +613,7 @@ function arCartesPage(box) {
       '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image HD</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button></div>' +
-      '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche A4 (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
+      '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche recto verso (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
       '<div class="card stack" style="flex:1 1 320px">' +
       '<div id="ca-palf"><div class="sect">Palier de la carte</div>' +
       '<label class="l">Palier (contour)<select id="ca-palier">' + CFG.paliers.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + '</option>'; }).join('') + '</select></label>' +
@@ -857,7 +856,7 @@ function arCartesPage(box) {
           return s2;
         });
       });
-      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 3) + ' page(s) A4 recto + verso'); })
+      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)'); })
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     $('cmd-ver').onclick = function () {
@@ -1159,7 +1158,7 @@ function arCartesPage(box) {
 
     // exports
     var toile = function (k) { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : C.mode === 'verso' ? dessinerVerso(t) : dessiner(t, k); };
-    var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche recto + verso (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
+    var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche recto verso (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
     $('ca-png').onclick = function () { toile(2).then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
     $('ca-pdf').onclick = function () {
       Promise.all([toile(), jsPDF()]).then(function (r) {
@@ -1180,7 +1179,7 @@ function arCartesPage(box) {
       var r = document.createElement('canvas'), v = document.createElement('canvas');
       dessiner(r).then(function () { return dessinerVerso(v); }).then(function () {
         C.planche.push({ r: r.toDataURL('image/jpeg', 0.97), v: v.toDataURL('image/jpeg', 0.95) }); majPlanche();
-        toast('Carte et verso ajoutés à la planche (' + C.planche.length + ')');
+        toast('Carte ajoutée à la planche recto verso (' + C.planche.length + ')');
       }).catch(function () { toast('Ajout impossible'); });
     };
     $('ca-pl').onclick = function () { pdfPaires(C.planche).catch(function () { toast('PDF impossible'); }); };
