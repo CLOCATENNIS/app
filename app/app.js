@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612072340'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612080045'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)

@@ -811,6 +811,15 @@ function arCartesPage(box) {
       z.hidden = !oui; b.setAttribute('aria-expanded', String(!!oui)); b.querySelector('[data-motf]').style.transform = 'rotate(' + (oui ? 180 : 0) + 'deg)';
       if (oui) { remplirMot(c); var t = z.querySelector('textarea'); if (t) t.focus(); }
     };
+    // verso en grand, pleine définition ; un toucher ou Échap referme
+    var agrandir = function (toile) {
+      var d = document.createElement('dialog'), i = new Image();
+      d.setAttribute('aria-label', 'Verso en grand'); d.style.cssText = 'padding:0;border:0;background:none;margin:auto;max-width:none;max-height:none;overflow:visible';
+      i.alt = 'Verso de la carte avec le mot du coach. Toucher pour fermer.'; i.src = toile.toDataURL('image/png');
+      i.style.cssText = 'display:block;width:min(94vw,' + W + 'px,calc(94vh * ' + W + ' / ' + H + '));border-radius:18px;cursor:zoom-out';
+      d.appendChild(i); d.onclick = function () { d.close(); }; d.onclose = function () { d.remove(); };
+      document.body.appendChild(d); d.showModal();
+    };
     var remplirMot = function (c) {
       var z = box.querySelector('[data-motz="' + c.id + '"]'), l = motsDe(c);
       z.innerHTML = l.map(function (m) {
@@ -820,15 +829,20 @@ function arCartesPage(box) {
           '<label class="l">Ton mot<textarea class="f" data-mt maxlength="' + MOT_MAX + '" rows="5" style="min-height:130px;font-size:16px;font-weight:400;color:var(--tx)" placeholder="Ex. : Quelle progression depuis septembre ! Continue comme ça.">' + esc(a.txt) + '</textarea></label><span class="mut xs" data-mn></span>' +
           '<label class="l">Signature<input class="f" data-ms maxlength="40" style="font-size:16px;font-weight:400;color:var(--tx)" placeholder="Ex. : David, coach" value="' + esc(a.sig) + '"></label>' +
           '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sm" data-mok>Enregistrer</button><span class="mut xs" data-mi role="status"></span></div></div>' +
-          '<div style="flex:0 1 230px;margin:0 auto"><canvas data-mv width="' + W + '" height="' + H + '" role="img" aria-label="Aperçu du verso" style="width:100%;display:block;border-radius:10px;background:#0b1426"></canvas></div></div>';
+          '<div style="flex:0 1 360px;min-width:0;margin:0 auto"><button type="button" data-mz aria-label="Agrandir le verso" style="display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in"><canvas data-mv style="width:100%;aspect-ratio:' + W + '/' + H + ';display:block;border-radius:14px;background:#0b1426"></canvas></button><span class="mut xs" style="display:block;text-align:center;margin-top:6px">Touche la carte pour l\'agrandir</span></div></div>';
       }).join('');
       l.forEach(function (m) {
-        var b = z.querySelector('[data-motc="' + m.k + '"]'), t = b.querySelector('[data-mt]'), s = b.querySelector('[data-ms]'), ok = b.querySelector('[data-mok]'), info = b.querySelector('[data-mi]'), cv = b.querySelector('[data-mv]'), minut, num = 0;
+        var b = z.querySelector('[data-motc="' + m.k + '"]'), t = b.querySelector('[data-mt]'), s = b.querySelector('[data-ms]'), ok = b.querySelector('[data-mok]'), info = b.querySelector('[data-mi]'), cv = b.querySelector('[data-mv]'), minut, num = 0, plein = null;
         // dessiné à part puis recopié : pas de clignotement, et seul le dernier texte tapé s'affiche
         var apercu = function () {
           var n = ++num;
           palierItem(c, m.it).catch(function () { return null; }).then(function (pal) { return dessinerVerso(document.createElement('canvas'), pal || 'commune', { coachOn: true, coachTxt: t.value, coachSig: s.value }); })
-            .then(function (tmp) { if (n === num) cv.getContext('2d').drawImage(tmp, 0, 0); }).catch(function () { if (n === num) info.textContent = 'Aperçu indisponible'; });
+            .then(function (tmp) { if (n !== num) return;
+              // image à la taille exacte de l'écran : nette, y compris sur téléphone
+              plein = tmp; var lw = Math.min(W, Math.round((cv.clientWidth || 360) * Math.max(2, window.devicePixelRatio || 1)));
+              cv.width = lw; cv.height = Math.round(lw * H / W);
+              var x = cv.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(tmp, 0, 0, cv.width, cv.height);
+            }).catch(function () { if (n === num) info.textContent = 'Aperçu indisponible'; });
         };
         var etat = function () {
           var br = CMD.br[m.cle];
@@ -843,6 +857,7 @@ function arCartesPage(box) {
           ok.disabled = true; info.textContent = 'Enregistrement…';
           enregistrerMots(c).then(function () { toast('Mot du coach enregistré'); }).catch(function () { toast('Enregistrement impossible : ton texte est toujours là, réessaie'); }).then(function () { if (b.isConnected) etat(); });
         };
+        b.querySelector('[data-mz]').onclick = function () { if (plein) agrandir(plein); };
         b._etat = etat; etat(); apercu();
       });
     };
