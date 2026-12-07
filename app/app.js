@@ -1533,6 +1533,8 @@ function photoCarte(chemin) {
 function blocCartes(id, ouvrir) {
   q(sb.rpc('arena_cartes_joueur', { p: id })).then(function (d) {
     if (!d || !d.palier) return [d, [], []];
+    // aperçu de la direction : on se met à la place de la famille affichée (l'enregistrement reste bloqué)
+    if (S.apercu && (S.pers || []).some(function (x) { return x.id === id; })) d.famille = true;
     if (!d.famille) return [d, [], []]; // les versions personnalisées ne sont visibles que de la famille
     // personnalisations de plus de 24 h sans commande : effacées (décision du 07/12)
     return q(sb.rpc('arena_cartes_perimees')).then(function (l) {
@@ -1561,12 +1563,16 @@ function blocCartes(id, ouvrir) {
       var dessinerVignette = function (c, i) {
         var pe = persos[c.cle] || null;
         return photoCarte(pe && pe.photo_path).then(function (ph) { return window.carteApercu(d, c, pe, ph); })
-          .then(function (u) { urls[i] = u; var im = zone.querySelector('[data-jcarte="' + i + '"] img'); if (im) { im.src = u; im.style.display = 'block'; } }).catch(function () { });
+          .then(function (u) { urls[i] = u; var im = zone.querySelector('[data-jcarte="' + i + '"] img'); if (im) { im.src = u; im.style.display = 'block'; } })
+          .catch(function (e) { urls[i] = false; var sp = zone.querySelector('[data-jcarte="' + i + '"] span'); if (sp) sp.innerHTML = '<span class="mut xs" style="display:block;padding-top:60px">Aperçu indisponible</span>'; if (window.console) console.warn('carte', e); });
       };
       l.forEach(dessinerVignette);
       all('[data-jcarte]', zone).forEach(function (b) {
         b.onclick = function () {
-          var i = +b.dataset.jcarte, c = l[i]; if (!urls[i]) return;
+          var i = +b.dataset.jcarte, c = l[i];
+          if (urls[i] === undefined) return toast('Aperçu en cours de chargement…');
+          if (d.famille && urls[i] === false) { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); return; }
+          if (!urls[i]) return toast('Aperçu indisponible pour le moment');
           if (d.famille) { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); return; }
           modale('<div class="stack" style="gap:10px;align-items:center"><b>' + esc(c.titre) + '</b><img src="' + urls[i] + '" alt="" style="width:220px;max-width:100%;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="text-align:center">Aperçu de la carte. La version imprimée est plus nette.</span></div>');
         };
@@ -1653,6 +1659,7 @@ function studioCarte(pid, d, c, pe, fini) {
       ap.onpointerup = ap.onpointercancel = function () { g = null; };
       $('st-aff').onchange = function () { $('st-affs').style.display = this.checked ? '' : 'none'; };
       var sauver = function () {
+        if (S.apercu) { toast('Aperçu : rien n\'est enregistré'); return Promise.reject(new Error('accord')); }
         if (photo && !R.accord) { toast('Coche l\'accord pour la photo'); return Promise.reject(new Error('accord')); }
         var envoi = nouvelle ? (function () {
           var chemin = pid + '/' + c.cle + '-' + Date.now() + (png ? '.png' : '.jpg');
@@ -1691,6 +1698,8 @@ function pageJoueur(id, section) {
         '<div class="hero-row" style="margin-top:6px">' + (f.famille ? '<button type="button" class="javatar" id="jr-photo" aria-label="Changer la photo de profil">' : '<span class="javatar">') +
           '<b style="color:' + (clair ? c.bg : '#3a2f00') + '">' + esc(f.prenom.charAt(0) + (f.initiale || '')) + '</b><img id="jr-img" alt="" hidden>' + (f.famille ? '<span class="jcam">' + ic('cam', 14, '#fff') + '</span></button>' : '</span>') +
         '<div><h1 style="font-size:26px;line-height:1.1">' + esc(nomCourt(f)) + '</h1><div class="small" style="opacity:.92">' + [ageTxt(f.age), f.niveau_club || 'Niveau à définir'].filter(Boolean).map(esc).join(' · ') + '</div></div></div></div></div><main>';
+      // les cartes en premier, bien visibles (demande de Dorian du 07/12)
+      h += '<section class="card stack" id="jr-cartes" style="gap:10px" hidden></section>';
       // Niveau club + classement FFT
       var fft = f.classement_fft || f.meilleur_classement_fft || f.niveau_fft;
       h += '<section class="card stack" style="gap:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">Niveau au club</span>' + nivClubBadge(f.niveau_club) + '</div>' +
@@ -1704,7 +1713,6 @@ function pageJoueur(id, section) {
       if (fft) h += '<section class="card stack" style="gap:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">' + (f.niveau_fft ? 'Niveau et classement FFT' : 'Classement FFT') + '</span>' + (f.niveau_fft ? '<span class="badge" style="background:' + (NIV[f.niveau_fft] || { bg: '#667068' }).bg + ';color:' + (NIV[f.niveau_fft] || { fg: '#fff' }).fg + '">Niveau FFT ' + esc(f.niveau_fft) + '</span>' : '') + '</div><div class="grid2"><div class="stat"><b>' + esc(f.classement_fft || '—') + '</b><span class="mut xs">actuel</span></div><div class="stat"><b>' + esc(f.meilleur_classement_fft || f.classement_fft || '—') + '</b><span class="mut xs">meilleur</span></div></div></section>';
       // Un bloc par circuit CLOC'ARENA (Tweener, Masters, Versus) où le joueur a joué
       (f.circuits || []).forEach(function (ci) { h += blocCircuit(ci); });
-      h += '<section class="card stack" id="jr-cartes" style="gap:10px" hidden></section>';
       h += '<p class="mut xs" style="text-align:center">Fiche visible par les adhérents connectés.</p></main>';
       $('app').innerHTML = h;
       var r = document.querySelector('[data-retour]'); if (r && history.length > 1) r.onclick = function (e) { e.preventDefault(); history.back(); };
