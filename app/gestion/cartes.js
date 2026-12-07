@@ -156,6 +156,23 @@ function couvrir(c, im, x, y, w, h, py) {
   c.drawImage(im, x + (w - iw) / 2, y + (h - ih) * (py === undefined ? 0.5 : py), iw, ih);
 }
 function cadrePhoto() { return cadre(Z.photo); }
+// réduction par moitiés successives : une grande photo de téléphone (4000 px) ramenée à la taille de la carte reste nette
+// (une réduction d'un seul coup donne un rendu granuleux sur certains navigateurs). Résultat gardé en cache.
+var cacheReduit = typeof WeakMap === 'function' ? new WeakMap() : null;
+function photoNette(im, w, h) {
+  var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+  if (!iw || iw <= w * 2 || ih <= h * 2) return im;
+  var cle = Math.round(w / 32), m = cacheReduit && cacheReduit.get(im);
+  if (m && m[cle]) return m[cle];
+  var src = im, sw = iw, sh = ih;
+  while (sw / 2 >= w * 1.5 && sh / 2 >= h * 1.5) {
+    var t = document.createElement('canvas'); t.width = Math.round(sw / 2); t.height = Math.round(sh / 2);
+    var x = t.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, t.width, t.height);
+    src = t; sw = t.width; sh = t.height;
+  }
+  if (cacheReduit) { m = m || {}; m[cle] = src; cacheReduit.set(im, m); }
+  return src;
+}
 function cadre(z) {
   var bw = z[2] - z[0], bh = z[3] - z[1], p = C.photo;
   if (!p) return null;
@@ -216,11 +233,13 @@ function rolesCoach(c) {
   var lh = sz * 1.18, top = y + 50 + ((h - 56) - L.length * lh) / 2 + lh / 2;
   L.forEach(function (li, i) { c.fillText(li, W / 2, top + i * lh); });
 }
-function dessiner(cv) {
+// k : 1 = taille d'impression (1060 x 1484), 2 = image HD pour partager ou afficher en grand
+function dessiner(cv, k) {
+  k = k || 1;
   var bal = String(S.niveau || 'Rouge').toLowerCase();
   return Promise.all([img(trame()), img('../logo.png').catch(function () { return null; }), polices(), fondPret(), cadrePalier(), C.photo ? null : img('../balles/hd/' + bal + '.webp?v=1').catch(function () { return img('../balles/' + bal + '.webp').catch(function () { return null; }); })]).then(function (r) {
-    cv.width = W; cv.height = H;
-    var c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    cv.width = W * k; cv.height = H * k;
+    var c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     c.drawImage(r[0], 0, 0, W, H);
     // fond puis photo
     var f = cadrePhoto(), z = Z.photo;
@@ -229,7 +248,7 @@ function dessiner(cv) {
     if (f || r[3] || masc) {
       c.save(); rond(c, z[0], z[1], z[2] - z[0], z[3] - z[1], z[4]); c.clip();
       if (r[3]) couvrir(c, r[3], z[0], z[1], z[2] - z[0], z[3] - z[1], 0.55);
-      if (f) c.drawImage(C.photo, f.x, f.y, f.w, f.h);
+      if (f) c.drawImage(photoNette(C.photo, f.w * k, f.h * k), f.x, f.y, f.w, f.h);
       else if (masc) {
         var zw = z[2] - z[0], zh = z[3] - z[1], mh = zh * 0.68, mw = mh * masc.width / masc.height;
         if (mw > zw * 0.82) { mw = zw * 0.82; mh = mw * masc.height / masc.width; }
@@ -528,7 +547,7 @@ function arCartesPage(box) {
       '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' +
       '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
-      '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button></div>' +
+      '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image HD</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button></div>' +
       '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche A4 (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
       '<div class="card stack" style="flex:1 1 320px">' +
       '<div id="ca-palf"><div class="sect">Palier de la carte</div>' +
@@ -887,14 +906,14 @@ function arCartesPage(box) {
         return suite.then(rendu);
       }).catch(function () { });
     };
-    // photo de la carte coach : réduite à 1400 px ; PNG gardé s'il a de la transparence (photo détourée)
+    // photo de la carte coach : réduite à 2400 px ; PNG gardé s'il a de la transparence (photo détourée)
     var photoBlob = function () {
-      var im = C.photo, w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height, k = Math.min(1, 1400 / Math.max(w0, h0));
+      var im = C.photo, w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height, k = Math.min(1, 2400 / Math.max(w0, h0));
       var cv2 = document.createElement('canvas'); cv2.width = Math.round(w0 * k); cv2.height = Math.round(h0 * k);
-      var x = cv2.getContext('2d'); x.drawImage(im, 0, 0, cv2.width, cv2.height);
+      var x = cv2.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(photoNette(im, cv2.width, cv2.height), 0, 0, cv2.width, cv2.height);
       var px = x.getImageData(0, 0, cv2.width, cv2.height).data, transp = false;
       for (var j = 3; j < px.length; j += 4 * 37) { if (px[j] < 240) { transp = true; break; } }
-      return new Promise(function (ok) { cv2.toBlob(function (b) { ok({ blob: b, png: transp }); }, transp ? 'image/png' : 'image/jpeg', 0.9); });
+      return new Promise(function (ok) { cv2.toBlob(function (b) { ok({ blob: b, png: transp }); }, transp ? 'image/png' : 'image/jpeg', 0.92); });
     };
     $('ca-csave').onclick = function () {
       var p = C.joueur; if (!p || !S.coach) return;
@@ -1056,9 +1075,9 @@ function arCartesPage(box) {
     cv.onpointerup = cv.onpointercancel = function () { glisse = null; cv.style.cursor = 'grab'; };
 
     // exports
-    var toile = function () { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : C.mode === 'verso' ? dessinerVerso(t) : dessiner(t); };
+    var toile = function (k) { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : C.mode === 'verso' ? dessinerVerso(t) : dessiner(t, k); };
     var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche A4 (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
-    $('ca-png').onclick = function () { toile().then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
+    $('ca-png').onclick = function () { toile(2).then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
     $('ca-pdf').onclick = function () {
       Promise.all([toile(), jsPDF()]).then(function (r) {
         var mag = C.mode === 'mag', dim = mag ? (M.format === 'A3' ? [297, 420] : [210, 297]) : [63, 88];
@@ -1067,7 +1086,7 @@ function arCartesPage(box) {
       }).catch(function () { toast('PDF impossible'); });
     };
     $('ca-sh').onclick = function () {
-      toile().then(function (t) { return blob(t, 'image/jpeg', 0.92); }).then(function (b) {
+      toile(2).then(function (t) { return blob(t, 'image/jpeg', 0.92); }).then(function (b) {
         var f = new File([b], nomFichier('jpg'), { type: 'image/jpeg' });
         if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: C.mode === 'mag' ? 'CLOC\'ARENA MAG' : 'Carte CLOC\'ARENA Tweener' }).catch(function () { });
         telecharger(f, f.name); toast('Partage indisponible ici : image téléchargée');
@@ -1135,10 +1154,10 @@ function rendreCarte(d, carte, perso, photo, hd) {
     return dessiner(t).then(function (t) {
       if (hd) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
       filigrane(t.getContext('2d'));
-      var v = document.createElement('canvas'); v.width = 220; v.height = Math.round(220 * H / W);
+      var v = document.createElement('canvas'); v.width = 440; v.height = Math.round(440 * H / W);
       var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
       t.width = t.height = 1; // la version HD n'est pas gardée
-      return v.toDataURL('image/jpeg', 0.72);
+      return v.toDataURL('image/jpeg', 0.8);
     }).then(function (u) { S = sauveS; Object.assign(C, sauveC); return u; }, function (e) { S = sauveS; Object.assign(C, sauveC); throw e; });
   });
   return fileApercu;
@@ -1157,10 +1176,10 @@ function rendreCoach(r, photo, hd) {
     return dessiner(t).then(function (t) {
       if (hd) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
       filigrane(t.getContext('2d'));
-      var v = document.createElement('canvas'); v.width = 220; v.height = Math.round(220 * H / W);
+      var v = document.createElement('canvas'); v.width = 440; v.height = Math.round(440 * H / W);
       var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
       t.width = t.height = 1;
-      return v.toDataURL('image/jpeg', 0.72);
+      return v.toDataURL('image/jpeg', 0.8);
     }).then(function (u) { S = sauveS; Object.assign(C, sauveC); return u; }, function (e) { S = sauveS; Object.assign(C, sauveC); throw e; });
   });
   return fileApercu;

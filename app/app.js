@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071410'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071430'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1681,17 +1681,20 @@ function cartesCoachs(pid, z, fini) {
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { }
   setTimeout(function () { toast(m[1] === 'ok' ? 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : 'Paiement annulé : tu peux réessayer ou régler au club'); }, 1200);
 })();
-// photo importée : réduite à 1400 px ; PNG gardé seulement s'il a de la transparence (photo détourée par la famille)
+// photo importée : réduite à 2400 px ; PNG gardé seulement s'il a de la transparence (photo détourée par la famille)
 function preparerPhotoCarte(fichier) {
   return new Promise(function (ok, ko) {
     var im = new Image(), url = URL.createObjectURL(fichier);
     im.onload = function () {
-      var k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      var k = Math.min(1, 2400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
       c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      var x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      // réduction par moitiés pour garder une photo nette
+      var src = im, sw = im.width, sh = im.height;
+      while (sw / 2 >= c.width * 1.5) { var t = document.createElement('canvas'); t.width = Math.round(sw / 2); t.height = Math.round(sh / 2); var tx = t.getContext('2d'); tx.imageSmoothingQuality = 'high'; tx.drawImage(src, 0, 0, t.width, t.height); src = t; sw = t.width; sh = t.height; }
+      var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       var transp = false;
       if (/png|webp/i.test(fichier.type)) { var px = x.getImageData(0, 0, c.width, c.height).data; for (var j = 3; j < px.length; j += 4 * 37) { if (px[j] < 240) { transp = true; break; } } }
-      c.toBlob(function (b) { if (!b) return ko(new Error('photo')); var i2 = new Image(); i2.onload = function () { ok({ blob: b, img: i2, png: transp }); }; i2.src = URL.createObjectURL(b); }, transp ? 'image/png' : 'image/jpeg', 0.88);
+      c.toBlob(function (b) { if (!b) return ko(new Error('photo')); var i2 = new Image(); i2.onload = function () { ok({ blob: b, img: i2, png: transp }); }; i2.src = URL.createObjectURL(b); }, transp ? 'image/png' : 'image/jpeg', 0.92);
     };
     im.onerror = function () { ko(new Error('photo')); };
     im.src = url;
