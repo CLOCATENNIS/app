@@ -1564,7 +1564,7 @@ function blocCartes(id, ouvrir) {
           return '<div class="stack" style="gap:4px"><span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : 'en préparation') +
             (+c.total > 0 ? ' · ' + String((+c.total).toFixed(2)).replace('.', ',') + ' € ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payée</span>' : '<span class="badge">à régler</span>') : '') + '</span>' +
             (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '" style="align-self:flex-start">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') + '</div>';
-        }).join('') + '<span class="mut xs">Paiement sécurisé HelloAsso, ou à régler au club house.</span></div>' : '') +
+        }).join('') + '<span class="mut xs">Paiement sécurisé HelloAsso (la contribution volontaire à HelloAsso est facultative), ou à régler au club house.</span></div>' : '') +
         '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 24 h.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       var urls = [];
       var dessinerVignette = function (c, i) {
@@ -1587,15 +1587,26 @@ function blocCartes(id, ouvrir) {
       tousLes('[data-jpayer]', zone).forEach(function (b) {
         b.onclick = function () {
           if (S.apercu) return toast('Aperçu : pas de paiement');
+          var cid = b.dataset.jpayer, cm = cmds.filter(function (x) { return x.id === cid; })[0] || {};
+          // HelloAsso affiche toujours une « contribution volontaire » : on prévient la famille avant d'y aller
+          modale('<div class="stack" style="gap:10px"><b style="font-size:18px">Paiement sécurisé HelloAsso</b>' +
+            '<span class="small">Tu vas payer <b>' + String((+cm.total).toFixed(2)).replace('.', ',') + ' €</b> au club sur la page HelloAsso.</span>' +
+            '<div class="small" style="padding:10px;border-radius:12px;background:#fff4e5;color:#7a4300"><b>Bon à savoir :</b> HelloAsso propose d\'ajouter une « contribution volontaire ». Elle va à HelloAsso (pas au club) et elle est <b>facultative</b> : tu peux la modifier ou la mettre à 0 € avant de payer.</div>' +
+            '<button class="btn" id="pa-go">Continuer vers HelloAsso</button><button class="btn line" id="pa-non">Plus tard</button></div>', function () {
+              $('pa-non').onclick = fermerModale;
+              $('pa-go').onclick = function () { fermerModale(); payer(b, cid); };
+            });
+        };
+      });
+      var payer = function (b, cid) {
           b.disabled = true; b.textContent = 'Ouverture d\'HelloAsso…';
-          sb.functions.invoke('helloasso', { body: { action: 'payer', commande_id: b.dataset.jpayer } }).then(function (r) {
+          sb.functions.invoke('helloasso', { body: { action: 'payer', commande_id: cid } }).then(function (r) {
             var x = r.data || {};
             if (x.url) { location.href = x.url; return; }
             if (x.deja) { toast('Commande déjà payée'); blocCartes(id); return; }
             throw new Error(x.erreur || 'paiement');
           }).catch(function (e) { toast(e && e.message === 'tarif pas encore fixé' ? 'Le club n\'a pas encore fixé le tarif' : 'Paiement indisponible, réessaie ou règle au club'); b.disabled = false; b.textContent = 'Payer en ligne'; });
-        };
-      });
+      };
       // paiement lancé mais pas encore confirmé (page HelloAsso fermée trop tôt…) : on revérifie une fois
       cmds.filter(function (c) { return !c.paye && /^ci:/.test(c.paiement_ref || '') && !blocCartes.verifie[c.id]; }).forEach(function (c) {
         blocCartes.verifie[c.id] = 1;

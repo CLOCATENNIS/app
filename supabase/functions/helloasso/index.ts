@@ -64,10 +64,14 @@ async function verifier(commandeId: string) {
   const slug = await orgSlug();
   const it = await ha(`/v5/organizations/${slug}/checkout-intents/${ci}`);
   const o = it?.order;
-  const montant = o?.amount?.total ?? (o?.payments || []).reduce((s: number, p: any) => s + (p.amount || 0), 0);
+  // La contribution volontaire à HelloAsso (facultative, choisie par le payeur) s'ajoute au montant : on ne compte que la part du club.
+  // Le montant de l'intention de paiement est fixé ici, côté serveur : la famille ne peut pas le baisser.
+  const items = (o?.items || []).reduce((s: number, i: any) => s + (+i.amount || 0), 0);
+  const pourboire = (o?.payments || []).reduce((s: number, p: any) => s + (+p.amountTip || 0), 0) + (+o?.amount?.tip || 0);
+  const montant = items || Math.max(0, (+o?.amount?.total || 0) - pourboire);
   const okEtat = o && (o.payments || []).every((p: any) => !p.state || ["Authorized", "Processed", "Registered"].includes(p.state));
   if (!o || !okEtat) return { ok: false, raison: "pas encore payé", c };
-  if (Math.round(+c.total * 100) !== Math.round(+montant)) return { ok: false, raison: "montant différent", c };
+  if (Math.round(+montant) < Math.round(+c.total * 100)) { console.warn("montant", JSON.stringify(o?.amount), items, pourboire); return { ok: false, raison: "montant insuffisant", c }; }
   await db.from("arena_cartes_commandes").update({ paye: true, paye_le: new Date().toISOString(), paiement_ref: `ci:${ci}|order:${o.id}` }).eq("id", c.id).eq("paye", false);
   return { ok: true, c };
 }
