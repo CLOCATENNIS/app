@@ -1595,7 +1595,7 @@ function arLireScore(txt) {
 // Adresses : #/arena/<circuit> ou #/arena/<onglet>[/<id>] (onglets du Tweener).
 // ---------- Masters et Versus : chacun sa façon de fonctionner (notes Notion « Versus — cahier des charges V1 » et Masters) ----------
 var AR_ONGLETS = {
-  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['defi', 'Tournoi Défi'], ['import', 'Importer des points'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes joueurs'], ['notifs', 'Notifications']],
+  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['defi', 'Tournoi Défi'], ['import', 'Importer des points'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes CLOC\'ARENA'], ['notifs', 'Notifications']],
   masters: [['classement', 'Classement ATP'], ['rush', 'Rush Points'], ['quetes', 'Quêtes'], ['saisir', 'Saisir un défi'], ['historique', 'Historique des défis'], ['joueurs', 'Participants'], ['finale', 'Tournoi final'], ['notifs', 'Notifications']],
   versus: [['joueurs', 'Joueurs par catégorie'], ['demandes', 'Demandes de terrain'], ['matchs', 'Matchs'], ['litiges', 'Litiges'], ['adoc', 'À saisir dans ADOC'], ['reglages', 'Réglages']]
 };
@@ -2253,6 +2253,20 @@ function vueBoutique(m) {
   var MODES = { especes: 'Espèces', cb: 'Carte', cheque: 'Chèque', virement: 'Virement', autre: 'Autre', helloasso: 'HelloAsso' };
   var somme = function (l) { return l.reduce(function (s2, v) { return s2 + (+v.total); }, 0); };
   var num = function (x) { var n = parseFloat(String(x || '').replace(',', '.')); return isNaN(n) ? null : n; };
+  // promotions en cours (même règle que le studio des cartes : la plus récente, dates comprises)
+  var PROMOS = [];
+  var chargerPromos = function () { return q(sb.from('boutique_promos').select('*').order('created_at', { ascending: false })).then(function (l) { PROMOS = l || []; }).catch(function () { PROMOS = []; }); };
+  var libP = function (p) { return p.type === 'offerte' ? p.seuil + ' acheté' + (p.seuil > 1 ? 's' : '') + ' = 1 offert' : '-' + String(+p.valeur).replace('.', ',') + ' % dès le ' + p.seuil + (p.seuil === 1 ? 'er' : 'e'); };
+  var promoDe = function (aid) { var j = isoJour(new Date()); return PROMOS.filter(function (p) { return p.article_id === aid && p.actif && (!p.debut || p.debut <= j) && (!p.fin || p.fin >= j); })[0] || null; };
+  // lignes de vente avec la promo : [{quantite, prix_unitaire, promo}] (exact au centime : offerts à 0 €, remisés à part)
+  var lignesPromo = function (aid, qn, pr) {
+    var p = promoDe(aid); if (!p || !(qn > 0)) return [{ quantite: qn, prix_unitaire: pr }];
+    if (p.type === 'offerte') { var off = Math.floor(qn / (p.seuil + 1)); return off ? [{ quantite: qn - off, prix_unitaire: pr }, { quantite: off, prix_unitaire: 0, promo: libP(p) }] : [{ quantite: qn, prix_unitaire: pr }]; }
+    var nr = Math.max(0, qn - p.seuil + 1), pleins = qn - nr, l = [];
+    if (pleins) l.push({ quantite: pleins, prix_unitaire: pr });
+    if (nr) l.push({ quantite: nr, prix_unitaire: Math.round(pr * (100 - p.valeur)) / 100, promo: libP(p) });
+    return l;
+  };
   var encaisser = function (ids, msg) {
     panneau('Encaisser', '<div class="stack"><span class="small">' + esc(msg) + '</span><label class="l">Payé par<select class="f" id="bt-mode">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select></label><button class="btn ok" id="bt-enc">Confirmer le paiement</button></div>', function () {
       $('bt-enc').onclick = function () { q(sb.from('boutique_ventes').update({ paye: true, paye_le: new Date().toISOString(), mode: $('bt-mode').value }).in('id', ids)).then(function () { toast('Paiement enregistré'); fermer(); charger(); }).catch(function () { toast('Action impossible'); }); };
@@ -2275,7 +2289,13 @@ function vueBoutique(m) {
       '<div class="chips"><button class="btn" id="bt-ok">Enregistrer</button>' + (nouveau ? '' : '<button class="btn ko" id="bt-sup">Supprimer la vente</button>') + '</div>' + (nouveau ? '' : '<span class="mut xs">Modifier l\'article ou la quantité corrige le stock automatiquement.</span>') + '</div>', function (r) {
       chercheurPers(r, function (p) { qui = p; $('bt-libre').value = ''; $('bt-qui').innerHTML = '<b>' + esc(p.prenom + ' ' + p.nom) + '</b>'; });
       $('bt-libre').oninput = function () { if (this.value.trim()) { qui = null; $('bt-qui').innerHTML = '<b>' + esc(this.value.trim()) + '</b> <span class="badge">non adhérent</span>'; } };
-      var tot = function () { var qn = parseInt($('bt-q').value, 10) || 0, pr = num($('bt-p').value); $('bt-tot').textContent = pr != null && qn ? 'Total : ' + euros(Math.round(qn * pr * 100) / 100) : ''; };
+      var artSel = function () { return ART.filter(function (x) { return x.id === $('bt-a').value; })[0]; };
+      var tot = function () {
+        var qn = parseInt($('bt-q').value, 10) || 0, pr = num($('bt-p').value), a = artSel();
+        if (pr == null || !qn) { $('bt-tot').textContent = ''; return; }
+        var l = nouveau && a ? lignesPromo(a.id, qn, pr) : [{ quantite: qn, prix_unitaire: pr }], promo = l.filter(function (x) { return x.promo; })[0];
+        $('bt-tot').textContent = 'Total : ' + euros(Math.round(l.reduce(function (s2, x) { return s2 + x.quantite * x.prix_unitaire; }, 0) * 100) / 100) + (promo ? ' · promo ' + promo.promo + ' appliquée' : nouveau && a && promoDe(a.id) ? ' · promo ' + libP(promoDe(a.id)) : '');
+      };
       $('bt-a').onchange = function () { var a = ART.filter(function (x) { return x.id === $('bt-a').value; })[0]; $('bt-libl').style.display = a ? 'none' : ''; if (a) $('bt-p').value = String(+a.prix).replace('.', ','); tot(); };
       $('bt-q').oninput = $('bt-p').oninput = tot; tot();
       $('bt-pp').onchange = function () { $('bt-ml').style.display = this.checked ? '' : 'none'; };
@@ -2287,7 +2307,8 @@ function vueBoutique(m) {
         if (!(qn > 0) || pr == null || pr < 0) return toast('Quantité ou prix invalide');
         var paye = $('bt-pp').checked;
         var row = { personne_id: qui ? qui.id : null, nom_libre: qui ? null : libre, article_id: a ? a.id : null, libelle: lib, quantite: qn, prix_unitaire: pr, jour: $('bt-j').value || isoJour(new Date()), note: $('bt-no').value.trim() || null, paye: paye, paye_le: paye ? (v.paye_le || new Date().toISOString()) : null, mode: paye ? $('bt-m').value : null };
-        (nouveau ? q(sb.from('boutique_ventes').insert(row)) : q(sb.from('boutique_ventes').update(row).eq('id', v.id)))
+        var rows = nouveau && a ? lignesPromo(a.id, qn, pr).map(function (x) { return Object.assign({}, row, { quantite: x.quantite, prix_unitaire: x.prix_unitaire, note: x.promo ? ('Promo ' + x.promo + (row.note ? ' · ' + row.note : '')) : row.note }); }) : [row];
+        (nouveau ? q(sb.from('boutique_ventes').insert(rows)) : q(sb.from('boutique_ventes').update(row).eq('id', v.id)))
           .then(function () { toast(nouveau ? (paye ? 'Vente enregistrée' : 'Ajouté à l\'ardoise') : 'Vente modifiée'); fermer(); charger(); }).catch(function () { toast('Enregistrement impossible'); });
       };
     });
@@ -2324,8 +2345,8 @@ function vueBoutique(m) {
     });
   };
   var charger = function () {
-    Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers()]).then(function (r) {
-      ART = r[0] || []; V = r[1] || [];
+    Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), chargerPromos(), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers()]).then(function (r) {
+      ART = r[0] || []; V = r[2] || [];
       var du = V.filter(function (v) { return !v.paye; });
       var bas = ART.filter(function (a) { return a.actif && a.suivi_stock && a.stock <= (a.alerte == null ? 0 : a.alerte); });
       var h = '<div class="kpis"><div class="kpi"><b>' + euros(somme(du)) + '</b><span>à encaisser</span></div><div class="kpi"><b>' + Object.keys(du.reduce(function (o, v) { o[cleV(v)] = 1; return o; }, {})).length + '</b><span>personnes concernées</span></div><div class="kpi"><b>' + euros(somme(V.filter(function (v) { return v.paye && v.paye_le && new Date(v.paye_le).getMonth() === new Date().getMonth() && new Date(v.paye_le).getFullYear() === new Date().getFullYear(); }))) + '</b><span>encaissé ce mois-ci</span></div>' +
@@ -2343,17 +2364,17 @@ function vueBoutique(m) {
       } else if (BTF.vue === 'historique') {
         h += V.length ? '<div class="card stack" style="gap:2px">' + V.map(function (v) { return ligneVente(v, true); }).join('') + '</div><p class="mut xs">Clique sur une vente pour la modifier ou la supprimer.</p><button class="btn line" id="bt-csv" style="margin-top:12px">Exporter (Excel)</button>' : '<div class="card empty">Aucune vente enregistrée.</div>';
       } else {
-        h += '<div class="tw"><table class="t"><thead><tr><th>Article</th><th>Prix</th><th>Rangé</th><th>Stock</th><th>Alerte si ≤</th><th>Suivi</th><th>En vente</th><th></th></tr></thead><tbody>' + ART.map(function (a) {
+        h += '<div class="tw"><table class="t"><thead><tr><th>Article</th><th>Prix</th><th>Rangé</th><th>Stock</th><th>Alerte si ≤</th><th>Stock</th><th>En vente</th><th></th></tr></thead><tbody>' + ART.map(function (a) {
           var alerte = a.suivi_stock && a.stock <= (a.alerte == null ? 0 : a.alerte);
           return '<tr><td><input class="f" data-ban="' + a.id + '" value="' + esc(a.nom) + '" style="min-width:180px">' + (a.code ? ' <span class="badge" style="background:#e07b00;color:#fff" title="Lié aux cartes CLOC\'ARENA : le studio des familles lit ce prix">Cartes</span>' : '') + '</td><td><input class="f" data-bap="' + a.id + '" inputmode="decimal" value="' + esc(String(+a.prix).replace('.', ',')) + '" style="width:80px"></td><td><input class="f" data-bae="' + a.id + '" value="' + esc(a.emplacement) + '" placeholder="Vitrine" style="width:110px"></td>' +
-            '<td>' + (a.suivi_stock ? '<b style="font-size:18px;color:' + (alerte ? 'var(--ko)' : 'var(--tx)') + '">' + a.stock + '</b>' : '<span class="mut xs">service</span>') + '</td><td><input class="f" type="number" min="0" data-bal="' + a.id + '" value="' + esc(a.alerte) + '" style="width:70px"' + (a.suivi_stock ? '' : ' disabled') + '></td>' +
-            '<td><input type="checkbox" data-bsu="' + a.id + '"' + (a.suivi_stock ? ' checked' : '') + ' title="Suivre le stock"></td><td><input type="checkbox" data-baa="' + a.id + '"' + (a.actif ? ' checked' : '') + '></td>' +
+            '<td>' + (a.suivi_stock ? '<b style="font-size:18px;color:' + (alerte ? 'var(--ko)' : 'var(--tx)') + '">' + a.stock + '</b>' : '<span class="mut xs">∞ illimité</span>') + '</td><td><input class="f" type="number" min="0" data-bal="' + a.id + '" value="' + esc(a.alerte) + '" style="width:70px"' + (a.suivi_stock ? '' : ' disabled') + '></td>' +
+            '<td><select class="f" data-bsu="' + a.id + '" style="width:auto"><option value="compte"' + (a.suivi_stock ? ' selected' : '') + '>Compté</option><option value="illimite"' + (a.suivi_stock ? '' : ' selected') + '>Illimité (service)</option></select></td><td><input type="checkbox" data-baa="' + a.id + '"' + (a.actif ? ' checked' : '') + '></td>' +
             '<td class="act"><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:200px"><button class="btn sm" data-bas="' + a.id + '">Enregistrer</button>' + (a.suivi_stock ? ' <button class="btn sm line" data-bplus="' + a.id + '">+ Arrivage</button> <button class="btn sm line" data-bcor="' + a.id + '">Inventaire</button> <button class="btn sm ghost" data-bhis="' + a.id + '">Historique</button>' : '') + '</div></td></tr>';
         }).join('') + '</tbody></table></div>' +
-          '<div class="card stack" style="margin-top:14px"><b>Ajouter un article</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="ba-n" placeholder="Ex. Grip Tecnifibre ATP" style="flex:1;min-width:180px"><input class="f" id="ba-p" inputmode="decimal" placeholder="Prix €" style="width:90px"><input class="f" type="number" min="0" id="ba-s" placeholder="Stock" style="width:90px"><input class="f" id="ba-e" placeholder="Rangé où ?" style="width:120px"><button class="btn" id="ba-ok">Ajouter</button></div><span class="mut xs">Décoche « Suivi » pour un service sans stock (pose de surgrip, pose de grip…).</span></div>' +
-          '<div class="card stack" id="bp-z" style="margin-top:14px"><b>Cartes CLOC\'ARENA : promotions</b><span class="mut xs">Les articles marqués « Cartes » fixent le prix du studio des familles. Coche « En vente » quand le prix est bon : sinon les familles voient « Tarif bientôt disponible ». Une seule promo active par article (la plus récente).</span><div id="bp-l" class="stack" style="gap:6px"></div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="l">Article<select class="f" id="bp-c"><option value="carte">Carte joueur</option><option value="mot_coach">Mot du coach</option><option value="affiche_a4">Affiche A4</option><option value="affiche_a3">Affiche A3</option></select></label>' +
-          '<label class="l">Type<select class="f" id="bp-t"><option value="offerte">X achetées = 1 offerte</option><option value="remise">Remise en % dès la Xe</option></select></label>' +
+          '<div class="card stack" style="margin-top:14px"><b>Ajouter un article</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="ba-n" placeholder="Ex. Grip Tecnifibre ATP" style="flex:1;min-width:180px"><input class="f" id="ba-p" inputmode="decimal" placeholder="Prix €" style="width:90px"><input class="f" type="number" min="0" id="ba-s" placeholder="Stock" style="width:90px"><input class="f" id="ba-e" placeholder="Rangé où ?" style="width:120px"><select class="f" id="ba-sv" style="width:auto"><option value="compte">Stock compté</option><option value="illimite">Illimité (service)</option></select><button class="btn" id="ba-ok">Ajouter</button></div><span class="mut xs">« Illimité (service) » : pose de surgrip, option, article sans stock à compter. Pour un article déjà créé, change la colonne « Stock » du tableau puis Enregistrer.</span></div>' +
+          '<div class="card stack" id="bp-z" style="margin-top:14px"><b>Promotions</b><span class="mut xs">Choisis un article en vente : la promo s\'applique aux ventes notées ici et, pour les articles « Cartes », au studio des familles. Une seule promo active par article (la plus récente). Les ventes et commandes déjà passées gardent leur prix.</span><div id="bp-l" class="stack" style="gap:6px"></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="l">Article<select class="f" id="bp-c">' + ART.filter(function (a) { return a.actif; }).map(function (a) { return '<option value="' + a.id + '">' + esc(a.nom) + ' · ' + euros(a.prix) + '</option>'; }).join('') + '</select></label>' +
+          '<label class="l">Type<select class="f" id="bp-t"><option value="offerte">X achetés = 1 offert</option><option value="remise">Remise en % dès le Xe</option></select></label>' +
           '<label class="l">X<input class="f" type="number" min="1" max="50" id="bp-s" value="4" style="width:70px"></label><label class="l" id="bp-vl" style="display:none">Remise %<input class="f" type="number" min="1" max="100" id="bp-v" style="width:80px"></label>' +
           '<label class="l">Du (facultatif)<input class="f" type="date" id="bp-d"></label><label class="l">Au (facultatif)<input class="f" type="date" id="bp-f"></label><button class="btn" id="bp-ok">Ajouter la promo</button></div></div>';
       }
@@ -2366,23 +2387,22 @@ function vueBoutique(m) {
       all('[data-bas]').forEach(function (b) { b.onclick = function () {
         var id = b.dataset.bas, pr = num(champ('bap', id).value), nm = champ('ban', id).value.trim(), al = champ('bal', id).value;
         if (!nm || pr == null || pr < 0) return toast('Nom ou prix invalide');
-        q(sb.from('boutique_articles').update({ nom: nm, prix: pr, emplacement: champ('bae', id).value.trim() || null, alerte: al === '' ? null : parseInt(al, 10), suivi_stock: champ('bsu', id).checked, actif: champ('baa', id).checked }).eq('id', id)).then(function () { toast('Article enregistré'); charger(); });
+        q(sb.from('boutique_articles').update({ nom: nm, prix: pr, emplacement: champ('bae', id).value.trim() || null, alerte: al === '' ? null : parseInt(al, 10), suivi_stock: champ('bsu', id).value === 'compte', actif: champ('baa', id).checked }).eq('id', id)).then(function () { toast('Article enregistré'); charger(); });
       }; });
       all('[data-bplus]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bplus), 'entree'); }; });
       all('[data-bcor]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bcor), 'corriger'); }; });
       all('[data-bhis]').forEach(function (b) { b.onclick = function () { histoStock(artDe(b.dataset.bhis)); }; });
       if ($('bp-z')) {
-        var NOMS_P = { carte: 'Carte joueur', mot_coach: 'Mot du coach', affiche_a4: 'Affiche A4', affiche_a3: 'Affiche A3' };
-        var libP = function (p) { return p.type === 'offerte' ? p.seuil + ' achetée' + (p.seuil > 1 ? 's' : '') + ' = 1 offerte' : '-' + String(+p.valeur).replace('.', ',') + ' % dès la ' + p.seuil + (p.seuil === 1 ? 're' : 'e'); };
+
         var chargerP = function () {
           q(sb.from('boutique_promos').select('*').order('created_at', { ascending: false })).then(function (l) {
             $('bp-l').innerHTML = (l || []).length ? l.map(function (p) {
               var fini = p.fin && p.fin < isoJour(new Date());
-              return '<div class="it" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small"><b>' + NOMS_P[p.code] + '</b> · ' + libP(p) + (p.debut || p.fin ? ' <span class="mut xs">' + (p.debut ? 'du ' + esc(p.debut.split('-').reverse().join('/')) + ' ' : '') + (p.fin ? 'au ' + esc(p.fin.split('-').reverse().join('/')) : '') + '</span>' : '') + (fini ? ' <span class="badge">terminée</span>' : '') + '</span>' +
+              return '<div class="it" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small"><b>' + esc((artDe(p.article_id) || { nom: 'Article supprimé' }).nom) + '</b> · ' + libP(p) + (p.debut || p.fin ? ' <span class="mut xs">' + (p.debut ? 'du ' + esc(p.debut.split('-').reverse().join('/')) + ' ' : '') + (p.fin ? 'au ' + esc(p.fin.split('-').reverse().join('/')) : '') + '</span>' : '') + (fini ? ' <span class="badge">terminée</span>' : '') + '</span>' +
                 '<span style="display:flex;gap:6px;align-items:center"><label class="c"><input type="checkbox" data-bpa="' + p.id + '"' + (p.actif ? ' checked' : '') + '>Active</label><button class="btn sm ghost" data-bpx="' + p.id + '">Supprimer</button></span></div>';
             }).join('') : '<span class="mut small">Aucune promotion.</span>';
-            all('[data-bpa]').forEach(function (b) { b.onchange = function () { q(sb.from('boutique_promos').update({ actif: b.checked }).eq('id', b.dataset.bpa)).then(function () { toast(b.checked ? 'Promo activée' : 'Promo désactivée'); }).catch(function () { toast('Action impossible'); }); }; });
-            all('[data-bpx]').forEach(function (b) { b.onclick = function () { if (confirm('Supprimer cette promo ? Les commandes déjà passées gardent leur prix.')) q(sb.from('boutique_promos').delete().eq('id', b.dataset.bpx)).then(chargerP).catch(function () { toast('Action impossible'); }); }; });
+            all('[data-bpa]').forEach(function (b) { b.onchange = function () { q(sb.from('boutique_promos').update({ actif: b.checked }).eq('id', b.dataset.bpa)).then(function () { toast(b.checked ? 'Promo activée' : 'Promo désactivée'); chargerPromos(); }).catch(function () { toast('Action impossible'); }); }; });
+            all('[data-bpx]').forEach(function (b) { b.onclick = function () { if (confirm('Supprimer cette promo ? Les commandes déjà passées gardent leur prix.')) q(sb.from('boutique_promos').delete().eq('id', b.dataset.bpx)).then(function () { chargerP(); chargerPromos(); }).catch(function () { toast('Action impossible'); }); }; });
           }).catch(function () { $('bp-l').innerHTML = '<span class="mut small">Promotions indisponibles.</span>'; });
         };
         $('bp-t').onchange = function () { $('bp-vl').style.display = this.value === 'remise' ? '' : 'none'; };
@@ -2390,13 +2410,15 @@ function vueBoutique(m) {
           var t = $('bp-t').value, se = parseInt($('bp-s').value, 10), va = num($('bp-v').value);
           if (!(se >= 1 && se <= 50)) return toast('X entre 1 et 50');
           if (t === 'remise' && !(va > 0 && va <= 100)) return toast('Indique la remise en %');
-          q(sb.from('boutique_promos').insert({ code: $('bp-c').value, type: t, seuil: se, valeur: t === 'remise' ? va : null, debut: $('bp-d').value || null, fin: $('bp-f').value || null })).then(function () { toast('Promo ajoutée'); chargerP(); }).catch(function () { toast('Promo impossible'); });
+          if (!$('bp-c').value) return toast('Aucun article en vente');
+          q(sb.from('boutique_promos').insert({ article_id: $('bp-c').value, type: t, seuil: se, valeur: t === 'remise' ? va : null, debut: $('bp-d').value || null, fin: $('bp-f').value || null })).then(function () { toast('Promo ajoutée'); chargerP(); chargerPromos(); }).catch(function () { toast('Promo impossible'); });
         };
         chargerP();
       }
+      if ($('ba-sv')) $('ba-sv').onchange = function () { $('ba-s').style.display = this.value === 'illimite' ? 'none' : ''; };
       if ($('ba-ok')) $('ba-ok').onclick = function () {
-        var nm = $('ba-n').value.trim(), pr = num($('ba-p').value), st = parseInt($('ba-s').value, 10) || 0; if (!nm || pr == null || pr < 0) return toast('Indique un nom et un prix');
-        q(sb.from('boutique_articles').insert({ nom: nm, prix: pr, emplacement: $('ba-e').value.trim() || null, ordre: ART.length + 1 }).select('id').single()).then(function (x) {
+        var nm = $('ba-n').value.trim(), pr = num($('ba-p').value), sv = $('ba-sv').value === 'illimite', st = sv ? 0 : parseInt($('ba-s').value, 10) || 0; if (!nm || pr == null || pr < 0) return toast('Indique un nom et un prix');
+        q(sb.from('boutique_articles').insert({ nom: nm, prix: pr, emplacement: $('ba-e').value.trim() || null, ordre: ART.length + 1, suivi_stock: !sv }).select('id').single()).then(function (x) {
           return st > 0 ? q(sb.from('boutique_mouvements').insert({ article_id: x.id, quantite: st, motif: 'entree', note: 'Stock de départ' })) : null;
         }).then(function () { toast('Article ajouté'); charger(); });
       };

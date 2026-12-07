@@ -457,7 +457,7 @@ function arCartesPage(box) {
   chargerPers().then(function (pers) {
     var J = (pers || []).filter(function (p) { return p.arena_id && p.actif !== false; }).sort(function (a, b) { return (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'); });
     box.innerHTML =
-      '<div class="card stack" style="margin-bottom:12px"><b>Cartes joueurs Tweener</b>' +
+      '<div class="card stack" style="margin-bottom:12px"><b>Cartes CLOC\'ARENA</b>' +
       '<span class="small mut">Choisis un joueur : le palier (contour de la carte) et les stats se remplissent tout seuls. Bronze à Diamant : stats du jour de l\'exploit ; Commune : stats du jour. Tout reste modifiable avant l\'export.<br>' +
       '<b>Carte</b> 63 x 88 mm à plastifier (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '</div>' +
@@ -466,7 +466,8 @@ function arCartesPage(box) {
       '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche rectos (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Planche versos (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
       '<span class="mut xs">Coche les commandes à imprimer : toutes leurs cartes sont regroupées sur des planches A4 de 9. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
-      '<label class="l">Joueur<select id="ca-j"><option value="">Choisir un joueur…</option>' + J.map(function (p) { return '<option value="' + p.id + '">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' · ' + esc(p.niveau_arena) : '') + '</option>'; }).join('') + '</select></label></div>' +
+      '<label class="l">Joueur<input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
+      '<select id="ca-j" hidden><option value="">Choisir un joueur…</option>' + J.map(function (p) { return '<option value="' + p.id + '">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' · ' + esc(p.niveau_arena) : '') + '</option>'; }).join('') + '</select></div>' +
       '<div id="ca-z" style="display:none">' +
       '<div class="card stack" id="ca-coll" style="margin-bottom:12px;display:none"><b id="ca-colt">Cartes disponibles</b>' +
       '<span class="mut xs">Touche une carte pour l\'ouvrir et la modifier avant l\'export.</span>' +
@@ -649,7 +650,7 @@ function arCartesPage(box) {
           (c.affiche ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>';
       }).join('') : '<span class="mut small">Aucune commande.</span>';
       all('[data-cmd]', box).forEach(function (b) { b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); }; });
-      all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cmdaff; $('ca-j').onchange(); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
+      all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cmdaff; var o = $('ca-j').selectedOptions[0]; if (o) $('ca-jq').value = o.textContent.replace(/ · .*/, ''); $('ca-j').onchange(); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
       majBoutonsCmd();
     };
     var chargerCmd = function () {
@@ -772,6 +773,17 @@ function arCartesPage(box) {
       return suite.then(function () { ouvrirCarte(l[0]); }).catch(function () { });
     };
 
+    // recherche par prénom ou nom (début d'un mot, sans accents) : liste de propositions à toucher
+    var sansAcc = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+    var proposer = function () {
+      var t = sansAcc($('ca-jq').value.trim()), z = $('ca-jl');
+      if (!t) { z.innerHTML = ''; return; }
+      var l = J.filter(function (p) { var mots = sansAcc(p.prenom + ' ' + p.nom).split(/[\s-]+/); return mots.some(function (m) { return m.indexOf(t) === 0; }) || sansAcc(p.prenom + ' ' + p.nom).indexOf(t) === 0; }).slice(0, 8);
+      z.innerHTML = l.length ? l.map(function (p) { return '<button type="button" class="btn sm ghost" data-cajp="' + p.id + '" style="justify-content:flex-start;text-align:left">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' <span class="mut xs">· ' + esc(p.niveau_arena) + '</span>' : '') + '</button>'; }).join('') : '<span class="mut xs">Aucun joueur CLOC\'ARENA trouvé.</span>';
+      all('[data-cajp]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cajp; $('ca-jq').value = b.textContent.replace(/ · .*/, ''); z.innerHTML = ''; $('ca-j').onchange(); }; });
+    };
+    $('ca-jq').oninput = proposer;
+    $('ca-jq').onkeydown = function (e) { if (e.key === 'Enter') { var b = box.querySelector('[data-cajp]'); if (b) { e.preventDefault(); b.click(); } } };
     $('ca-j').onchange = function () {
       var id = this.value; if (!id) { $('ca-z').style.display = 'none'; return; }
       var p = J.filter(function (x) { return x.id === id; })[0] || {};
