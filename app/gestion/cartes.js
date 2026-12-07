@@ -572,6 +572,7 @@ function arCartesPage(box) {
       '<div class="sect">Cases (1 à 4)</div><span class="mut xs">Titre au-dessus, valeur en dessous. Une case sans valeur n\'apparaît pas. Pas de classement FFT.</span>' +
       [0, 1, 2, 3].map(function (i) { return '<div class="row3">' + champ('ca-ccl' + i, 'Titre ' + (i + 1), 'text', ' maxlength="14"') + champ('ca-ccv' + i, 'Valeur ' + (i + 1), 'text', ' maxlength="18"') + '</div>'; }).join('') +
       '<label class="l">Rôles et responsabilités au club (2 lignes max)<textarea class="f" id="ca-cro" rows="2" maxlength="120" placeholder="Ex. Responsable école de tennis · Capitaine équipe 1"></textarea></label>' +
+      '<div class="toolbar" style="margin:0"><button class="btn sm" id="ca-csave">Enregistrer comme carte de référence</button></div><span class="mut xs" id="ca-cref"></span>' +
       '</div>' +
       champ('ca-date', 'Date de la carte', 'text', ' placeholder="Ex. NOV. 2026"') +
       '</div>' +
@@ -861,8 +862,50 @@ function arCartesPage(box) {
         dateCarte: moisAn(new Date().toISOString()), ruban: '' };
       V = { coachOn: false, coachTxt: '', coachSig: '' }; $('ca-vcon').checked = false; $('ca-vcz').style.display = 'none';
       $('ca-z').style.display = ''; C.mode = 'carte'; modeAff(); remplir(); remplirCoach(); quiAff();
-      $('ca-pp').style.display = p.photo_path ? '' : 'none'; $('ca-note').textContent = 'Carte coach : rien n\'est enregistré, exporte-la ou ajoute-la à la planche.';
+      $('ca-pp').style.display = p.photo_path ? '' : 'none'; $('ca-note').textContent = '';
+      $('ca-cref').textContent = 'Pas encore de carte de référence pour ce coach.';
       rendu();
+      if (!/^[0-9a-f-]{36}$/.test(p.id)) { $('ca-cref').textContent = 'Ce membre de l\'équipe n\'a pas de fiche adhérent : la carte ne peut pas être enregistrée.'; return; }
+      // carte de référence enregistrée : une seule par coach, reprise telle quelle
+      q(sb.from('arena_cartes_coachs').select('*').eq('personne_id', p.id).maybeSingle()).then(function (r) {
+        if (!r || C.joueur !== p) return;
+        Object.assign(S, { fonction: r.fonction || '', depuis: r.depuis ? String(r.depuis) : '', roles: r.roles || '', niveau: NIV.indexOf(r.niveau) >= 0 ? r.niveau : S.niveau, sexe: r.sexe || S.sexe, palier: r.palier || S.palier,
+          ccases: [0, 1, 2, 3].map(function (i) { return (r.cases || [])[i] || { lib: '', val: '' }; }) });
+        C.fond = r.fond === null || r.fond === undefined ? C.fond : r.fond;
+        remplir(); remplirCoach(); majFond();
+        $('ca-cref').textContent = 'Carte de référence enregistrée le ' + dateFr(r.maj_le) + '. Modifie-la puis enregistre à nouveau si besoin.';
+        var suite = r.photo_path ? sb.storage.from('cartes').download(r.photo_path).then(function (x) { if (x.error || !x.data) throw x.error; return img(URL.createObjectURL(x.data)); }).then(function (im) { if (C.joueur !== p) return; C.photo = im; C.zoom = +r.zoom || 1; C.dx = +r.dx || 0; C.dy = +r.dy || 0; $('ca-zoom').value = C.zoom; majPhoto(); }).catch(function () { }) : Promise.resolve();
+        return suite.then(rendu);
+      }).catch(function () { });
+    };
+    // photo de la carte coach : réduite à 1400 px ; PNG gardé s'il a de la transparence (photo détourée)
+    var photoBlob = function () {
+      var im = C.photo, w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height, k = Math.min(1, 1400 / Math.max(w0, h0));
+      var cv2 = document.createElement('canvas'); cv2.width = Math.round(w0 * k); cv2.height = Math.round(h0 * k);
+      var x = cv2.getContext('2d'); x.drawImage(im, 0, 0, cv2.width, cv2.height);
+      var px = x.getImageData(0, 0, cv2.width, cv2.height).data, transp = false;
+      for (var j = 3; j < px.length; j += 4 * 37) { if (px[j] < 240) { transp = true; break; } }
+      return new Promise(function (ok) { cv2.toBlob(function (b) { ok({ blob: b, png: transp }); }, transp ? 'image/png' : 'image/jpeg', 0.9); });
+    };
+    $('ca-csave').onclick = function () {
+      var p = C.joueur; if (!p || !S.coach) return;
+      if (!/^[0-9a-f-]{36}$/.test(p.id)) { toast('Pas de fiche adhérent pour ce membre'); return; }
+      var bt = this; bt.disabled = true;
+      q(sb.from('arena_cartes_coachs').select('photo_path').eq('personne_id', p.id).maybeSingle()).catch(function () { return null; }).then(function (av) {
+        var vieux = av && av.photo_path;
+        var envoi = C.photo ? photoBlob().then(function (r) {
+          var chemin = 'coachs/' + p.id + '-' + Date.now() + (r.png ? '.png' : '.jpg');
+          return sb.storage.from('cartes').upload(chemin, r.blob, { contentType: r.png ? 'image/png' : 'image/jpeg' }).then(function (x) { if (x.error) throw x.error; return chemin; });
+        }) : Promise.resolve(null);
+        return envoi.then(function (chemin) {
+          var ligne = { personne_id: p.id, fonction: (S.fonction || '').slice(0, 40) || null, depuis: parseInt(S.depuis, 10) || null, roles: (S.roles || '').slice(0, 140) || null,
+            cases: (S.ccases || []).filter(function (k) { return k && (k.lib || k.val); }), niveau: S.niveau, sexe: S.sexe === 'F' ? 'F' : 'M', palier: S.palier,
+            photo_path: chemin, zoom: Math.round((C.zoom || 1) * 100) / 100, dx: Math.round(C.dx || 0), dy: Math.round(C.dy || 0), fond: C.fond || '', maj_le: new Date().toISOString() };
+          return q(sb.from('arena_cartes_coachs').upsert(ligne, { onConflict: 'personne_id' })).then(function () { return vieux && vieux !== chemin ? sb.storage.from('cartes').remove([vieux]) : null; }).then(function () {
+            $('ca-cref').textContent = 'Carte de référence enregistrée le ' + dateFr(ligne.maj_le) + '.'; toast('Carte de référence enregistrée');
+          });
+        });
+      }).catch(function () { toast('Enregistrement impossible'); }).then(function () { bt.disabled = false; });
     };
     var quiAff = function () {
       var co = QUI === 'coach';
