@@ -166,6 +166,56 @@ function cadre(z) {
   C.dx = Math.max(-maxX, Math.min(maxX, C.dx)); C.dy = Math.max(-maxY, Math.min(maxY, C.dy));
   return { x: z[0] + (bw - w) / 2 + C.dx, y: z[1] + (bh - h) / 2 + C.dy, w: w, h: h };
 }
+// ---------- carte coach (07/12) : colonne de gauche, cases libres, rôles ; jamais de classement FFT ----------
+function saisonsCoach() { var n = new Date(), deb = n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1, d = parseInt(S.depuis, 10); return d > 1950 && d <= deb ? deb - d + 1 : 0; }
+function panneau(c, x, y, w, h) {
+  rond(c, x, y, w, h, 26); var g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#0d1a33'); g.addColorStop(1, '#060d1c'); c.fillStyle = g; c.fill();
+  c.lineWidth = 4; c.strokeStyle = '#d6a957'; c.stroke();
+}
+function coachGauche(c) {
+  var x = 98, y = 116, w = 242, h = 590, cx = x + w / 2, n = saisonsCoach();
+  panneau(c, x, y, w, h);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  texte(c, 'COACH', cx, y + 62, 900, 54, w - 30, '#e8c27a', true);
+  c.fillStyle = 'rgba(214,169,87,.55)'; c.fillRect(x + 40, y + 108, w - 80, 3);
+  if (n) {
+    texte(c, String(n), cx, y + 215, 900, 150, w - 40, '#fff', true);
+    texte(c, n > 1 ? 'SAISONS' : 'SAISON', cx, y + 318, 800, 34, w - 30, '#e8c27a', false);
+    texte(c, 'AU CLUB', cx, y + 358, 800, 34, w - 30, '#e8c27a', false);
+    c.fillStyle = 'rgba(214,169,87,.55)'; c.fillRect(x + 40, y + 410, w - 80, 3);
+    texte(c, 'DEPUIS', cx, y + 462, 800, 28, w - 30, 'rgba(255,255,255,.75)', false);
+    texte(c, String(parseInt(S.depuis, 10)), cx, y + 520, 900, 62, w - 30, '#fff', true);
+  } else {
+    texte(c, 'CLOCA', cx, y + 260, 900, 56, w - 30, '#fff', true);
+    texte(c, 'TENNIS', cx, y + 330, 900, 56, w - 30, '#fff', true);
+  }
+}
+function casesCoach(c) {
+  var l = (S.ccases || []).filter(function (k) { return k && String(k.val || '').trim(); }).slice(0, 4), n = l.length, gap = 14, y = 870, h = 106;
+  if (!n) return;
+  var w = n >= 3 ? (W - 132 - gap * (n - 1)) / n : 300, x0 = n >= 3 ? 66 : (W - (w * n + gap * (n - 1))) / 2;
+  l.forEach(function (k, i) {
+    var x = x0 + i * (w + gap);
+    rond(c, x, y, w, h, 20); c.fillStyle = '#0b1426'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    texte(c, String(k.lib || '').toUpperCase(), x + w / 2, y + 28, 800, 25, w - 20, '#e8c27a', false);
+    texte(c, String(k.val), x + w / 2, y + 72, 900, 46, w - 24, '#fff', true);
+  });
+}
+function rolesCoach(c) {
+  var x = 66, y = 990, w = W - 132, h = 128;
+  panneau(c, x, y, w, h);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = 'italic 800 24px Inter'; c.fillStyle = '#e8c27a'; c.fillText('RÔLES AU CLUB', W / 2, y + 26);
+  var t = String(S.roles || '').trim() || 'Enseignant au CLOCA Tennis';
+  // les rôles séparés par « · » ou un retour à la ligne restent entiers d'une ligne à l'autre
+  var segs = t.split(/\s*[·\n]\s*/).filter(Boolean);
+  var couper = function (maxw) { var l = [], cur = ''; segs.forEach(function (g) { var e = cur ? cur + ' · ' + g : g; if (c.measureText(e).width > maxw && cur) { l.push(cur); cur = g; } else cur = e; }); if (cur) l.push(cur); return l.some(function (x) { return c.measureText(x).width > maxw; }) ? lignes(c, segs.join(' · '), maxw) : l; };
+  var sz = 40, L; do { c.font = 'italic 800 ' + sz + 'px Inter'; L = couper(w - 60); sz -= 2; } while ((L.length > 2 || L.length * sz * 1.2 > h - 50) && sz > 20);
+  sz += 2; c.font = 'italic 800 ' + sz + 'px Inter'; c.fillStyle = '#fff'; L = L.slice(0, 2);
+  var lh = sz * 1.18, top = y + 50 + ((h - 56) - L.length * lh) / 2 + lh / 2;
+  L.forEach(function (li, i) { c.fillText(li, W / 2, top + i * lh); });
+}
 function dessiner(cv) {
   var bal = String(S.niveau || 'Rouge').toLowerCase();
   return Promise.all([img(trame()), img('../logo.png').catch(function () { return null; }), polices(), fondPret(), cadrePalier(), C.photo ? null : img('../balles/hd/' + bal + '.webp?v=1').catch(function () { return img('../balles/' + bal + '.webp').catch(function () { return null; }); })]).then(function (r) {
@@ -188,18 +238,19 @@ function dessiner(cv) {
       }
       c.restore();
     }
+    if (S.coach) coachGauche(c);
     // meilleur classement et sa date
     var m = Z.meilleur, md = Z.meilleurDate;
-    if (S.meilleur) rang(c, S.meilleur, (m[0] + m[2]) / 2, (m[1] + m[3]) / 2 + 4, 120, m[2] - m[0] - 24);
-    if (S.meilleurDate) texte(c, S.meilleurDate, (md[0] + md[2]) / 2, (md[1] + md[3]) / 2 + 1, 800, 36, md[2] - md[0] - 20, '#fff', true);
+    if (S.meilleur && !S.coach) rang(c, S.meilleur, (m[0] + m[2]) / 2, (m[1] + m[3]) / 2 + 4, 120, m[2] - m[0] - 24);
+    if (S.meilleurDate && !S.coach) texte(c, S.meilleurDate, (md[0] + md[2]) / 2, (md[1] + md[3]) / 2 + 1, 800, 36, md[2] - md[0] - 20, '#fff', true);
     // prénom NOM dans le bandeau
     var n = Z.nom, nom = (joliPrenom(S.prenom) + ' ' + String(S.nom || '').toUpperCase()).trim();
     if (nom) texte(c, nom, (n[0] + n[2]) / 2, (n[1] + n[3]) / 2 + 2, 900, 76, n[2] - n[0] - 40, (S.niveau === 'Jaune' || S.niveau === 'Blanc') ? '#0e1726' : '#fff', !(S.niveau === 'Jaune' || S.niveau === 'Blanc'));
     // ligne 1 : 1 à 4 cases au choix (libellé au-dessus, chiffre en dessous)
-    casesStats(c);
+    if (S.coach) { casesCoach(c); rolesCoach(c); } else casesStats(c);
     // ligne 2 : rangs général, niveau, filles / garçons
     var L2 = Z.ligne2;
-    [S.rangGeneral, S.rangNiveau, S.rangSexe].forEach(function (v, i) {
+    if (!S.coach) [S.rangGeneral, S.rangNiveau, S.rangSexe].forEach(function (v, i) {
       var x0 = L2.x0 + i * (L2.w + L2.gap), zw = L2.w * L2.part;
       if (v !== '' && v !== null && v !== undefined) rang(c, v, x0 + zw / 2 + 2, L2.y + L2.h / 2 + 4, 60, zw - 16);
     });
@@ -210,6 +261,7 @@ function dessiner(cv) {
     if (r[1]) { var lz = Z.logo, bw = lz[2] - lz[0], bh = lz[3] - lz[1], sc = Math.min(bw / r[1].width, bh / r[1].height), lw = r[1].width * sc, lh = r[1].height * sc; c.drawImage(r[1], lz[0] + (bw - lw) / 2, lz[1] + (bh - lh) / 2, lw, lh); }
     // carte Événement : ruban avec le titre
     if (S.palier === 'evenement') ruban(c, S.ruban);
+    else if (S.coach && S.fonction) ruban(c, S.fonction);
     // contour du palier (+ halo intérieur pour Diamant, Légendaire, Événement)
     var cp = r[4] || [];
     if (cp[1]) { c.save(); c.globalCompositeOperation = 'screen'; c.drawImage(cp[1], 0, 0, W, H); c.restore(); }
@@ -466,7 +518,8 @@ function arCartesPage(box) {
       '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche rectos (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Planche versos (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
       '<span class="mut xs">Coche les commandes à imprimer : toutes leurs cartes sont regroupées sur des planches A4 de 9. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
-      '<label class="l">Joueur<input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
+      '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
+      '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
       '<select id="ca-j" hidden><option value="">Choisir un joueur…</option>' + J.map(function (p) { return '<option value="' + p.id + '">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' · ' + esc(p.niveau_arena) : '') + '</option>'; }).join('') + '</select></div>' +
       '<div id="ca-z" style="display:none">' +
       '<div class="card stack" id="ca-coll" style="margin-bottom:12px;display:none"><b id="ca-colt">Cartes disponibles</b>' +
@@ -501,7 +554,7 @@ function arCartesPage(box) {
       '<div class="row3">' + champ('ca-prenom', 'Prénom') + champ('ca-nom', 'Nom') +
       '<label class="l">Niveau<select id="ca-niveau">' + NIV.map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label>' +
       '<label class="l">Carte<select id="ca-sexe"><option value="F">Filles</option><option value="M">Garçons</option></select></label></div>' +
-      '<div class="sect">Meilleur classement</div>' +
+      '<div id="ca-jstats"><div class="sect">Meilleur classement</div>' +
       '<div class="row3"><label class="l">Classement<select id="ca-mtype"><option value="niveau">Dans son niveau</option><option value="general">Général</option><option value="sexe">Filles / garçons</option></select></label>' +
       champ('ca-meilleur', 'Rang', 'number', ' min="1" inputmode="numeric"') + champ('ca-mdate', 'Date', 'text', ' placeholder="Ex. NOV. 2026"') + '</div>' +
       '<div class="sect">Stats</div>' +
@@ -512,6 +565,14 @@ function arCartesPage(box) {
       champ('ca-serie', 'Meilleure série de victoires', 'number', ' min="0" inputmode="numeric"') + champ('ca-record', 'Record de points en une journée', 'text', ' inputmode="decimal"') + '</div>' +
       '<div class="sect">Rangs</div>' +
       '<div class="row3">' + champ('ca-rg', 'Général', 'number', ' min="1" inputmode="numeric"') + champ('ca-rn', 'Niveau', 'number', ' min="1" inputmode="numeric"') + champ('ca-rs', '<span id="ca-rsl">Filles</span>', 'number', ' min="1" inputmode="numeric"') + '</div>' +
+      '</div>' +
+      '<div id="ca-coachf" style="display:none"><div class="sect">Coach</div>' +
+      '<div class="row3">' + champ('ca-cfn', 'Fonction (ruban sur la photo)', 'text', ' maxlength="34" placeholder="Ex. Enseignant DE"') + champ('ca-cdep', 'Au club depuis (année)', 'number', ' min="1950" max="2100" inputmode="numeric" placeholder="Ex. 2014"') + '</div>' +
+      '<span class="mut xs" id="ca-csais"></span>' +
+      '<div class="sect">Cases (1 à 4)</div><span class="mut xs">Titre au-dessus, valeur en dessous. Une case sans valeur n\'apparaît pas. Pas de classement FFT.</span>' +
+      [0, 1, 2, 3].map(function (i) { return '<div class="row3">' + champ('ca-ccl' + i, 'Titre ' + (i + 1), 'text', ' maxlength="14"') + champ('ca-ccv' + i, 'Valeur ' + (i + 1), 'text', ' maxlength="18"') + '</div>'; }).join('') +
+      '<label class="l">Rôles et responsabilités au club (2 lignes max)<textarea class="f" id="ca-cro" rows="2" maxlength="120" placeholder="Ex. Responsable école de tennis · Capitaine équipe 1"></textarea></label>' +
+      '</div>' +
       champ('ca-date', 'Date de la carte', 'text', ' placeholder="Ex. NOV. 2026"') +
       '</div>' +
       '<div id="ca-magf" style="display:none"><div class="sect">Affiche MAG</div>' +
@@ -773,14 +834,66 @@ function arCartesPage(box) {
       return suite.then(function () { ouvrirCarte(l[0]); }).catch(function () { });
     };
 
+    // ---------- cartes des coachs (demande du 07/12) : équipe du club + jeunes coachs Next Gen ----------
+    var QUI = 'joueur', COACHS = [], FN = { coach: 'Coach', president: 'Président', tresorier: 'Trésorier', bureau: 'Bureau', cordeur: 'Cordeur', secretaire: 'Secrétaire' };
+    var chargerCoachs = function () {
+      return Promise.all([q(sb.from('equipe').select('personne_id, prenom, nom, fonctions, actif')).catch(function () { return []; }), q(sb.from('nextgen').select('personne_id, grade, libelle')).catch(function () { return []; })]).then(function (r) {
+        var m = {};
+        (r[0] || []).filter(function (e) { return e.actif !== false; }).forEach(function (e) {
+          var p = (pers || []).filter(function (x) { return x.id === e.personne_id; })[0] || { id: e.personne_id || ('eq:' + e.prenom + e.nom), prenom: e.prenom, nom: e.nom };
+          m[p.id] = Object.assign({}, p, { fonction: (e.fonctions || []).indexOf('coach') >= 0 ? 'Enseignant' : FN[(e.fonctions || [])[0]] || 'Coach' });
+        });
+        (r[1] || []).forEach(function (n) { if (m[n.personne_id]) return; var p = (pers || []).filter(function (x) { return x.id === n.personne_id; })[0]; if (p) m[p.id] = Object.assign({}, p, { fonction: 'Coach Next Gen' + (n.grade ? ' · ' + n.grade : '') }); });
+        COACHS = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'); });
+      });
+    };
+    var saisonDebut = function () { var n = new Date(); return n.getMonth() >= 8 ? n.getFullYear() : n.getFullYear() - 1; };
+    var majCoachInfo = function () { var d = parseInt(S.depuis, 10); $('ca-csais').textContent = d > 1950 && d <= saisonDebut() ? (saisonDebut() - d + 1) + ' saison' + (saisonDebut() - d + 1 > 1 ? 's' : '') + ' au club (saison ' + CFG.saison + ' comprise).' : ''; };
+    var remplirCoach = function () {
+      $('ca-cfn').value = S.fonction || ''; $('ca-cdep').value = S.depuis || ''; $('ca-cro').value = S.roles || '';
+      [0, 1, 2, 3].forEach(function (i) { var c = S.ccases[i] || {}; $('ca-ccl' + i).value = c.lib || ''; $('ca-ccv' + i).value = c.val || ''; });
+      majCoachInfo();
+    };
+    var ouvrirCoach = function (p) {
+      C.joueur = p; C.photo = null; C.d = {}; C.pal = null; C.persos = {}; majPhoto();
+      S = { coach: true, prenom: p.prenom || '', nom: p.nom || '', niveau: 'Violet', sexe: p.sexe === 'F' ? 'F' : 'M', palier: 'or', fonction: p.fonction || 'Coach', depuis: '', roles: '',
+        ccases: [{ lib: 'RÔLE', val: p.fonction && p.fonction.indexOf('Next Gen') >= 0 ? 'Next Gen' : (p.fonction || 'Coach') }, { lib: 'DIPLÔME', val: '' }, { lib: 'GROUPES', val: '' }, { lib: '', val: '' }],
+        dateCarte: moisAn(new Date().toISOString()), ruban: '' };
+      V = { coachOn: false, coachTxt: '', coachSig: '' }; $('ca-vcon').checked = false; $('ca-vcz').style.display = 'none';
+      $('ca-z').style.display = ''; C.mode = 'carte'; modeAff(); remplir(); remplirCoach(); quiAff();
+      $('ca-pp').style.display = p.photo_path ? '' : 'none'; $('ca-note').textContent = 'Carte coach : rien n\'est enregistré, exporte-la ou ajoute-la à la planche.';
+      rendu();
+    };
+    var quiAff = function () {
+      var co = QUI === 'coach';
+      all('[data-caqui]', box).forEach(function (b) { b.classList.toggle('on', b.dataset.caqui === QUI); });
+      $('ca-jql').textContent = co ? 'Coach' : 'Joueur';
+      $('ca-jstats').style.display = co ? 'none' : ''; $('ca-coachf').style.display = co ? '' : 'none';
+      $('ca-coll').style.display = co ? 'none' : $('ca-coll').style.display; $('ca-evz').style.display = co ? 'none' : $('ca-evz').style.display; $('ca-palnote').style.display = co ? 'none' : '';
+      var mg = box.querySelector('[data-camode="mag"]'); if (mg) mg.style.display = co ? 'none' : '';
+    };
+    all('[data-caqui]', box).forEach(function (b) {
+      b.onclick = function () {
+        if (QUI === b.dataset.caqui) return;
+        QUI = b.dataset.caqui; $('ca-jq').value = ''; $('ca-jl').innerHTML = ''; $('ca-z').style.display = 'none'; $('ca-j').value = '';
+        (QUI === 'coach' && !COACHS.length ? chargerCoachs() : Promise.resolve()).then(function () { quiAff(); $('ca-jq').focus(); });
+      };
+    });
+    lier('ca-cfn', 'fonction'); lier('ca-cro', 'roles'); lier('ca-cdep', 'depuis', majCoachInfo);
+    [0, 1, 2, 3].forEach(function (i) {
+      ['ccl', 'ccv'].forEach(function (k) { var el = $('ca-' + k + i); el.oninput = function () { S.ccases[i] = S.ccases[i] || {}; S.ccases[i][k === 'ccl' ? 'lib' : 'val'] = el.value; rendu(); }; });
+    });
     // recherche par prénom ou nom (début d'un mot, sans accents) : liste de propositions à toucher
     var sansAcc = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
     var proposer = function () {
       var t = sansAcc($('ca-jq').value.trim()), z = $('ca-jl');
       if (!t) { z.innerHTML = ''; return; }
-      var l = J.filter(function (p) { var mots = sansAcc(p.prenom + ' ' + p.nom).split(/[\s-]+/); return mots.some(function (m) { return m.indexOf(t) === 0; }) || sansAcc(p.prenom + ' ' + p.nom).indexOf(t) === 0; }).slice(0, 8);
-      z.innerHTML = l.length ? l.map(function (p) { return '<button type="button" class="btn sm ghost" data-cajp="' + p.id + '" style="justify-content:flex-start;text-align:left">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (p.niveau_arena ? ' <span class="mut xs">· ' + esc(p.niveau_arena) + '</span>' : '') + '</button>'; }).join('') : '<span class="mut xs">Aucun joueur CLOC\'ARENA trouvé.</span>';
-      all('[data-cajp]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cajp; $('ca-jq').value = b.textContent.replace(/ · .*/, ''); z.innerHTML = ''; $('ca-j').onchange(); }; });
+      var liste = QUI === 'coach' ? COACHS : J;
+      var l = liste.filter(function (p) { var mots = sansAcc(p.prenom + ' ' + p.nom).split(/[\s-]+/); return mots.some(function (m) { return m.indexOf(t) === 0; }) || sansAcc(p.prenom + ' ' + p.nom).indexOf(t) === 0; }).slice(0, 8);
+      z.innerHTML = l.length ? l.map(function (p) { return '<button type="button" class="btn sm ghost" data-cajp="' + p.id + '" style="justify-content:flex-start;text-align:left">' + esc(joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase()) + (QUI === 'coach' ? ' <span class="mut xs">· ' + esc(p.fonction) + '</span>' : p.niveau_arena ? ' <span class="mut xs">· ' + esc(p.niveau_arena) + '</span>' : '') + '</button>'; }).join('') : '<span class="mut xs">' + (QUI === 'coach' ? 'Aucun coach trouvé.' : 'Aucun joueur CLOC\'ARENA trouvé.') + '</span>';
+      all('[data-cajp]', box).forEach(function (b) { b.onclick = function () {
+        if (QUI === 'coach') { var co = COACHS.filter(function (x) { return x.id === b.dataset.cajp; })[0]; $('ca-jq').value = b.textContent.replace(/ · .*/, ''); z.innerHTML = ''; if (co) ouvrirCoach(co); return; }
+        $('ca-j').value = b.dataset.cajp; $('ca-jq').value = b.textContent.replace(/ · .*/, ''); z.innerHTML = ''; $('ca-j').onchange(); }; });
     };
     $('ca-jq').oninput = proposer;
     $('ca-jq').onkeydown = function (e) { if (e.key === 'Enter') { var b = box.querySelector('[data-cajp]'); if (b) { e.preventDefault(); b.click(); } } };
@@ -816,7 +929,7 @@ function arCartesPage(box) {
     lier('ca-matchs', 'matchs', pct); lier('ca-victoires', 'victoires', pct); lier('ca-points', 'points'); lier('ca-pct', 'pct');
     lier('ca-rg', 'rangGeneral'); lier('ca-rn', 'rangNiveau'); lier('ca-rs', 'rangSexe'); lier('ca-date', 'dateCarte');
     lier('ca-part', 'part'); lier('ca-prog', 'prog', function () { majCases(); }); lier('ca-mois', 'mois', function () { majCases(); }); lier('ca-serie', 'serie'); lier('ca-record', 'record');
-    $('ca-palier').onchange = function () { S.palier = this.value; appliquerPalier(); rendu(); };
+    $('ca-palier').onchange = function () { S.palier = this.value; if (!S.coach) appliquerPalier(); rendu(); };
     $('ca-ev').onchange = choisirEv;
     $('ca-evtitre').oninput = function () { S.ruban = this.value; rendu(); };
     $('ca-evjour').onchange = function () { S.dateCarte = moisAn(this.value); $('ca-date').value = S.dateCarte; rendu(); };
