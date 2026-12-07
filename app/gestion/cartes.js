@@ -624,9 +624,25 @@ function arCartesPage(box) {
       (pal.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', index: i, titre: e.titre, sous: (CFG.evenements[e.type] || 'Événement') + ' · ' + moisAn(e.jour).toLowerCase() }); });
       return l;
     };
-    var ouvrirCarte = function (it) {
+    // réglages enregistrés par la famille dans le studio (photo, cadrage, fond, cases)
+    var clePour = function (it) { return it.type === 'palier' ? 'palier' : (((C.pal && C.pal.evenements) || [])[it.index] || {}).id; };
+    var appliquerPerso = function (it, avecPhoto) {
+      var pe = (C.persos || {})[clePour(it)]; if (!pe) return;
+      S.cases = casesValides(pe.cases, S); majCases(); C.fond = pe.fond || ''; majFond();
+      if (avecPhoto && pe.photo_path) {
+        sb.storage.from('cartes').download(pe.photo_path).then(function (r) {
+          if (r.error || !r.data) throw r.error;
+          return chargerPhoto(URL.createObjectURL(r.data));
+        }).then(function () { C.zoom = +pe.zoom || 1; C.dx = +pe.dx || 0; C.dy = +pe.dy || 0; $('ca-zoom').value = C.zoom; rendu(); toast('Version personnalisée par la famille'); }).catch(function () { });
+      }
+    };
+    var ouvrirSans = function (it, avecPhoto) {
       if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); }
       else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
+      appliquerPerso(it, avecPhoto);
+    };
+    var ouvrirCarte = function (it) {
+      ouvrirSans(it, true);
       all('[data-cacol]', box).forEach(function (b, k) { b.style.outline = b.dataset.cacol === String(it.k) ? '3px solid #d6a957' : 'none'; });
       rendu();
     };
@@ -638,15 +654,15 @@ function arCartesPage(box) {
         it.k = k;
         zone.insertAdjacentHTML('beforeend', '<button type="button" data-cacol="' + k + '" style="display:flex;flex-direction:column;align-items:center;gap:4px;width:132px;padding:6px;border:0;border-radius:12px;background:transparent;cursor:pointer">' +
           '<span style="width:120px;height:168px;border-radius:8px;background:#0b1426;display:block;overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span>' +
-          '<b class="xs" style="text-align:center">' + esc(it.titre) + '</b><span class="mut xs" style="text-align:center">' + esc(it.sous) + '</span></button>');
+          '<b class="xs" style="text-align:center">' + esc(it.titre) + '</b><span class="mut xs" style="text-align:center">' + esc(it.sous) + ((C.persos || {})[clePour(it)] ? ' · version famille' : '') + '</span></button>');
       });
       all('[data-cacol]', box).forEach(function (b) { b.onclick = function () { ouvrirCarte(l[+b.dataset.cacol]); }; });
       // vignettes dessinées l'une après l'autre (même générateur), puis retour sur la première carte
       var cases = (S.cases || []).slice(), suite = Promise.resolve();
       l.forEach(function (it, k) {
         suite = suite.then(function () {
-          if (it.type === 'palier') { S.palier = it.palier; appliquerPalier(); } else { S.palier = 'evenement'; appliquerPalier(); $('ca-ev').value = String(it.index); choisirEv(); }
-          S.cases = cases;
+          ouvrirSans(it);
+          if (!(C.persos || {})[clePour(it)]) S.cases = cases;
           var t = document.createElement('canvas'); return dessiner(t).then(function (t) {
             var v = document.createElement('canvas'); v.width = 240; v.height = 336; v.getContext('2d').drawImage(t, 0, 0, 240, 336);
             var im = zone.querySelector('[data-cacol="' + k + '"] img'); im.src = v.toDataURL('image/jpeg', 0.85); im.style.display = 'block';
@@ -661,8 +677,9 @@ function arCartesPage(box) {
       var p = J.filter(function (x) { return x.id === id; })[0] || {};
       C.joueur = p; C.photo = null; majPhoto();
       $('ca-note').textContent = 'Chargement des stats…';
-      Promise.all([q(sb.rpc('arena_tweener_carte', { p: id })), q(sb.rpc('arena_tweener_parcours', { p: id })).catch(function () { return null; }), chargerPalier(id)]).then(function (rr) {
-        var d = rr[0]; C.d = d || {}; C.par = rr[1] || {}; C.pal = rr[2] || null;
+      var persos = q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).then(function (l) { var m = {}; (l || []).forEach(function (x) { m[x.carte] = x; }); return m; }).catch(function () { return {}; });
+      Promise.all([q(sb.rpc('arena_tweener_carte', { p: id })), q(sb.rpc('arena_tweener_parcours', { p: id })).catch(function () { return null; }), chargerPalier(id), persos]).then(function (rr) {
+        var d = rr[0]; C.d = d || {}; C.par = rr[1] || {}; C.pal = rr[2] || null; C.persos = rr[3] || {};
         var niv = C.d.niveau || p.niveau_arena;
         S = {
           prenom: p.prenom || '', nom: p.nom || '', niveau: NIV.indexOf(niv) >= 0 ? niv : 'Rouge', sexe: (C.d.sexe || p.sexe) === 'F' ? 'F' : 'M',
@@ -811,16 +828,31 @@ function filigrane(c) {
 // liste des cartes d'un joueur : carte de palier + cartes Événement
 window.cartesListe = function (d) {
   if (!d || !d.palier) return [];
-  var l = [{ type: 'palier', titre: 'Carte ' + infoPalier(d.palier).nom }];
-  (d.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', index: i, titre: e.titre, jour: e.jour }); });
+  var l = [{ type: 'palier', cle: 'palier', titre: 'Carte ' + infoPalier(d.palier).nom }];
+  (d.evenements || []).forEach(function (e, i) { l.push({ type: 'ev', cle: e.id, index: i, titre: e.titre, jour: e.jour }); });
   return l;
 };
+// réglages utiles au studio des familles
+window.cartesCfg = function () { return { stats: CFG.stats, statsDefaut: CFG.statsDefaut, fonds: FONDS.map(function (f) { return { id: f.id, nom: f.nom }; }) }; };
+// cases autorisées : Progression et Ce mois seulement si positives
+function casesValides(cases, s) {
+  var ok = { prog: parseInt(s.prog, 10) > 0, mois: parseInt(s.mois, 10) > 0 };
+  var l = (cases || []).filter(function (k) { return ok[k] !== false && CFG.stats.some(function (x) { return x.id === k; }); }).slice(0, 4);
+  return l.length ? l : CFG.statsDefaut.slice();
+}
+window.cartesCasesPossibles = function (d, carte) { var s = sDepuis(d, carte); return CFG.stats.filter(function (x) { return !((x.id === 'prog' && !(parseInt(s.prog, 10) > 0)) || (x.id === 'mois' && !(parseInt(s.mois, 10) > 0))); }).map(function (x) { return x.id; }); };
 var fileApercu = Promise.resolve();
-window.carteApercu = function (d, carte) {
+// perso : réglages de la famille (zoom, dx, dy, fond, cases) ; photo : image déjà chargée (ou null)
+window.carteApercu = function (d, carte, perso, photo) {
   // une carte à la fois (le générateur utilise un état commun)
   fileApercu = fileApercu.catch(function () { }).then(function () {
     var sauveS = S, sauveC = { photo: C.photo, fond: C.fond, teinte: C.teinte, zoom: C.zoom, dx: C.dx, dy: C.dy };
-    S = sDepuis(d, carte); C.photo = null; C.fond = 'arene'; C.teinte = true;
+    S = sDepuis(d, carte); C.photo = null; C.fond = 'arene'; C.teinte = true; C.zoom = 1; C.dx = 0; C.dy = 0;
+    if (perso) {
+      S.cases = casesValides(perso.cases, S);
+      C.fond = perso.fond === undefined ? 'arene' : perso.fond;
+      if (photo) { C.photo = photo; C.zoom = +perso.zoom || 1; C.dx = +perso.dx || 0; C.dy = +perso.dy || 0; }
+    }
     var t = document.createElement('canvas');
     return dessiner(t).then(function (t) {
       filigrane(t.getContext('2d'));
