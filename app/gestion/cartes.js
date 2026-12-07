@@ -793,7 +793,7 @@ function arCartesPage(box) {
       var l = CMD.liste;
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
         var nb = nbCartes(c), mot = c.items.some(function (i) { return i.mot; });
-        return '<div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche : '') +
+        return '<div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
           (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payé en ligne</span>' : '<span class="badge">à payer</span>') : '') +
           (mot ? ' <span class="badge" style="background:#f08a24;color:#fff">✍️ mot du coach</span>' : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +

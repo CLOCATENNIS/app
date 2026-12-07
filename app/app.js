@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071910'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071925'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1733,6 +1733,7 @@ function studioCarte(pid, d, c, pe, fini) {
     '<span id="st-motinfo" class="xs" style="display:none;color:#e07b00;font-weight:600">Le mot du coach est rédigé par l\'enseignant : compte quelques jours de plus pour recevoir la carte.</span>' +
     '<label class="check" id="st-affl" style="display:none"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG » encadrée <span class="mut xs">(avec la mascotte de son niveau, sans photo)</span></span></label>' +
     '<select id="st-affs" class="f" style="display:none"><option value="A4">Cadre A4</option><option value="A3">Cadre A3</option></select>' +
+    '<label class="small" id="st-optl" style="display:none;align-items:center;justify-content:space-between;gap:8px">Finition du cadre<select id="st-opt" class="f" style="width:auto"></select></label>' +
     '<div id="st-magz" style="display:none;text-align:center"><img id="st-mag" alt="Aperçu de l\'affiche" style="width:70%;max-width:260px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="display:block">Aperçu de l\'affiche « CLOC\'ARENA MAG » (imprimée en grand format, encadrée).</span></div>' +
     '<label class="small">Un mot pour le club (facultatif)<textarea class="f" id="st-note" rows="2" maxlength="300"></textarea></label>' +
     '<div id="st-prix" class="stack" style="gap:2px"></div>' +
@@ -1781,7 +1782,7 @@ function studioCarte(pid, d, c, pe, fini) {
       var nDevis = 0;
       var devis = function () {
         var n = ++nDevis, z = $('st-prix'); if (!z) return;
-        q(sb.rpc('arena_cartes_devis', { p_items: [{ carte: c.cle, qte: +$('st-qte').value, mot: $('st-mot').checked }], p_affiche: $('st-aff').checked ? $('st-affs').value : null })).then(function (dv) {
+        q(sb.rpc('arena_cartes_devis', { p_items: [{ carte: c.cle, qte: +$('st-qte').value, mot: $('st-mot').checked }], p_affiche: $('st-aff').checked ? $('st-affs').value : null, p_option: $('st-aff').checked && $('st-opt').value ? $('st-opt').value : null })).then(function (dv) {
           if (n !== nDevis || !dv) return;
           var eur = function (x) { return String((+x).toFixed(2)).replace('.', ',') + ' €'; };
           // options proposées seulement si leur article est « En vente » dans la boutique du club
@@ -1791,16 +1792,26 @@ function studioCarte(pid, d, c, pe, fini) {
           $('st-motp').textContent = ok('mot_coach') ? (+of.mot_coach.prix > 0 ? '+' + eur(of.mot_coach.prix) : 'offert') : '';
           $('st-affl').style.display = ok('affiche_a4') || ok('affiche_a3') ? '' : 'none';
           tousLes('#st-affs option').forEach(function (o) { var k = 'affiche_' + o.value.toLowerCase(); o.hidden = o.disabled = !ok(k); if (ok(k)) o.textContent = 'Cadre ' + o.value + ' · ' + eur(of[k].prix); });
+          // finitions du cadre : options actives de l'article Cadre choisi (gérées dans Boutique et ardoise)
+          var opts = $('st-aff').checked && ok('affiche_' + $('st-affs').value.toLowerCase()) ? (of['affiche_' + $('st-affs').value.toLowerCase()].options || []) : [];
+          var cle = opts.map(function (o) { return o.id; }).join(',');
+          if ($('st-opt').dataset.cle !== cle) {
+            var av = $('st-opt').value; $('st-opt').dataset.cle = cle;
+            $('st-opt').innerHTML = opts.map(function (o) { return '<option value="' + o.id + '">' + esc(o.libelle) + (+o.supplement > 0 ? ' (+' + eur(o.supplement) + ')' : '') + '</option>'; }).join('');
+            if (opts.some(function (o) { return o.id === av; })) $('st-opt').value = av;
+            $('st-optl').style.display = opts.length ? 'flex' : 'none';
+            if (opts.length && $('st-opt').value !== av) return devis();
+          }
           if ($('st-aff').checked && !ok('affiche_' + $('st-affs').value.toLowerCase())) { var autre = ok('affiche_a4') ? 'A4' : ok('affiche_a3') ? 'A3' : ''; if (autre) $('st-affs').value = autre; else { $('st-aff').checked = false; $('st-affs').style.display = 'none'; } return devis(); }
           z.innerHTML = (dv.lignes || []).map(function (l) {
-            return '<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>' + (l.qte > 1 ? l.qte + ' × ' : '') + esc(l.nom) + (l.promo ? ' <span class="badge" style="background:#e07b00;color:#fff">' + esc(l.promo) + '</span>' : '') + '</span><span>' + (l.dispo ? eur(l.montant) : '<span class="mut xs">tarif bientôt</span>') + '</span></div>' +
+            return '<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>' + (l.qte > 1 ? l.qte + ' × ' : '') + esc(l.nom) + (l.promo ? ' <span class="badge" style="background:#e07b00;color:#fff">' + esc(l.promo) + '</span>' : '') + (l.option ? ' · ' + esc(l.option) : '') + '</span><span>' + (l.dispo ? eur(l.montant) : '<span class="mut xs">tarif bientôt</span>') + '</span></div>' +
               (l.offertes > 0 ? '<span class="xs" style="color:#1f9d55">dont ' + l.offertes + ' offerte' + (l.offertes > 1 ? 's' : '') + '</span>' : '');
           }).join('') + '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:4px;margin-top:2px"><b>Total</b><b>' + (dv.complet ? eur(dv.total) : 'Tarif bientôt disponible') + '</b></div>' +
             '<span class="mut xs">' + (dv.complet ? 'À régler au club ou en ligne une fois la commande envoyée.' : 'Le club fixe bientôt le tarif : tu peux déjà commander, le prix te sera indiqué.') + '</span>';
         }).catch(function () { z.innerHTML = ''; });
       };
       devis();
-      $('st-qte').onchange = devis; $('st-affs').onchange = devis;
+      $('st-qte').onchange = devis; $('st-affs').onchange = devis; $('st-opt').onchange = devis;
       $('st-mot').onchange = function () { $('st-motinfo').style.display = this.checked ? '' : 'none'; devis(); };
       var magFait = false;
       $('st-aff').onchange = function () {
@@ -1828,7 +1839,7 @@ function studioCarte(pid, d, c, pe, fini) {
         var bt = this; bt.disabled = true;
         sauver().then(function (ligne) {
           var item = { carte: c.cle, titre: c.titre, photo_path: ligne.photo_path, zoom: ligne.zoom, dx: ligne.dx, dy: ligne.dy, fond: ligne.fond, cases: ligne.cases, qte: +$('st-qte').value, mot: $('st-mot').checked };
-          return q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, items: [item], affiche: $('st-aff').checked ? $('st-affs').value : null, note: $('st-note').value.trim() || null })).then(function () { return ligne; });
+          return q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, items: [item], affiche: $('st-aff').checked ? $('st-affs').value : null, affiche_option: $('st-aff').checked && $('st-opt').value ? $('st-opt').value : null, note: $('st-note').value.trim() || null })).then(function () { return ligne; });
         }).then(function (ligne) { fermerModale(); toast('Commande envoyée au club : tu peux la payer en ligne juste en dessous'); fini(ligne, true); })
           .catch(function (e) { if (!e || e.message !== 'accord') toast('Commande impossible, réessaie'); bt.disabled = false; });
       };

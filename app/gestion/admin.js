@@ -2376,7 +2376,10 @@ function vueBoutique(m) {
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="l">Article<select class="f" id="bp-c">' + ART.filter(function (a) { return a.actif; }).map(function (a) { return '<option value="' + a.id + '">' + esc(a.nom) + ' · ' + euros(a.prix) + '</option>'; }).join('') + '</select></label>' +
           '<label class="l">Type<select class="f" id="bp-t"><option value="offerte">X achetés = 1 offert</option><option value="remise">Remise en % dès le Xe</option></select></label>' +
           '<label class="l">X<input class="f" type="number" min="1" max="50" id="bp-s" value="4" style="width:70px"></label><label class="l" id="bp-vl" style="display:none">Remise %<input class="f" type="number" min="1" max="100" id="bp-v" style="width:80px"></label>' +
-          '<label class="l">Du (facultatif)<input class="f" type="date" id="bp-d"></label><label class="l">Au (facultatif)<input class="f" type="date" id="bp-f"></label><button class="btn" id="bp-ok">Ajouter la promo</button></div></div>';
+          '<label class="l">Du (facultatif)<input class="f" type="date" id="bp-d"></label><label class="l">Au (facultatif)<input class="f" type="date" id="bp-f"></label><button class="btn" id="bp-ok">Ajouter la promo</button></div></div>' +
+          '<div class="card stack" id="bo-z" style="margin-top:14px"><b>Options des articles</b><span class="mut xs">Variantes au choix pour un article (ex. finition du cadre : bois, noir, blanc), avec un supplément facultatif. Les options actives des cadres CLOC\'ARENA sont proposées aux familles dans le studio des cartes. Modifie le nom ou le supplément puis Enregistrer.</span><div id="bo-l" class="stack" style="gap:6px"></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="l">Article<select class="f" id="bo-a">' + ART.map(function (a) { return '<option value="' + a.id + '">' + esc(a.nom) + '</option>'; }).join('') + '</select></label>' +
+          '<label class="l">Option<input class="f" id="bo-n" maxlength="40" placeholder="Ex. Finition bois" style="width:160px"></label><label class="l">Supplément €<input class="f" id="bo-s" inputmode="decimal" value="0" style="width:80px"></label><button class="btn" id="bo-ok">Ajouter l\'option</button></div></div>';
       }
       $('bt-l').innerHTML = h;
       all('[data-btv2]').forEach(function (l) { l.onclick = function (e) { if (e.target.closest('[data-btpay]')) return; formVente(V.filter(function (x) { return x.id === l.dataset.btv2; })[0]); }; });
@@ -2414,6 +2417,31 @@ function vueBoutique(m) {
           q(sb.from('boutique_promos').insert({ article_id: $('bp-c').value, type: t, seuil: se, valeur: t === 'remise' ? va : null, debut: $('bp-d').value || null, fin: $('bp-f').value || null })).then(function () { toast('Promo ajoutée'); chargerP(); chargerPromos(); }).catch(function () { toast('Promo impossible'); });
         };
         chargerP();
+      }
+      if ($('bo-z')) {
+        var chargerO = function () {
+          q(sb.from('boutique_options').select('*').order('ordre').order('libelle')).then(function (l) {
+            l = l || [];
+            $('bo-l').innerHTML = l.length ? l.map(function (o) {
+              return '<div class="it" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="small" style="min-width:140px">' + esc((artDe(o.article_id) || { nom: 'Article supprimé' }).nom) + '</b>' +
+                '<input class="f" data-bon="' + o.id + '" value="' + esc(o.libelle) + '" maxlength="40" style="width:150px"><label class="small" style="display:flex;align-items:center;gap:4px">+<input class="f" data-bos="' + o.id + '" value="' + String(+o.supplement).replace('.', ',') + '" inputmode="decimal" style="width:70px">€</label>' +
+                '<label class="c"><input type="checkbox" data-boa="' + o.id + '"' + (o.actif ? ' checked' : '') + '>Active</label><button class="btn sm" data-bov="' + o.id + '">Enregistrer</button><button class="btn sm ghost" data-box="' + o.id + '">Supprimer</button></div>';
+            }).join('') : '<span class="mut small">Aucune option.</span>';
+            all('[data-bov]').forEach(function (b) { b.onclick = function () {
+              var id = b.dataset.bov, nm = document.querySelector('[data-bon="' + id + '"]').value.trim(), sp = num(document.querySelector('[data-bos="' + id + '"]').value);
+              if (!nm || sp == null || sp < 0) return toast('Nom et supplément (0 ou plus)');
+              q(sb.from('boutique_options').update({ libelle: nm, supplement: sp, actif: document.querySelector('[data-boa="' + id + '"]').checked }).eq('id', id)).then(function () { toast('Option enregistrée'); chargerO(); }).catch(function () { toast('Action impossible'); });
+            }; });
+            all('[data-boa]').forEach(function (b) { b.onchange = function () { q(sb.from('boutique_options').update({ actif: b.checked }).eq('id', b.dataset.boa)).then(function () { toast(b.checked ? 'Option activée' : 'Option désactivée'); }).catch(function () { toast('Action impossible'); }); }; });
+            all('[data-box]').forEach(function (b) { b.onclick = function () { if (confirm('Supprimer cette option ? Les commandes déjà passées gardent leur prix.')) q(sb.from('boutique_options').delete().eq('id', b.dataset.box)).then(chargerO).catch(function () { toast('Action impossible'); }); }; });
+          }).catch(function () { $('bo-l').innerHTML = '<span class="mut small">Options indisponibles.</span>'; });
+        };
+        $('bo-ok').onclick = function () {
+          var nm = $('bo-n').value.trim(), sp = num($('bo-s').value); if (sp == null) sp = 0;
+          if (!nm) return toast('Indique le nom de l\'option'); if (sp < 0) return toast('Supplément de 0 ou plus');
+          q(sb.from('boutique_options').insert({ article_id: $('bo-a').value, libelle: nm, supplement: sp, ordre: 0 })).then(function () { toast('Option ajoutée'); $('bo-n').value = ''; $('bo-s').value = '0'; chargerO(); }).catch(function () { toast('Option impossible'); });
+        };
+        chargerO();
       }
       if ($('ba-sv')) $('ba-sv').onchange = function () { $('ba-s').style.display = this.value === 'illimite' ? 'none' : ''; };
       if ($('ba-ok')) $('ba-ok').onclick = function () {
