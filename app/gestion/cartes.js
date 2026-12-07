@@ -720,6 +720,8 @@ function arCartesPage(box) {
         .catch(function () { $('cmd-l').innerHTML = '<span class="mut small">Commandes indisponibles.</span>'; });
     };
     var nbCartes = function (c) { return c.items.reduce(function (n, i) { return n + Math.min(9, Math.max(1, +i.qte || 1)); }, 0); };
+    var LCV = null;
+    var coachsVente = function () { return LCV ? Promise.resolve(LCV) : q(sb.rpc('arena_cartes_coachs_vente')).then(function (l) { LCV = l || []; return LCV; }).catch(function () { return []; }); };
     var choisies = function () { return CMD.liste.filter(function (c) { return CMD.sel[c.id]; }); };
     var donneesJoueur = function (pid) {
       var p = J.filter(function (x) { return x.id === pid; })[0] || {};
@@ -739,6 +741,13 @@ function arCartesPage(box) {
         suite = suite.then(function () { return donneesJoueur(c.personne_id); }).then(function (d) {
           var s2 = Promise.resolve();
           c.items.forEach(function (it) {
+            if (/^coach:/.test(it.carte)) {
+              s2 = s2.then(function () { return coachsVente(); }).then(function (lc) {
+                var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; if (!r) return;
+                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push(u); });
+              });
+              return;
+            }
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
@@ -890,6 +899,7 @@ function arCartesPage(box) {
     $('ca-csave').onclick = function () {
       var p = C.joueur; if (!p || !S.coach) return;
       if (!/^[0-9a-f-]{36}$/.test(p.id)) { toast('Pas de fiche adhérent pour ce membre'); return; }
+      if (C.photo && !confirm('Avec une photo, cette carte coach sera proposée à la vente aux familles. As-tu l\'accord du coach (et de ses parents s\'il est mineur) ?')) return;
       var bt = this; bt.disabled = true;
       q(sb.from('arena_cartes_coachs').select('photo_path').eq('personne_id', p.id).maybeSingle()).catch(function () { return null; }).then(function (av) {
         var vieux = av && av.photo_path;
@@ -902,7 +912,7 @@ function arCartesPage(box) {
             cases: (S.ccases || []).filter(function (k) { return k && (k.lib || k.val); }), niveau: S.niveau, sexe: S.sexe === 'F' ? 'F' : 'M', palier: S.palier,
             photo_path: chemin, zoom: Math.round((C.zoom || 1) * 100) / 100, dx: Math.round(C.dx || 0), dy: Math.round(C.dy || 0), fond: C.fond || '', maj_le: new Date().toISOString() };
           return q(sb.from('arena_cartes_coachs').upsert(ligne, { onConflict: 'personne_id' })).then(function () { return vieux && vieux !== chemin ? sb.storage.from('cartes').remove([vieux]) : null; }).then(function () {
-            $('ca-cref').textContent = 'Carte de référence enregistrée le ' + dateFr(ligne.maj_le) + '.'; toast('Carte de référence enregistrée');
+            $('ca-cref').textContent = 'Carte de référence enregistrée le ' + dateFr(ligne.maj_le) + '.' + (chemin ? ' Avec sa photo, elle est en vente dans la fiche joueur des familles.' : ' Sans photo, elle n\'est pas en vente.'); toast('Carte de référence enregistrée');
           });
         });
       }).catch(function () { toast('Enregistrement impossible'); }).then(function () { bt.disabled = false; });
@@ -1134,6 +1144,28 @@ function rendreCarte(d, carte, perso, photo, hd) {
   return fileApercu;
 }
 window.carteApercu = function (d, carte, perso, photo) { return rendreCarte(d, carte, perso, photo, false); };
+// carte coach de référence (row : arena_cartes_coachs_vente) : aperçu filigrané pour l'appli, HD pour l'impression
+function sCoach(r) {
+  return { coach: true, prenom: r.prenom || '', nom: r.nom || '', niveau: NIV.indexOf(r.niveau) >= 0 ? r.niveau : 'Violet', sexe: r.sexe === 'F' ? 'F' : 'M', palier: r.palier || 'or',
+    fonction: r.fonction || '', depuis: r.depuis ? String(r.depuis) : '', roles: r.roles || '', ccases: (r.cases || []).slice(0, 4), dateCarte: moisAn(r.maj_le || new Date().toISOString()), ruban: '' };
+}
+function rendreCoach(r, photo, hd) {
+  fileApercu = fileApercu.catch(function () { }).then(function () {
+    var sauveS = S, sauveC = { photo: C.photo, fond: C.fond, teinte: C.teinte, zoom: C.zoom, dx: C.dx, dy: C.dy };
+    S = sCoach(r); C.photo = photo || null; C.fond = r.fond === null || r.fond === undefined ? 'arene' : r.fond; C.teinte = true; C.zoom = +r.zoom || 1; C.dx = +r.dx || 0; C.dy = +r.dy || 0;
+    var t = document.createElement('canvas');
+    return dessiner(t).then(function (t) {
+      if (hd) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
+      filigrane(t.getContext('2d'));
+      var v = document.createElement('canvas'); v.width = 220; v.height = Math.round(220 * H / W);
+      var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
+      t.width = t.height = 1;
+      return v.toDataURL('image/jpeg', 0.72);
+    }).then(function (u) { S = sauveS; Object.assign(C, sauveC); return u; }, function (e) { S = sauveS; Object.assign(C, sauveC); throw e; });
+  });
+  return fileApercu;
+}
+window.carteCoachApercu = function (r, photo) { return rendreCoach(r, photo, false); };
 window.arCartes = function (box, o) {
   sb = o.sb; q = o.q; chargerPers = o.chargerPers; esc = o.esc; all = o.all; toast = o.toast; $ = o.$;
   return arCartesPage(box);

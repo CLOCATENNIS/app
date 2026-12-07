@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071350'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071410'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1566,6 +1566,7 @@ function blocCartes(id, ouvrir) {
             (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '" style="align-self:flex-start">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') + '</div>';
         }).join('') + '<span class="mut xs">Paiement sécurisé HelloAsso (la contribution volontaire à HelloAsso est facultative), ou à régler au club house.</span></div>' : '') +
         '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 24 h.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
+      if (d.famille) zone.insertAdjacentHTML('beforeend', '<div id="jr-coachs" class="stack" style="gap:8px" hidden></div>');
       var urls = [];
       var dessinerVignette = function (c, i) {
         var pe = persos[c.cle] || null;
@@ -1591,7 +1592,10 @@ function blocCartes(id, ouvrir) {
           // HelloAsso affiche toujours une « contribution volontaire » : on prévient la famille avant d'y aller
           modale('<div class="stack" style="gap:10px"><b style="font-size:18px">Paiement sécurisé HelloAsso</b>' +
             '<span class="small">Tu vas payer <b>' + String((+cm.total).toFixed(2)).replace('.', ',') + ' €</b> au club sur la page HelloAsso.</span>' +
-            '<div class="small" style="padding:10px;border-radius:12px;background:#fff4e5;color:#7a4300"><b>Bon à savoir :</b> HelloAsso propose d\'ajouter une « contribution volontaire ». Elle va à HelloAsso (pas au club) et elle est <b>facultative</b> : tu peux la modifier ou la mettre à 0 € avant de payer.</div>' +
+            '<div class="stack small" style="gap:8px;padding:10px;border-radius:12px;background:#fff4e5;color:#7a4300"><span><b>Bon à savoir :</b> HelloAsso ajoute une « contribution volontaire ». Elle va à HelloAsso (pas au club) et elle est <b>facultative</b>. Pour la mettre à 0 € :</span>' +
+            '<span><b>1.</b> Touche <b>« Modifier »</b> sous « Votre contribution à HelloAsso ».</span><img src="tuto/helloasso-1.jpg" alt="Lien Modifier sous la contribution" style="width:100%;border-radius:8px">' +
+            '<span><b>2.</b> Touche <b>« Autre montant »</b>, puis écris <b>0</b> dans la case.</span><img src="tuto/helloasso-2.jpg" alt="Bouton Autre montant et case à 0" style="width:100%;border-radius:8px">' +
+            '<span><b>3.</b> Vérifie que le <b>Total</b> est bien le prix du club (' + String((+cm.total).toFixed(2)).replace('.', ',') + ' €), puis termine le paiement.</span><img src="tuto/helloasso-3.jpg" alt="Total égal au prix du club" style="width:100%;border-radius:8px"></div>' +
             '<button class="btn" id="pa-go">Continuer vers HelloAsso</button><button class="btn line" id="pa-non">Plus tard</button></div>', function () {
               $('pa-non').onclick = fermerModale;
               $('pa-go').onclick = function () { fermerModale(); payer(b, cid); };
@@ -1612,11 +1616,65 @@ function blocCartes(id, ouvrir) {
         blocCartes.verifie[c.id] = 1;
         sb.functions.invoke('helloasso', { body: { action: 'verifier', commande_id: c.id } }).then(function (r) { if (r.data && r.data.paye) { toast('Paiement reçu, merci !'); blocCartes(id); } }).catch(function () { });
       });
+      if (d.famille) cartesCoachs(id, $('jr-coachs'), function () { blocCartes(id); });
       if (ouvrir) zone.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }).catch(function () { });
 }
 blocCartes.verifie = {};
+// ---------- cartes des coachs à collectionner (décisions du 07/12, 13h57) ----------
+// Toutes les cartes de référence avec photo, commandées depuis la fiche joueur, au prix de la carte joueur (même promo).
+function cartesCoachs(pid, z, fini) {
+  if (!z) return;
+  q(sb.rpc('arena_cartes_coachs_vente')).then(function (l) {
+    l = l || []; if (!l.length) return;
+    z.hidden = false;
+    z.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">Cartes des coachs · ' + l.length + '</span><span class="mut xs">À collectionner</span></div>' +
+      '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">' + l.map(function (r, i) {
+        return '<button type="button" data-jcoach="' + i + '" style="flex:0 0 auto;width:90px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:90px;height:126px;border-radius:7px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(r.prenom) + '</span></button>';
+      }).join('') + '</div><button class="btn line sm" id="jc-cmd" style="align-self:flex-start">Commander des cartes coachs</button>';
+    var urls = [];
+    l.forEach(function (r, i) {
+      photoCarte(r.photo_path).then(function (ph) { return window.carteCoachApercu(r, ph); }).then(function (u) {
+        urls[i] = u; tousLes('[data-jcoach="' + i + '"] img').forEach(function (im) { im.src = u; im.style.display = 'block'; });
+      }).catch(function () { urls[i] = false; });
+    });
+    var ouvrir = function (pre) {
+      var Q = {}; if (pre !== undefined) Q[pre] = 1;
+      modale('<div class="stack" style="gap:12px"><b style="font-size:18px">Cartes des coachs</b><span class="mut small">Choisis le nombre de cartes de chaque coach. Elles s\'ajoutent à une commande pour ce joueur.</span>' +
+        '<div class="stack" style="gap:10px">' + l.map(function (r, i) {
+          return '<div style="display:flex;gap:10px;align-items:center"><img data-jcm="' + i + '" alt="" src="' + (urls[i] || '') + '" style="width:64px;height:90px;border-radius:6px;background:var(--soft);object-fit:cover;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none">' +
+            '<span class="small" style="flex:1"><b>' + esc(r.prenom + ' ' + String(r.nom || '').toUpperCase()) + '</b>' + (r.fonction ? '<span class="mut xs" style="display:block">' + esc(r.fonction) + '</span>' : '') + '</span>' +
+            '<select class="f" data-jcq="' + i + '" style="width:auto">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<option' + ((Q[i] || 0) === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>';
+        }).join('') + '</div><div id="jc-prix" class="stack" style="gap:2px"></div>' +
+        '<button class="btn" id="jc-go">Envoyer ma commande au club</button><span class="mut xs">Paiement en ligne ou au club house une fois la commande envoyée.</span></div>', function () {
+          var items = function () { return l.map(function (r, i) { return { r: r, n: +(document.querySelector('[data-jcq="' + i + '"]') || {}).value || 0 }; }).filter(function (x) { return x.n > 0; }); };
+          var nD = 0, devis = function () {
+            var n = ++nD, it = items(), zp = $('jc-prix'); if (!zp) return;
+            if (!it.length) { zp.innerHTML = '<span class="mut xs">Aucune carte choisie.</span>'; return; }
+            q(sb.rpc('arena_cartes_devis', { p_items: it.map(function (x) { return { carte: 'coach:' + x.r.personne_id, qte: x.n }; }), p_affiche: null })).then(function (dv) {
+              if (n !== nD || !dv) return;
+              var eur = function (x) { return String((+x).toFixed(2)).replace('.', ',') + ' €'; };
+              zp.innerHTML = (dv.lignes || []).map(function (li) { return '<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>' + li.qte + ' carte' + (li.qte > 1 ? 's' : '') + (li.promo ? ' <span class="badge" style="background:#e07b00;color:#fff">' + esc(li.promo) + '</span>' : '') + '</span><span>' + (li.dispo ? eur(li.montant) : '<span class="mut xs">tarif bientôt</span>') + '</span></div>' + (li.offertes > 0 ? '<span class="xs" style="color:#1f9d55">dont ' + li.offertes + ' offerte' + (li.offertes > 1 ? 's' : '') + '</span>' : ''); }).join('') +
+                '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:4px"><b>Total</b><b>' + (dv.complet ? eur(dv.total) : 'Tarif bientôt disponible') + '</b></div>';
+            }).catch(function () { zp.innerHTML = ''; });
+          };
+          tousLes('[data-jcq]').forEach(function (sel) { sel.onchange = devis; }); devis();
+          $('jc-go').onclick = function () {
+            if (S.apercu) return toast('Aperçu : rien n\'est enregistré');
+            var it = items(); if (!it.length) return toast('Choisis au moins une carte');
+            if (it.length > 20) return toast('20 coachs maximum par commande');
+            var bt = this; bt.disabled = true;
+            q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, items: it.map(function (x) { return { carte: 'coach:' + x.r.personne_id, titre: 'Carte coach ' + x.r.prenom, qte: x.n, coach: true }; }) }))
+              .then(function () { fermerModale(); toast('Commande envoyée au club : tu peux la payer en ligne juste en dessous'); fini(); })
+              .catch(function () { toast('Commande impossible, réessaie'); bt.disabled = false; });
+          };
+        });
+    };
+    $('jc-cmd').onclick = function () { ouvrir(); };
+    tousLes('[data-jcoach]', z).forEach(function (b) { b.onclick = function () { ouvrir(+b.dataset.jcoach); }; });
+  }).catch(function () { });
+}
 // retour de la page de paiement HelloAsso : ?paiement=ok|attente|annule
 (function () {
   var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search); if (!m) return;
