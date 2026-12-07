@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071640'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071910'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1563,7 +1563,9 @@ function blocCartes(id, ouvrir) {
           var aPayer = !c.paye && +c.total > 0 && c.detail_prix && c.detail_prix.complet;
           return '<div class="stack" style="gap:4px"><span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : 'en préparation') +
             (+c.total > 0 ? ' · ' + String((+c.total).toFixed(2)).replace('.', ',') + ' € ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payée</span>' : '<span class="badge">à régler</span>') : '') + '</span>' +
-            (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '" style="align-self:flex-start">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') + '</div>';
+            ((aPayer || (!c.paye && c.statut === 'nouvelle')) ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+              (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') +
+              (!c.paye && c.statut === 'nouvelle' ? '<button class="btn sm ghost" data-jannul="' + c.id + '">Modifier ou retirer</button>' : '') + '</div>' : '') + '</div>';
         }).join('') + '<span class="mut xs">Paiement sécurisé HelloAsso (la contribution volontaire à HelloAsso est facultative), ou à régler au club house.</span></div>' : '') +
         '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 24 h.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       if (d.famille) zone.insertAdjacentHTML('beforeend', '<div id="jr-coachs" class="stack" style="gap:8px" hidden></div>');
@@ -1611,6 +1613,16 @@ function blocCartes(id, ouvrir) {
             throw new Error(x.erreur || 'paiement');
           }).catch(function (e) { toast(e && e.message === 'tarif pas encore fixé' ? 'Le club n\'a pas encore fixé le tarif' : 'Paiement indisponible, réessaie ou règle au club'); b.disabled = false; b.textContent = 'Payer en ligne'; });
       };
+      // retirer une commande non payée et pas encore imprimée (pour la modifier : retirer, ajuster la carte, recommander)
+      tousLes('[data-jannul]', zone).forEach(function (b) {
+        b.onclick = function () {
+          if (S.apercu) return toast('Aperçu : rien n\'est modifié');
+          if (!confirm('Retirer cette commande ?\n\nPour la modifier : retire-la, ajuste la carte (ta personnalisation reste enregistrée 24 h), puis commande à nouveau.')) return;
+          b.disabled = true;
+          q(sb.rpc('arena_cartes_annuler', { p_commande: b.dataset.jannul })).then(function () { toast('Commande retirée'); blocCartes(id); })
+            .catch(function (e) { toast(/payée|imprimée/.test(String(e && e.message)) ? String(e.message) : 'Impossible de retirer la commande'); b.disabled = false; });
+        };
+      });
       // paiement lancé mais pas encore confirmé (page HelloAsso fermée trop tôt…) : on revérifie une fois
       cmds.filter(function (c) { return !c.paye && /^ci:/.test(c.paiement_ref || '') && !blocCartes.verifie[c.id]; }).forEach(function (c) {
         blocCartes.verifie[c.id] = 1;
@@ -1721,6 +1733,7 @@ function studioCarte(pid, d, c, pe, fini) {
     '<span id="st-motinfo" class="xs" style="display:none;color:#e07b00;font-weight:600">Le mot du coach est rédigé par l\'enseignant : compte quelques jours de plus pour recevoir la carte.</span>' +
     '<label class="check" id="st-affl" style="display:none"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG » encadrée <span class="mut xs">(avec la mascotte de son niveau, sans photo)</span></span></label>' +
     '<select id="st-affs" class="f" style="display:none"><option value="A4">Cadre A4</option><option value="A3">Cadre A3</option></select>' +
+    '<div id="st-magz" style="display:none;text-align:center"><img id="st-mag" alt="Aperçu de l\'affiche" style="width:70%;max-width:260px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.25);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="display:block">Aperçu de l\'affiche « CLOC\'ARENA MAG » (imprimée en grand format, encadrée).</span></div>' +
     '<label class="small">Un mot pour le club (facultatif)<textarea class="f" id="st-note" rows="2" maxlength="300"></textarea></label>' +
     '<div id="st-prix" class="stack" style="gap:2px"></div>' +
     '<button class="btn" id="st-cmd">Envoyer ma commande au club</button><span class="mut xs">Le club imprime ta carte et te prévient quand elle est prête. La photo est ensuite supprimée.</span></div>' +
@@ -1789,7 +1802,11 @@ function studioCarte(pid, d, c, pe, fini) {
       devis();
       $('st-qte').onchange = devis; $('st-affs').onchange = devis;
       $('st-mot').onchange = function () { $('st-motinfo').style.display = this.checked ? '' : 'none'; devis(); };
-      $('st-aff').onchange = function () { $('st-affs').style.display = this.checked ? '' : 'none'; devis(); };
+      var magFait = false;
+      $('st-aff').onchange = function () {
+        $('st-affs').style.display = this.checked ? '' : 'none'; $('st-magz').style.display = this.checked ? '' : 'none'; devis();
+        if (this.checked && !magFait && window.magApercu) { magFait = true; window.magApercu(d).then(function (u) { $('st-mag').src = u; }).catch(function () { $('st-magz').innerHTML = '<span class="mut xs">Aperçu de l\'affiche indisponible.</span>'; }); }
+      };
       var sauver = function () {
         if (S.apercu) { toast('Aperçu : rien n\'est enregistré'); return Promise.reject(new Error('accord')); }
         if (photo && !R.accord) { toast('Coche l\'accord pour la photo'); return Promise.reject(new Error('accord')); }

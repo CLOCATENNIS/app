@@ -1278,6 +1278,23 @@ function rendreCoach(r, photo, hd) {
   return fileApercu;
 }
 window.carteCoachApercu = function (r, photo) { return rendreCoach(r, photo, false); };
+// aperçu de l'affiche « CLOC'ARENA MAG » pour le studio des familles (petit, filigrané) — demande du 07/12, 18h58
+window.magApercu = function (d) {
+  fileApercu = fileApercu.catch(function () { }).then(function () {
+    var sS = S, sM = M, sC = { d: C.d, par: C.par, photo: C.photo };
+    var now = new Date();
+    S = sDepuis(d, { type: 'palier' }); C.d = d || {}; C.par = d.parcours || {}; C.photo = null;
+    M = { photoOn: false, style: 'mascotte', format: 'A4', numero: MOIS[now.getMonth()] + ' ' + now.getFullYear(), coachOn: false, coachTxt: '', coachSig: '' };
+    titresMag();
+    var t = document.createElement('canvas');
+    return dessinerMag(t, 0.3).then(function (t) {
+      var x = t.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 0.22; x.fillStyle = '#fff'; x.font = 'italic 900 ' + Math.round(t.width / 11) + 'px Inter'; x.textAlign = 'center';
+      x.translate(t.width / 2, t.height / 2); x.rotate(-0.5); for (var yy = -t.height; yy < t.height; yy += t.width / 4) x.fillText('APERÇU · CLOCA TENNIS', 0, yy); x.restore();
+      var u = t.toDataURL('image/jpeg', 0.8); t.width = t.height = 1; return u;
+    }).then(function (u) { S = sS; M = sM; Object.assign(C, sC); return u; }, function (e) { S = sS; M = sM; Object.assign(C, sC); throw e; });
+  });
+  return fileApercu;
+};
 window.arCartes = function (box, o) {
   sb = o.sb; q = o.q; chargerPers = o.chargerPers; esc = o.esc; all = o.all; toast = o.toast; $ = o.$;
   return arCartesPage(box);
