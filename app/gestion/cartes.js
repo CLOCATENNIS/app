@@ -547,7 +547,7 @@ function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
 }
 var GAP = 4; // bande blanche de 4 mm entre les cartes : on coupe dedans, sans entamer les cartes
 // planche recto verso (décision de Dorian du 07/12, 16h14) : une seule carte imprimée des deux côtés de la feuille.
-// Page impaire : 9 rectos ; page paire : leurs 9 versos, colonnes inversées pour tomber pile derrière
+// Page impaire : 9 versos (colonnes inversées) ; page paire : leurs 9 rectos pour tomber pile derrière
 // (impression recto verso, « retourner sur le bord long »). Bande blanche de 4 mm pour couper.
 function pdfPaires(paires) {
   return jsPDF().then(function (PDF) {
@@ -557,12 +557,13 @@ function pdfPaires(paires) {
     for (var f = 0; f < paires.length; f += 9) {
       var lot = paires.slice(f, f + 9);
       if (f) doc.addPage('a4', 'portrait');
+      // page 1 : les versos (colonnes inversées) ; page 2 : les rectos (demande de Dorian, 16h19)
+      lot.forEach(function (p, i) { if (p.v) doc.addImage(p.v, 'JPEG', x0 + (2 - i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
+      doc.setFontSize(7); doc.setTextColor(120); doc.text('VERSO · imprimer en recto verso, retourner sur le bord long', 105, 293, { align: 'center' });
+      doc.addPage('a4', 'portrait');
       lot.forEach(function (p, i) { doc.addImage(p.r, 'JPEG', x0 + (i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
       traitsCoupe(doc, xs, ys, y0, y0 + 3 * ch + 2 * GAP, x0, x0 + 3 * cw + 2 * GAP);
-      doc.setFontSize(7); doc.setTextColor(120); doc.text('RECTO · imprimer en recto verso, retourner sur le bord long', 105, 293, { align: 'center' });
-      doc.addPage('a4', 'portrait');
-      lot.forEach(function (p, i) { if (p.v) doc.addImage(p.v, 'JPEG', x0 + (2 - i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
-      doc.setFontSize(7); doc.setTextColor(120); doc.text('VERSO', 105, 293, { align: 'center' });
+      doc.setFontSize(7); doc.setTextColor(120); doc.text('RECTO', 105, 293, { align: 'center' });
     }
     doc.save('Planche_cartes_recto_verso.pdf');
   });
