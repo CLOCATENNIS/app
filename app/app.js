@@ -1520,6 +1520,8 @@ function chargerCartesJs() {
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
+// (app.js n'a pas de fonction all() : celle-ci sert aux cartes et au studio)
+function tousLes(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 var PHOTOS_CARTES = {};
 function photoCarte(chemin) {
   if (!chemin) return Promise.resolve(null);
@@ -1567,7 +1569,7 @@ function blocCartes(id, ouvrir) {
           .catch(function (e) { urls[i] = false; var sp = zone.querySelector('[data-jcarte="' + i + '"] span'); if (sp) sp.innerHTML = '<span class="mut xs" style="display:block;padding-top:60px">Aperçu indisponible</span>'; if (window.console) console.warn('carte', e); });
       };
       l.forEach(dessinerVignette);
-      all('[data-jcarte]', zone).forEach(function (b) {
+      tousLes('[data-jcarte]', zone).forEach(function (b) {
         b.onclick = function () {
           var i = +b.dataset.jcarte, c = l[i];
           if (urls[i] === undefined) return toast('Aperçu en cours de chargement…');
@@ -1624,8 +1626,8 @@ function studioCarte(pid, d, c, pe, fini) {
         $('st-photo').style.display = photo ? '' : 'none';
         $('st-z').min = png ? 0.3 : 1; if (!png && R.zoom < 1) R.zoom = 1;
         $('st-z').value = R.zoom; $('st-ok').checked = !!R.accord;
-        all('[data-stfond]').forEach(function (b) { b.classList.toggle('on', b.dataset.stfond === (R.fond || '')); });
-        all('[data-stcase]').forEach(function (b) { b.classList.toggle('on', R.cases.indexOf(b.dataset.stcase) >= 0); });
+        tousLes('[data-stfond]').forEach(function (b) { b.classList.toggle('on', b.dataset.stfond === (R.fond || '')); });
+        tousLes('[data-stcase]').forEach(function (b) { b.classList.toggle('on', R.cases.indexOf(b.dataset.stcase) >= 0); });
       };
       var dessin = function () {
         clearTimeout(attente);
@@ -1643,8 +1645,8 @@ function studioCarte(pid, d, c, pe, fini) {
       };
       $('st-z').oninput = function () { R.zoom = +this.value; dessin(); };
       $('st-ok').onchange = function () { R.accord = this.checked; };
-      all('[data-stfond]').forEach(function (b) { b.onclick = function () { R.fond = b.dataset.stfond; maj(); dessin(); }; });
-      all('[data-stcase]').forEach(function (b) {
+      tousLes('[data-stfond]').forEach(function (b) { b.onclick = function () { R.fond = b.dataset.stfond; maj(); dessin(); }; });
+      tousLes('[data-stcase]').forEach(function (b) {
         b.onclick = function () {
           var k = b.dataset.stcase, i = R.cases.indexOf(k);
           if (i >= 0) { if (R.cases.length === 1) return toast('Garde au moins une case'); R.cases.splice(i, 1); }
