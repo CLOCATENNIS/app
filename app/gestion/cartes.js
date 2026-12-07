@@ -298,7 +298,9 @@ function dessiner(cv, k) {
 
 // ---------- verso commun : logo, édition, option « mot du coach » ----------
 // palier : contour identique au recto (décision du 07/12, 16h34 : recto et verso doivent avoir exactement le même bord à la découpe)
-function dessinerVerso(cv, palier) {
+// mot : { coachOn, coachTxt, coachSig } ; sans ce paramètre, celui de l'onglet Verso
+function dessinerVerso(cv, palier, mot) {
+  var mo = mot || V;
   var pal = infoPalier(palier || (S && S.palier) || 'or').id;
   return Promise.all([img('cartes/verso.jpg?v=2'), img('../logo.png').catch(function () { return null; }), polices(), img('cartes/cadres/' + pal + '.png?v=1').catch(function () { return null; })]).then(function (r) {
     cv.width = W; cv.height = H;
@@ -308,18 +310,19 @@ function dessinerVerso(cv, palier) {
     var x = 100, y = 1030, w = W - 200, h = 232;
     rond(c, x, y, w, h, 28); c.fillStyle = '#071226'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    var txt = V.coachOn && String(V.coachTxt || '').trim();
+    var txt = mo.coachOn && String(mo.coachTxt || '').trim();
     if (!txt) {
       texte(c, CFG.circuit, W / 2, y + 90, 900, 50, w - 80, '#e8c27a', false);
       texte(c, CFG.edition, W / 2, y + 156, 800, 38, w - 80, '#fff', false);
     } else {
       c.font = 'italic 800 26px Inter'; c.fillStyle = '#e8c27a'; c.fillText('LE MOT DU COACH', W / 2, y + 40);
-      var sz = 36, L; do { c.font = '700 ' + sz + 'px "Comic Relief", Inter'; L = lignes(c, '« ' + txt + ' »', w - 90); sz -= 2; } while (L.length * sz * 1.32 > h - 110 && sz > 22);
-      sz += 2; c.font = '700 ' + sz + 'px "Comic Relief", Inter'; c.fillStyle = '#fff';
-      var lh = sz * 1.32, top = y + 62 + ((h - 110) - L.length * lh) / 2 + lh / 2;
+      // le texte rétrécit jusqu'à tenir entre le titre et la signature, sans jamais les toucher
+      var sz = 37, L, libre = h - 124; do { sz -= 1; c.font = '700 ' + sz + 'px "Comic Relief", Inter'; L = lignes(c, '«\u00a0' + txt + '\u00a0»', w - 80); } while (L.length * sz * 1.25 > libre && sz > 14);
+      c.fillStyle = '#fff';
+      var lh = sz * 1.25, top = y + 60 + (libre - L.length * lh) / 2 + lh / 2;
       L.forEach(function (l, i) { c.fillText(l, W / 2, top + i * lh); });
       c.textAlign = 'left'; c.font = 'italic 800 22px Inter'; c.fillStyle = 'rgba(232,194,122,.8)'; c.fillText(CFG.edition, x + 40, y + h - 36);
-      var sig = String(V.coachSig || '').trim(); if (sig) { c.textAlign = 'right'; c.font = 'italic 700 30px Inter'; c.fillStyle = '#e8c27a'; c.fillText('— ' + sig, x + w - 40, y + h - 36); }
+      var sig = String(mo.coachSig || '').trim(); if (sig) { c.textAlign = 'right'; c.font = 'italic 700 30px Inter'; c.fillStyle = '#e8c27a'; c.fillText('— ' + sig, x + w - 40, y + h - 36); }
     }
     if (r[3]) c.drawImage(r[3], 0, 0, W, H);
     return cv;
@@ -336,7 +339,7 @@ function ordinal(n) { n = parseInt(n, 10); if (!n) return ''; return n === 1 ? (
 function police(poids, taille) { return 'italic ' + poids + ' ' + Math.round(taille) + 'px Inter'; }
 function ajuste(c, t, poids, taille, maxw) { do { c.font = police(poids, taille); taille -= 2; } while (c.measureText(t).width > maxw && taille > 20); return taille + 2; }
 function lignes(c, t, maxw) {
-  var mots = String(t || '').split(/\s+/), l = [], cur = '';
+  var mots = String(t || '').split(/[^\S\u00a0]+/), l = [], cur = '';
   mots.forEach(function (m) { var e = cur ? cur + ' ' + m : m; if (c.measureText(e).width > maxw && cur) { l.push(cur); cur = m; } else cur = e; });
   if (cur) l.push(cur); return l;
 }
@@ -604,7 +607,7 @@ function arCartesPage(box) {
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Commandes des familles</b><select id="cmd-f" class="f" style="width:auto"><option value="nouvelle">À imprimer</option><option value="imprimee">Imprimées</option><option value="remise">Remises</option><option value="annulee">Annulées</option></select></div>' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
       '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
-      '<span class="mut xs">Coche les commandes à imprimer : 9 cartes par feuille imprimée en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
+      '<span class="mut xs">Coche les commandes à imprimer : 9 cartes par feuille imprimée en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Mot du coach : ouvre la flèche de la commande, écris et enregistre ; il s\'imprime tout seul au verso. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
       '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
       '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
@@ -773,7 +776,7 @@ function arCartesPage(box) {
     var chargerPalier = function (id) { return q(sb.rpc('arena_tweener_palier', { p: id })).catch(function () { return null; }); };
 
     // ---------- commandes des familles (décisions du 07/12) ----------
-    var CMD = { liste: [], sel: {} };
+    var CMD = { liste: [], sel: {}, ouv: {}, br: {}, pal: {} }; // ouv : mots du coach dépliés ; br : textes pas encore enregistrés ; pal : contours déjà calculés
     var nomJ = function (pid) { var p = J.filter(function (x) { return x.id === pid; })[0]; return p ? joliPrenom(p.prenom) + ' ' + String(p.nom || '').toUpperCase() : 'Joueur'; };
     // personnalisations de plus de 24 h sans commande : photo et réglages effacés
     var purger = function () {
@@ -789,17 +792,100 @@ function arCartesPage(box) {
       $('cmd-rec').disabled = $('cmd-ver').disabled = !n || f === 'annulee';
       $('cmd-ok').disabled = !n || f !== 'nouvelle'; $('cmd-ann').disabled = !n || f !== 'nouvelle'; $('cmd-rem').disabled = !n || f !== 'imprimee';
     };
+    // ---------- mot du coach : écrit dans la commande, avec le verso en direct (demande de Dorian, 07/12, 23h20) ----------
+    // enregistré dans la ligne de la commande : items[k].mot_txt et items[k].mot_sig
+    var MOT_MAX = 260;
+    var motsDe = function (c) { return c.items.map(function (it, k) { return { it: it, k: k, cle: c.id + ':' + k }; }).filter(function (m) { return m.it.mot; }); };
+    var etatMots = function (n, reste) { return !reste ? 'écrit' : n > 1 ? reste + ' à écrire' : 'à écrire'; };
+    var motActuel = function (m) { return CMD.br[m.cle] || { txt: m.it.mot_txt || '', sig: m.it.mot_sig || '' }; };
+    // contour du verso = celui du recto ; null si la carte n'existe plus
+    var palierItem = function (c, it) {
+      if (/^coach:/.test(it.carte)) return coachsVente().then(function (lc) { var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; return r ? r.palier || 'or' : null; });
+      var pid = c.personne_id;
+      if (!CMD.pal[pid]) { CMD.pal[pid] = q(sb.rpc('arena_tweener_palier', { p: pid })); CMD.pal[pid].catch(function () { delete CMD.pal[pid]; }); }
+      return CMD.pal[pid].then(function (d) { d = d || {}; return it.carte === 'palier' ? d.palier || 'commune' : (d.evenements || []).some(function (e) { return e.id === it.carte; }) ? 'evenement' : null; });
+    };
+    var ouvrirMot = function (id, oui) {
+      var c = CMD.liste.filter(function (x) { return x.id === id; })[0], z = box.querySelector('[data-motz="' + id + '"]'), b = box.querySelector('[data-motb="' + id + '"]'); if (!c || !z) return;
+      if (oui) CMD.ouv[id] = 1; else delete CMD.ouv[id];
+      z.hidden = !oui; b.setAttribute('aria-expanded', String(!!oui)); b.querySelector('[data-motf]').style.transform = 'rotate(' + (oui ? 180 : 0) + 'deg)';
+      if (oui) { remplirMot(c); var t = z.querySelector('textarea'); if (t) t.focus(); }
+    };
+    var remplirMot = function (c) {
+      var z = box.querySelector('[data-motz="' + c.id + '"]'), l = motsDe(c);
+      z.innerHTML = l.map(function (m) {
+        var a = motActuel(m);
+        return '<div data-motc="' + m.k + '" style="display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;padding:12px;border:1px solid var(--bd);border-radius:12px">' +
+          '<div class="stack" style="flex:1 1 260px;min-width:0;gap:8px"><b class="small">' + esc(m.it.titre || 'Carte') + ' de ' + esc(nomJ(c.personne_id)) + '</b>' +
+          '<label class="l">Ton mot<textarea class="f" data-mt maxlength="' + MOT_MAX + '" rows="5" style="min-height:130px;font-size:16px;font-weight:400;color:var(--tx)" placeholder="Ex. : Quelle progression depuis septembre ! Continue comme ça.">' + esc(a.txt) + '</textarea></label><span class="mut xs" data-mn></span>' +
+          '<label class="l">Signature<input class="f" data-ms maxlength="40" style="font-size:16px;font-weight:400;color:var(--tx)" placeholder="Ex. : David, coach" value="' + esc(a.sig) + '"></label>' +
+          '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button type="button" class="btn sm" data-mok>Enregistrer</button><span class="mut xs" data-mi role="status"></span></div></div>' +
+          '<div style="flex:0 1 230px;margin:0 auto"><canvas data-mv width="' + W + '" height="' + H + '" role="img" aria-label="Aperçu du verso" style="width:100%;display:block;border-radius:10px;background:#0b1426"></canvas></div></div>';
+      }).join('');
+      l.forEach(function (m) {
+        var b = z.querySelector('[data-motc="' + m.k + '"]'), t = b.querySelector('[data-mt]'), s = b.querySelector('[data-ms]'), ok = b.querySelector('[data-mok]'), info = b.querySelector('[data-mi]'), cv = b.querySelector('[data-mv]'), minut, num = 0;
+        // dessiné à part puis recopié : pas de clignotement, et seul le dernier texte tapé s'affiche
+        var apercu = function () {
+          var n = ++num;
+          palierItem(c, m.it).catch(function () { return null; }).then(function (pal) { return dessinerVerso(document.createElement('canvas'), pal || 'commune', { coachOn: true, coachTxt: t.value, coachSig: s.value }); })
+            .then(function (tmp) { if (n === num) cv.getContext('2d').drawImage(tmp, 0, 0); }).catch(function () { if (n === num) info.textContent = 'Aperçu indisponible'; });
+        };
+        var etat = function () {
+          var br = CMD.br[m.cle];
+          b.querySelector('[data-mn]').textContent = t.value.length + ' / ' + MOT_MAX + ' caractères' + (t.value.length > 150 ? ' · au-delà de 150, ça s\'imprime en très petit' : '');
+          ok.disabled = !br; info.textContent = br ? 'Pas encore enregistré' : m.it.mot_txt ? 'Enregistré' : '';
+        };
+        t.oninput = s.oninput = function () {
+          if (t.value.trim() === (m.it.mot_txt || '') && s.value.trim() === (m.it.mot_sig || '')) delete CMD.br[m.cle]; else CMD.br[m.cle] = { txt: t.value, sig: s.value };
+          etat(); clearTimeout(minut); minut = setTimeout(apercu, 150);
+        };
+        ok.onclick = function () {
+          ok.disabled = true; info.textContent = 'Enregistrement…';
+          enregistrerMots(c).then(function () { toast('Mot du coach enregistré'); }).catch(function () { toast('Enregistrement impossible : ton texte est toujours là, réessaie'); }).then(function () { if (b.isConnected) etat(); });
+        };
+        b._etat = etat; etat(); apercu();
+      });
+    };
+    // enregistre tous les textes en attente d'une commande ; relit d'abord la ligne pour ne pas écraser le mot d'un collègue
+    var enregistrerMots = function (c) {
+      var l = motsDe(c).filter(function (m) { return CMD.br[m.cle]; }); if (!l.length) return Promise.resolve();
+      var envoi = l.map(function (m) { return { m: m, br: CMD.br[m.cle] }; });
+      return q(sb.from('arena_cartes_commandes').select('items').eq('id', c.id)).then(function (r) {
+        if (!r || !r[0]) throw new Error('commande retirée');
+        var items = r[0].items;
+        envoi.forEach(function (e) { items[e.m.k] = Object.assign({}, items[e.m.k], { mot_txt: e.br.txt.trim().slice(0, MOT_MAX), mot_sig: e.br.sig.trim().slice(0, 40) }); });
+        return q(sb.from('arena_cartes_commandes').update({ items: items }).eq('id', c.id).select('id')).then(function (u) {
+          if (!u || !u.length) throw new Error('non enregistré');
+          envoi.forEach(function (e) { e.m.it.mot_txt = items[e.m.k].mot_txt; e.m.it.mot_sig = items[e.m.k].mot_sig; if (CMD.br[e.m.cle] === e.br) delete CMD.br[e.m.cle]; });
+          var n = motsDe(c), reste = n.filter(function (m) { return !m.it.mot_txt; }).length, p = box.querySelector('[data-mote="' + c.id + '"]');
+          if (p) { p.textContent = etatMots(n.length, reste); p.style.background = reste ? '#b85c00' : '#1f7a45'; }
+          all('[data-motz="' + c.id + '"] [data-motc]', box).forEach(function (b) { if (b._etat) b._etat(); });
+        });
+      });
+    };
+    // avant d'imprimer : enregistre ce qui est tapé, puis prévient s'il manque des mots. Renvoie false pour arrêter.
+    var motsPrets = function () {
+      var l = choisies();
+      return Promise.all(l.map(enregistrerMots)).then(function () {
+        var m = l.filter(function (c) { return motsDe(c).some(function (x) { return !x.it.mot_txt; }); });
+        if (!m.length || confirm('Mot du coach pas encore écrit pour : ' + m.map(function (c) { return nomJ(c.personne_id); }).join(', ') + '.\n\nOK : imprimer quand même, avec le verso normal.\nAnnuler : écrire le mot d\'abord.')) return true;
+        ouvrirMot(m[0].id, true); return false;
+      }, function () { toast('Mot du coach non enregistré : impression arrêtée, réessaie'); return false; });
+    };
+    var versoItem = function (it, pal) { return dessinerVerso(document.createElement('canvas'), pal, it && it.mot && it.mot_txt ? { coachOn: true, coachTxt: it.mot_txt, coachSig: it.mot_sig } : { coachOn: false }).then(function (t) { return t.toDataURL('image/jpeg', 0.95); }); };
     var afficherCmd = function () {
       var l = CMD.liste;
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
-        var nb = nbCartes(c), mot = c.items.some(function (i) { return i.mot; });
-        return '<div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
+        var nb = nbCartes(c), mots = motsDe(c), reste = mots.filter(function (m) { return !m.it.mot_txt; }).length, ouv = !!CMD.ouv[c.id];
+        return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
           (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payé en ligne</span>' : '<span class="badge">à payer</span>') : '') +
-          (mot ? ' <span class="badge" style="background:#f08a24;color:#fff">✍️ mot du coach</span>' : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
-          (c.affiche ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>';
+          (c.affiche ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>' +
+          (mots.length ? '<button type="button" class="btn sm ghost" data-motb="' + c.id + '" aria-expanded="' + ouv + '" style="margin:6px 0 4px;gap:6px"><span>✍️ Mot du coach</span><span class="badge" data-mote="' + c.id + '" style="color:#fff;background:' + (reste ? '#b85c00' : '#1f7a45') + '">' + etatMots(mots.length, reste) + '</span><span data-motf style="display:inline-block;transition:transform .15s;transform:rotate(' + (ouv ? 180 : 0) + 'deg)">▾</span></button><div data-motz="' + c.id + '"' + (ouv ? '' : ' hidden') + '></div>' : '') + '</div>';
       }).join('') : '<span class="mut small">Aucune commande.</span>';
-      all('[data-cmd]', box).forEach(function (b) { b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); }; });
+      all('[data-motb]', box).forEach(function (b) { b.onclick = function () { ouvrirMot(b.dataset.motb, !CMD.ouv[b.dataset.motb]); }; });
+      l.forEach(function (c) { if (CMD.ouv[c.id] && motsDe(c).length) remplirMot(c); });
+      all('[data-cmd]', box).forEach(function (b) { b.checked = !!CMD.sel[b.dataset.cmd]; b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); }; });
       all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cmdaff; var o = $('ca-j').selectedOptions[0]; if (o) $('ca-jq').value = o.textContent.replace(/ · .*/, ''); $('ca-j').onchange(); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
       majBoutonsCmd();
     };
@@ -822,22 +908,13 @@ function arCartesPage(box) {
       return sb.storage.from('cartes').download(chemin).then(function (r) { if (r.error || !r.data) throw r.error; return img(URL.createObjectURL(r.data)); }).catch(function () { return null; });
     };
     $('cmd-f').onchange = chargerCmd;
-    $('cmd-rec').onclick = function () {
-      var bt = this; bt.disabled = true; toast('Préparation de la planche…');
+    $('cmd-rec').onclick = function () { this.disabled = true; motsPrets().then(function (ok) { if (ok) planche(); else majBoutonsCmd(); }); };
+    var planche = function () {
+      toast('Préparation de la planche…');
       var urls = [], suite = Promise.resolve(), vBase = {};
-      // verso de base, et verso avec le mot du coach (texte demandé à l'impression) pour les cartes qui l'ont commandé
-      var verso = function (txt, sig, pal) {
-        var sauveV = V; V = txt ? { coachOn: true, coachTxt: txt, coachSig: sig || '' } : { coachOn: false };
-        return dessinerVerso(document.createElement('canvas'), pal).then(function (t) { V = sauveV; return t.toDataURL('image/jpeg', 0.95); }, function (e) { V = sauveV; throw e; });
-      };
-      var pousser = function (u, it, nom, pal) {
-        var vv;
-        if (it.mot) {
-          var txt = window.prompt('Mot du coach pour « ' + (it.titre || 'Carte') + ' » de ' + nom + ' (260 caractères max). Laisse vide pour le verso normal.', '') || '';
-          var sig = txt ? (window.prompt('Signature du mot du coach (ex. David, coach) :', '') || '') : '';
-          vv = txt.trim() ? verso(txt.trim().slice(0, 260), sig.trim(), pal) : null;
-        }
-        return (vv || (vBase[pal] ? Promise.resolve(vBase[pal]) : verso('', '', pal).then(function (v) { vBase[pal] = v; return v; }))).then(function (v) {
+      // verso normal (un par contour), ou verso avec le mot du coach enregistré dans la commande
+      var pousser = function (u, it, pal) {
+        return (it.mot && it.mot_txt ? versoItem(it, pal) : vBase[pal] || (vBase[pal] = versoItem(null, pal))).then(function (v) {
           for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push({ r: u, v: v });
         });
       };
@@ -848,14 +925,14 @@ function arCartesPage(box) {
             if (/^coach:/.test(it.carte)) {
               s2 = s2.then(function () { return coachsVente(); }).then(function (lc) {
                 var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; if (!r) return;
-                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id), r.palier || 'or'); });
+                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { return pousser(u, it, r.palier || 'or'); });
               });
               return;
             }
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
-            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id), carte.type === 'palier' ? (d.palier || 'commune') : 'evenement'); });
+            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, carte.type === 'palier' ? (d.palier || 'commune') : 'evenement'); });
           });
           return s2;
         });
@@ -863,12 +940,21 @@ function arCartesPage(box) {
       suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)'); })
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
+    // mêmes cartes et même ordre que la planche, avec les mots du coach ; colonnes inversées pour le recto verso
     $('cmd-ver').onclick = function () {
-      var n = 0; choisies().forEach(function (c) { n += nbCartes(c); });
-      if (choisies().some(function (c) { return c.items.some(function (i) { return i.mot; }); })) toast('Mot du coach : fais ces versos-là depuis l\'onglet Verso du joueur');
-      var sauveV = V; V = { coachOn: false };
-      dessinerVerso(document.createElement('canvas')).then(function (t) { var u = t.toDataURL('image/jpeg', 0.95), l = []; /* rangées complètes : en recto-verso les colonnes s'inversent */ for (var i = 0; i < Math.ceil(n / 3) * 3; i++) l.push(u); V = sauveV; return pdfPlanche(l); })
-        .catch(function () { V = sauveV; toast('Planche impossible'); });
+      this.disabled = true;
+      motsPrets().then(function (ok) {
+        if (!ok) return;
+        var l = [], suite = Promise.resolve();
+        choisies().forEach(function (c) { c.items.forEach(function (it) {
+          suite = suite.then(function () { return palierItem(c, it); }).then(function (pal) { return pal && versoItem(it, pal); }).then(function (u) { for (var x = u ? Math.min(9, Math.max(1, +it.qte || 1)) : 0; x > 0; x--) l.push(u); });
+        }); });
+        return suite.then(function () {
+          if (!l.length) throw new Error('vide');
+          while (l.length % 3) l.push(l[l.length - 1]); // rangées complètes
+          return pdfPlanche(l.map(function (u, i) { return l[i - i % 3 + 2 - i % 3]; }));
+        });
+      }).catch(function () { toast('Planche impossible'); }).then(majBoutonsCmd);
     };
     var changerStatut = function (statut, effacer) {
       var l = choisies(); if (!l.length) return;
