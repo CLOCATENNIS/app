@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071130'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071330'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1547,7 +1547,7 @@ function blocCartes(id, ouvrir) {
       });
     }).catch(function () { }).then(function () {
       return Promise.all([q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }),
-        q(sb.from('arena_cartes_commandes').select('id, statut, created_at, items, affiche').eq('personne_id', id).in('statut', ['nouvelle', 'imprimee']).order('created_at', { ascending: false })).catch(function () { return []; })]);
+        q(sb.from('arena_cartes_commandes').select('id, statut, created_at, items, affiche, total, paye, detail_prix, paiement_ref').eq('personne_id', id).in('statut', ['nouvelle', 'imprimee']).order('created_at', { ascending: false })).catch(function () { return []; })]);
     }).then(function (r) { return [d, r[0], r[1]]; });
   }).then(function (rr) {
     var d = rr[0], persos = {}, cmds = rr[2] || []; (rr[1] || []).forEach(function (x) { persos[x.carte] = x; });
@@ -1559,7 +1559,12 @@ function blocCartes(id, ouvrir) {
         '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">' + l.map(function (c, i) {
           return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(c.titre) + '</span></button>';
         }).join('') + '</div>' +
-        (cmds.length ? '<div class="stack" style="gap:4px">' + cmds.map(function (c) { return '<span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : 'en préparation') + '</span>'; }).join('') + '</div>' : '') +
+        (cmds.length ? '<div class="stack" style="gap:6px">' + cmds.map(function (c) {
+          var aPayer = !c.paye && +c.total > 0 && c.detail_prix && c.detail_prix.complet;
+          return '<div class="stack" style="gap:4px"><span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : 'en préparation') +
+            (+c.total > 0 ? ' · ' + String((+c.total).toFixed(2)).replace('.', ',') + ' € ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payée</span>' : '<span class="badge">à régler</span>') : '') + '</span>' +
+            (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '" style="align-self:flex-start">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') + '</div>';
+        }).join('') + '<span class="mut xs">Paiement sécurisé HelloAsso, ou à régler au club house.</span></div>' : '') +
         '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 24 h.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       var urls = [];
       var dessinerVignette = function (c, i) {
@@ -1579,10 +1584,34 @@ function blocCartes(id, ouvrir) {
           modale('<div class="stack" style="gap:10px;align-items:center"><b>' + esc(c.titre) + '</b><img src="' + urls[i] + '" alt="" style="width:220px;max-width:100%;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="text-align:center">Aperçu de la carte. La version imprimée est plus nette.</span></div>');
         };
       });
+      tousLes('[data-jpayer]', zone).forEach(function (b) {
+        b.onclick = function () {
+          if (S.apercu) return toast('Aperçu : pas de paiement');
+          b.disabled = true; b.textContent = 'Ouverture d\'HelloAsso…';
+          sb.functions.invoke('helloasso', { body: { action: 'payer', commande_id: b.dataset.jpayer } }).then(function (r) {
+            var x = r.data || {};
+            if (x.url) { location.href = x.url; return; }
+            if (x.deja) { toast('Commande déjà payée'); blocCartes(id); return; }
+            throw new Error(x.erreur || 'paiement');
+          }).catch(function (e) { toast(e && e.message === 'tarif pas encore fixé' ? 'Le club n\'a pas encore fixé le tarif' : 'Paiement indisponible, réessaie ou règle au club'); b.disabled = false; b.textContent = 'Payer en ligne'; });
+        };
+      });
+      // paiement lancé mais pas encore confirmé (page HelloAsso fermée trop tôt…) : on revérifie une fois
+      cmds.filter(function (c) { return !c.paye && /^ci:/.test(c.paiement_ref || '') && !blocCartes.verifie[c.id]; }).forEach(function (c) {
+        blocCartes.verifie[c.id] = 1;
+        sb.functions.invoke('helloasso', { body: { action: 'verifier', commande_id: c.id } }).then(function (r) { if (r.data && r.data.paye) { toast('Paiement reçu, merci !'); blocCartes(id); } }).catch(function () { });
+      });
       if (ouvrir) zone.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   }).catch(function () { });
 }
+blocCartes.verifie = {};
+// retour de la page de paiement HelloAsso : ?paiement=ok|attente|annule
+(function () {
+  var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search); if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { }
+  setTimeout(function () { toast(m[1] === 'ok' ? 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : 'Paiement annulé : tu peux réessayer ou régler au club'); }, 1200);
+})();
 // photo importée : réduite à 1400 px ; PNG gardé seulement s'il a de la transparence (photo détourée par la famille)
 function preparerPhotoCarte(fichier) {
   return new Promise(function (ok, ko) {
@@ -1615,9 +1644,13 @@ function studioCarte(pid, d, c, pe, fini) {
     '<div class="stack" style="gap:6px"><b class="small">Fond derrière le joueur</b><div class="chips" id="st-fonds" style="margin:0"><button class="chip" data-stfond="">Aucun</button>' + cfg.fonds.map(function (f) { return '<button class="chip" data-stfond="' + f.id + '">' + esc(f.nom) + '</button>'; }).join('') + '</div></div>' +
     '<div class="stack" style="gap:6px"><b class="small">Cases de stats (1 à 4)</b><div class="chips" id="st-cases" style="margin:0">' + cfg.stats.filter(function (x) { return possibles.indexOf(x.id) >= 0; }).map(function (x) { return '<button class="chip" data-stcase="' + x.id + '">' + esc(x.lib) + '</button>'; }).join('') + '</div></div>' +
     '<div class="stack" style="gap:8px;padding:10px;border-radius:12px;background:var(--soft)"><b class="small">Commander</b>' +
+    '<label class="small" style="display:flex;align-items:center;justify-content:space-between;gap:8px">Nombre d\'exemplaires<select id="st-qte" class="f" style="width:auto">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label>' +
+    '<label class="check"><input type="checkbox" id="st-mot"><span class="small">Ajouter le « Mot du coach » au dos (écrit par son enseignant)</span></label>' +
+    '<span id="st-motinfo" class="xs" style="display:none;color:#e07b00;font-weight:600">Le mot du coach est rédigé par l\'enseignant : compte quelques jours de plus pour recevoir la carte.</span>' +
     '<label class="check"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG »</span></label>' +
     '<select id="st-affs" class="f" style="display:none"><option value="A4">Affiche A4</option><option value="A3">Affiche A3</option></select>' +
     '<label class="small">Un mot pour le club (facultatif)<textarea class="f" id="st-note" rows="2" maxlength="300"></textarea></label>' +
+    '<div id="st-prix" class="stack" style="gap:2px"></div>' +
     '<button class="btn" id="st-cmd">Envoyer ma commande au club</button><span class="mut xs">Le club imprime ta carte et te prévient quand elle est prête. La photo est ensuite supprimée.</span></div>' +
     '<button class="btn line" id="st-go">Enregistrer sans commander (gardé 24 h)</button>' + (R.photo_path ? '<button class="btn line" id="st-del">Retirer la photo</button>' : '') +
     '<span class="mut xs">Le palier, les chiffres et les rangs sont calculés par le club et ne se modifient pas. Le club peut retirer une photo qui ne convient pas.</span></div>', function () {
@@ -1659,7 +1692,24 @@ function studioCarte(pid, d, c, pe, fini) {
       ap.onpointerdown = function (e) { if (!photo) return; g = { x: e.clientX, y: e.clientY, dx: R.dx, dy: R.dy }; ap.setPointerCapture(e.pointerId); };
       ap.onpointermove = function (e) { if (!g) return; var k = 1060 / ap.getBoundingClientRect().width; R.dx = g.dx + (e.clientX - g.x) * k; R.dy = g.dy + (e.clientY - g.y) * k; dessin(); };
       ap.onpointerup = ap.onpointercancel = function () { g = null; };
-      $('st-aff').onchange = function () { $('st-affs').style.display = this.checked ? '' : 'none'; };
+      // prix calculé par le club (Boutique et ardoise + promos en cours)
+      var nDevis = 0;
+      var devis = function () {
+        var n = ++nDevis, z = $('st-prix'); if (!z) return;
+        q(sb.rpc('arena_cartes_devis', { p_items: [{ carte: c.cle, qte: +$('st-qte').value, mot: $('st-mot').checked }], p_affiche: $('st-aff').checked ? $('st-affs').value : null })).then(function (dv) {
+          if (n !== nDevis || !dv) return;
+          var eur = function (x) { return String((+x).toFixed(2)).replace('.', ',') + ' €'; };
+          z.innerHTML = (dv.lignes || []).map(function (l) {
+            return '<div class="small" style="display:flex;justify-content:space-between;gap:8px"><span>' + (l.qte > 1 ? l.qte + ' × ' : '') + esc(l.nom) + (l.promo ? ' <span class="badge" style="background:#e07b00;color:#fff">' + esc(l.promo) + '</span>' : '') + '</span><span>' + (l.dispo ? eur(l.montant) : '<span class="mut xs">tarif bientôt</span>') + '</span></div>' +
+              (l.offertes > 0 ? '<span class="xs" style="color:#1f9d55">dont ' + l.offertes + ' offerte' + (l.offertes > 1 ? 's' : '') + '</span>' : '');
+          }).join('') + '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:4px;margin-top:2px"><b>Total</b><b>' + (dv.complet ? eur(dv.total) : 'Tarif bientôt disponible') + '</b></div>' +
+            '<span class="mut xs">' + (dv.complet ? 'À régler au club ou en ligne une fois la commande envoyée.' : 'Le club fixe bientôt le tarif : tu peux déjà commander, le prix te sera indiqué.') + '</span>';
+        }).catch(function () { z.innerHTML = ''; });
+      };
+      devis();
+      $('st-qte').onchange = devis; $('st-affs').onchange = devis;
+      $('st-mot').onchange = function () { $('st-motinfo').style.display = this.checked ? '' : 'none'; devis(); };
+      $('st-aff').onchange = function () { $('st-affs').style.display = this.checked ? '' : 'none'; devis(); };
       var sauver = function () {
         if (S.apercu) { toast('Aperçu : rien n\'est enregistré'); return Promise.reject(new Error('accord')); }
         if (photo && !R.accord) { toast('Coche l\'accord pour la photo'); return Promise.reject(new Error('accord')); }
@@ -1680,9 +1730,9 @@ function studioCarte(pid, d, c, pe, fini) {
       $('st-cmd').onclick = function () {
         var bt = this; bt.disabled = true;
         sauver().then(function (ligne) {
-          var item = { carte: c.cle, titre: c.titre, photo_path: ligne.photo_path, zoom: ligne.zoom, dx: ligne.dx, dy: ligne.dy, fond: ligne.fond, cases: ligne.cases };
+          var item = { carte: c.cle, titre: c.titre, photo_path: ligne.photo_path, zoom: ligne.zoom, dx: ligne.dx, dy: ligne.dy, fond: ligne.fond, cases: ligne.cases, qte: +$('st-qte').value, mot: $('st-mot').checked };
           return q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, items: [item], affiche: $('st-aff').checked ? $('st-affs').value : null, note: $('st-note').value.trim() || null })).then(function () { return ligne; });
-        }).then(function (ligne) { fermerModale(); toast('Commande envoyée au club'); fini(ligne, true); })
+        }).then(function (ligne) { fermerModale(); toast('Commande envoyée au club : tu peux la payer en ligne juste en dessous'); fini(ligne, true); })
           .catch(function (e) { if (!e || e.message !== 'accord') toast('Commande impossible, réessaie'); bt.disabled = false; });
       };
       if ($('st-del')) $('st-del').onclick = function () { photo = null; nouvelle = null; R.photo_path = null; R.accord = false; R.zoom = 1; R.dx = 0; R.dy = 0; maj(); dessin(); this.remove(); };

@@ -2250,7 +2250,7 @@ function vueBoutique(m) {
   var ART = [], V = [];
   var nomV = function (v) { if (v.personne_id) { var p = A.pers.filter(function (x) { return x.id === v.personne_id; })[0]; return p ? p.prenom + ' ' + p.nom : 'Adhérent'; } return v.nom_libre; };
   var cleV = function (v) { return v.personne_id || ('libre:' + norm(v.nom_libre).trim()); };
-  var MODES = { especes: 'Espèces', cb: 'Carte', cheque: 'Chèque', virement: 'Virement', autre: 'Autre' };
+  var MODES = { especes: 'Espèces', cb: 'Carte', cheque: 'Chèque', virement: 'Virement', autre: 'Autre', helloasso: 'HelloAsso' };
   var somme = function (l) { return l.reduce(function (s2, v) { return s2 + (+v.total); }, 0); };
   var num = function (x) { var n = parseFloat(String(x || '').replace(',', '.')); return isNaN(n) ? null : n; };
   var encaisser = function (ids, msg) {
@@ -2345,12 +2345,17 @@ function vueBoutique(m) {
       } else {
         h += '<div class="tw"><table class="t"><thead><tr><th>Article</th><th>Prix</th><th>Rangé</th><th>Stock</th><th>Alerte si ≤</th><th>Suivi</th><th>En vente</th><th></th></tr></thead><tbody>' + ART.map(function (a) {
           var alerte = a.suivi_stock && a.stock <= (a.alerte == null ? 0 : a.alerte);
-          return '<tr><td><input class="f" data-ban="' + a.id + '" value="' + esc(a.nom) + '" style="min-width:180px"></td><td><input class="f" data-bap="' + a.id + '" inputmode="decimal" value="' + esc(String(+a.prix).replace('.', ',')) + '" style="width:80px"></td><td><input class="f" data-bae="' + a.id + '" value="' + esc(a.emplacement) + '" placeholder="Vitrine" style="width:110px"></td>' +
+          return '<tr><td><input class="f" data-ban="' + a.id + '" value="' + esc(a.nom) + '" style="min-width:180px">' + (a.code ? ' <span class="badge" style="background:#e07b00;color:#fff" title="Lié aux cartes CLOC\'ARENA : le studio des familles lit ce prix">Cartes</span>' : '') + '</td><td><input class="f" data-bap="' + a.id + '" inputmode="decimal" value="' + esc(String(+a.prix).replace('.', ',')) + '" style="width:80px"></td><td><input class="f" data-bae="' + a.id + '" value="' + esc(a.emplacement) + '" placeholder="Vitrine" style="width:110px"></td>' +
             '<td>' + (a.suivi_stock ? '<b style="font-size:18px;color:' + (alerte ? 'var(--ko)' : 'var(--tx)') + '">' + a.stock + '</b>' : '<span class="mut xs">service</span>') + '</td><td><input class="f" type="number" min="0" data-bal="' + a.id + '" value="' + esc(a.alerte) + '" style="width:70px"' + (a.suivi_stock ? '' : ' disabled') + '></td>' +
             '<td><input type="checkbox" data-bsu="' + a.id + '"' + (a.suivi_stock ? ' checked' : '') + ' title="Suivre le stock"></td><td><input type="checkbox" data-baa="' + a.id + '"' + (a.actif ? ' checked' : '') + '></td>' +
             '<td class="act"><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:200px"><button class="btn sm" data-bas="' + a.id + '">Enregistrer</button>' + (a.suivi_stock ? ' <button class="btn sm line" data-bplus="' + a.id + '">+ Arrivage</button> <button class="btn sm line" data-bcor="' + a.id + '">Inventaire</button> <button class="btn sm ghost" data-bhis="' + a.id + '">Historique</button>' : '') + '</div></td></tr>';
         }).join('') + '</tbody></table></div>' +
-          '<div class="card stack" style="margin-top:14px"><b>Ajouter un article</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="ba-n" placeholder="Ex. Grip Tecnifibre ATP" style="flex:1;min-width:180px"><input class="f" id="ba-p" inputmode="decimal" placeholder="Prix €" style="width:90px"><input class="f" type="number" min="0" id="ba-s" placeholder="Stock" style="width:90px"><input class="f" id="ba-e" placeholder="Rangé où ?" style="width:120px"><button class="btn" id="ba-ok">Ajouter</button></div><span class="mut xs">Décoche « Suivi » pour un service sans stock (pose de surgrip, pose de grip…).</span></div>';
+          '<div class="card stack" style="margin-top:14px"><b>Ajouter un article</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="ba-n" placeholder="Ex. Grip Tecnifibre ATP" style="flex:1;min-width:180px"><input class="f" id="ba-p" inputmode="decimal" placeholder="Prix €" style="width:90px"><input class="f" type="number" min="0" id="ba-s" placeholder="Stock" style="width:90px"><input class="f" id="ba-e" placeholder="Rangé où ?" style="width:120px"><button class="btn" id="ba-ok">Ajouter</button></div><span class="mut xs">Décoche « Suivi » pour un service sans stock (pose de surgrip, pose de grip…).</span></div>' +
+          '<div class="card stack" id="bp-z" style="margin-top:14px"><b>Cartes CLOC\'ARENA : promotions</b><span class="mut xs">Les articles marqués « Cartes » fixent le prix du studio des familles. Coche « En vente » quand le prix est bon : sinon les familles voient « Tarif bientôt disponible ». Une seule promo active par article (la plus récente).</span><div id="bp-l" class="stack" style="gap:6px"></div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><label class="l">Article<select class="f" id="bp-c"><option value="carte">Carte joueur</option><option value="mot_coach">Mot du coach</option><option value="affiche_a4">Affiche A4</option><option value="affiche_a3">Affiche A3</option></select></label>' +
+          '<label class="l">Type<select class="f" id="bp-t"><option value="offerte">X achetées = 1 offerte</option><option value="remise">Remise en % dès la Xe</option></select></label>' +
+          '<label class="l">X<input class="f" type="number" min="1" max="50" id="bp-s" value="4" style="width:70px"></label><label class="l" id="bp-vl" style="display:none">Remise %<input class="f" type="number" min="1" max="100" id="bp-v" style="width:80px"></label>' +
+          '<label class="l">Du (facultatif)<input class="f" type="date" id="bp-d"></label><label class="l">Au (facultatif)<input class="f" type="date" id="bp-f"></label><button class="btn" id="bp-ok">Ajouter la promo</button></div></div>';
       }
       $('bt-l').innerHTML = h;
       all('[data-btv2]').forEach(function (l) { l.onclick = function (e) { if (e.target.closest('[data-btpay]')) return; formVente(V.filter(function (x) { return x.id === l.dataset.btv2; })[0]); }; });
@@ -2366,6 +2371,29 @@ function vueBoutique(m) {
       all('[data-bplus]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bplus), 'entree'); }; });
       all('[data-bcor]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bcor), 'corriger'); }; });
       all('[data-bhis]').forEach(function (b) { b.onclick = function () { histoStock(artDe(b.dataset.bhis)); }; });
+      if ($('bp-z')) {
+        var NOMS_P = { carte: 'Carte joueur', mot_coach: 'Mot du coach', affiche_a4: 'Affiche A4', affiche_a3: 'Affiche A3' };
+        var libP = function (p) { return p.type === 'offerte' ? p.seuil + ' achetée' + (p.seuil > 1 ? 's' : '') + ' = 1 offerte' : '-' + String(+p.valeur).replace('.', ',') + ' % dès la ' + p.seuil + (p.seuil === 1 ? 're' : 'e'); };
+        var chargerP = function () {
+          q(sb.from('boutique_promos').select('*').order('created_at', { ascending: false })).then(function (l) {
+            $('bp-l').innerHTML = (l || []).length ? l.map(function (p) {
+              var fini = p.fin && p.fin < isoJour(new Date());
+              return '<div class="it" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small"><b>' + NOMS_P[p.code] + '</b> · ' + libP(p) + (p.debut || p.fin ? ' <span class="mut xs">' + (p.debut ? 'du ' + esc(p.debut.split('-').reverse().join('/')) + ' ' : '') + (p.fin ? 'au ' + esc(p.fin.split('-').reverse().join('/')) : '') + '</span>' : '') + (fini ? ' <span class="badge">terminée</span>' : '') + '</span>' +
+                '<span style="display:flex;gap:6px;align-items:center"><label class="c"><input type="checkbox" data-bpa="' + p.id + '"' + (p.actif ? ' checked' : '') + '>Active</label><button class="btn sm ghost" data-bpx="' + p.id + '">Supprimer</button></span></div>';
+            }).join('') : '<span class="mut small">Aucune promotion.</span>';
+            all('[data-bpa]').forEach(function (b) { b.onchange = function () { q(sb.from('boutique_promos').update({ actif: b.checked }).eq('id', b.dataset.bpa)).then(function () { toast(b.checked ? 'Promo activée' : 'Promo désactivée'); }).catch(function () { toast('Action impossible'); }); }; });
+            all('[data-bpx]').forEach(function (b) { b.onclick = function () { if (confirm('Supprimer cette promo ? Les commandes déjà passées gardent leur prix.')) q(sb.from('boutique_promos').delete().eq('id', b.dataset.bpx)).then(chargerP).catch(function () { toast('Action impossible'); }); }; });
+          }).catch(function () { $('bp-l').innerHTML = '<span class="mut small">Promotions indisponibles.</span>'; });
+        };
+        $('bp-t').onchange = function () { $('bp-vl').style.display = this.value === 'remise' ? '' : 'none'; };
+        $('bp-ok').onclick = function () {
+          var t = $('bp-t').value, se = parseInt($('bp-s').value, 10), va = num($('bp-v').value);
+          if (!(se >= 1 && se <= 50)) return toast('X entre 1 et 50');
+          if (t === 'remise' && !(va > 0 && va <= 100)) return toast('Indique la remise en %');
+          q(sb.from('boutique_promos').insert({ code: $('bp-c').value, type: t, seuil: se, valeur: t === 'remise' ? va : null, debut: $('bp-d').value || null, fin: $('bp-f').value || null })).then(function () { toast('Promo ajoutée'); chargerP(); }).catch(function () { toast('Promo impossible'); });
+        };
+        chargerP();
+      }
       if ($('ba-ok')) $('ba-ok').onclick = function () {
         var nm = $('ba-n').value.trim(), pr = num($('ba-p').value), st = parseInt($('ba-s').value, 10) || 0; if (!nm || pr == null || pr < 0) return toast('Indique un nom et un prix');
         q(sb.from('boutique_articles').insert({ nom: nm, prix: pr, emplacement: $('ba-e').value.trim() || null, ordre: ART.length + 1 }).select('id').single()).then(function (x) {

@@ -641,8 +641,11 @@ function arCartesPage(box) {
     var afficherCmd = function () {
       var l = CMD.liste;
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
-        return '<div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + c.items.length + ' carte' + (c.items.length > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche : '') +
-          '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return i.titre || 'Carte'; }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
+        var nb = nbCartes(c), mot = c.items.some(function (i) { return i.mot; });
+        return '<div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche : '') +
+          (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payé en ligne</span>' : '<span class="badge">à payer</span>') : '') +
+          (mot ? ' <span class="badge" style="background:#f08a24;color:#fff">✍️ mot du coach</span>' : '') +
+          '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
           (c.affiche ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>';
       }).join('') : '<span class="mut small">Aucune commande.</span>';
       all('[data-cmd]', box).forEach(function (b) { b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); }; });
@@ -653,6 +656,7 @@ function arCartesPage(box) {
       return q(sb.from('arena_cartes_commandes').select('*').eq('statut', $('cmd-f').value).order('created_at')).then(function (l) { CMD.liste = l || []; CMD.sel = {}; afficherCmd(); })
         .catch(function () { $('cmd-l').innerHTML = '<span class="mut small">Commandes indisponibles.</span>'; });
     };
+    var nbCartes = function (c) { return c.items.reduce(function (n, i) { return n + Math.min(9, Math.max(1, +i.qte || 1)); }, 0); };
     var choisies = function () { return CMD.liste.filter(function (c) { return CMD.sel[c.id]; }); };
     var donneesJoueur = function (pid) {
       var p = J.filter(function (x) { return x.id === pid; })[0] || {};
@@ -675,7 +679,7 @@ function arCartesPage(box) {
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
-            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { urls.push(u); });
+            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push(u); });
           });
           return s2;
         });
@@ -684,7 +688,8 @@ function arCartesPage(box) {
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     $('cmd-ver').onclick = function () {
-      var n = 0; choisies().forEach(function (c) { n += c.items.length; });
+      var n = 0; choisies().forEach(function (c) { n += nbCartes(c); });
+      if (choisies().some(function (c) { return c.items.some(function (i) { return i.mot; }); })) toast('Mot du coach : fais ces versos-là depuis l\'onglet Verso du joueur');
       var sauveV = V; V = { coachOn: false };
       dessinerVerso(document.createElement('canvas')).then(function (t) { var u = t.toDataURL('image/jpeg', 0.95), l = []; for (var i = 0; i < n; i++) l.push(u); V = sauveV; return pdfPlanche(l); })
         .catch(function () { V = sauveV; toast('Planche impossible'); });
