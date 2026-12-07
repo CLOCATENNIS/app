@@ -1516,7 +1516,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071100'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612071130'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1531,8 +1531,22 @@ function photoCarte(chemin) {
   return PHOTOS_CARTES[chemin];
 }
 function blocCartes(id, ouvrir) {
-  Promise.all([q(sb.rpc('arena_cartes_joueur', { p: id })), q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; })]).then(function (rr) {
-    var d = rr[0], persos = {}; (rr[1] || []).forEach(function (x) { persos[x.carte] = x; });
+  q(sb.rpc('arena_cartes_joueur', { p: id })).then(function (d) {
+    if (!d || !d.palier) return [d, [], []];
+    if (!d.famille) return [d, [], []]; // les versions personnalisées ne sont visibles que de la famille
+    // personnalisations de plus de 24 h sans commande : effacées (décision du 07/12)
+    return q(sb.rpc('arena_cartes_perimees')).then(function (l) {
+      l = (l || []).filter(function (x) { return x.personne_id === id; });
+      var ch = l.map(function (x) { return x.photo_path; }).filter(Boolean);
+      return Promise.resolve(ch.length ? sb.storage.from('cartes').remove(ch) : null).then(function () {
+        return Promise.all(l.map(function (x) { return q(sb.from('arena_cartes_perso').delete().eq('personne_id', id).eq('carte', x.carte)); }));
+      });
+    }).catch(function () { }).then(function () {
+      return Promise.all([q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }),
+        q(sb.from('arena_cartes_commandes').select('id, statut, created_at, items, affiche').eq('personne_id', id).in('statut', ['nouvelle', 'imprimee']).order('created_at', { ascending: false })).catch(function () { return []; })]);
+    }).then(function (r) { return [d, r[0], r[1]]; });
+  }).then(function (rr) {
+    var d = rr[0], persos = {}, cmds = rr[2] || []; (rr[1] || []).forEach(function (x) { persos[x.carte] = x; });
     var zone = $('jr-cartes'); if (!zone || !d || !d.palier) return;
     return chargerCartesJs().then(function () {
       var l = window.cartesListe(d); if (!l.length) return;
@@ -1541,7 +1555,8 @@ function blocCartes(id, ouvrir) {
         '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">' + l.map(function (c, i) {
           return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(c.titre) + '</span></button>';
         }).join('') + '</div>' +
-        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats). Les cartes imprimées et plastifiées se commandent au club.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
+        (cmds.length ? '<div class="stack" style="gap:4px">' + cmds.map(function (c) { return '<span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : 'en préparation') + '</span>'; }).join('') + '</div>' : '') +
+        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 24 h.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       var urls = [];
       var dessinerVignette = function (c, i) {
         var pe = persos[c.cle] || null;
@@ -1552,7 +1567,7 @@ function blocCartes(id, ouvrir) {
       all('[data-jcarte]', zone).forEach(function (b) {
         b.onclick = function () {
           var i = +b.dataset.jcarte, c = l[i]; if (!urls[i]) return;
-          if (d.famille) { studioCarte(id, d, c, persos[c.cle] || null, function (pe) { persos[c.cle] = pe; dessinerVignette(c, i); }); return; }
+          if (d.famille) { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); return; }
           modale('<div class="stack" style="gap:10px;align-items:center"><b>' + esc(c.titre) + '</b><img src="' + urls[i] + '" alt="" style="width:220px;max-width:100%;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="text-align:center">Aperçu de la carte. La version imprimée est plus nette.</span></div>');
         };
       });
@@ -1591,7 +1606,12 @@ function studioCarte(pid, d, c, pe, fini) {
     '<label class="check"><input type="checkbox" id="st-ok"><span class="small">Je suis son parent (ou le joueur majeur) et j\'accepte que cette photo apparaisse sur ses cartes, visibles des adhérents connectés.</span></label></div>' +
     '<div class="stack" style="gap:6px"><b class="small">Fond derrière le joueur</b><div class="chips" id="st-fonds" style="margin:0"><button class="chip" data-stfond="">Aucun</button>' + cfg.fonds.map(function (f) { return '<button class="chip" data-stfond="' + f.id + '">' + esc(f.nom) + '</button>'; }).join('') + '</div></div>' +
     '<div class="stack" style="gap:6px"><b class="small">Cases de stats (1 à 4)</b><div class="chips" id="st-cases" style="margin:0">' + cfg.stats.filter(function (x) { return possibles.indexOf(x.id) >= 0; }).map(function (x) { return '<button class="chip" data-stcase="' + x.id + '">' + esc(x.lib) + '</button>'; }).join('') + '</div></div>' +
-    '<button class="btn" id="st-go">Enregistrer</button>' + (R.photo_path ? '<button class="btn line" id="st-del">Retirer la photo</button>' : '') +
+    '<div class="stack" style="gap:8px;padding:10px;border-radius:12px;background:var(--soft)"><b class="small">Commander</b>' +
+    '<label class="check"><input type="checkbox" id="st-aff"><span class="small">Ajouter l\'affiche « CLOC\'ARENA MAG »</span></label>' +
+    '<select id="st-affs" class="f" style="display:none"><option value="A4">Affiche A4</option><option value="A3">Affiche A3</option></select>' +
+    '<label class="small">Un mot pour le club (facultatif)<textarea class="f" id="st-note" rows="2" maxlength="300"></textarea></label>' +
+    '<button class="btn" id="st-cmd">Envoyer ma commande au club</button><span class="mut xs">Le club imprime ta carte et te prévient quand elle est prête. La photo est ensuite supprimée.</span></div>' +
+    '<button class="btn line" id="st-go">Enregistrer sans commander (gardé 24 h)</button>' + (R.photo_path ? '<button class="btn line" id="st-del">Retirer la photo</button>' : '') +
     '<span class="mut xs">Le palier, les chiffres et les rangs sont calculés par le club et ne se modifient pas. Le club peut retirer une photo qui ne convient pas.</span></div>', function () {
       var ap = $('st-ap');
       var maj = function () {
@@ -1631,18 +1651,30 @@ function studioCarte(pid, d, c, pe, fini) {
       ap.onpointerdown = function (e) { if (!photo) return; g = { x: e.clientX, y: e.clientY, dx: R.dx, dy: R.dy }; ap.setPointerCapture(e.pointerId); };
       ap.onpointermove = function (e) { if (!g) return; var k = 1060 / ap.getBoundingClientRect().width; R.dx = g.dx + (e.clientX - g.x) * k; R.dy = g.dy + (e.clientY - g.y) * k; dessin(); };
       ap.onpointerup = ap.onpointercancel = function () { g = null; };
-      $('st-go').onclick = function () {
-        if (photo && !R.accord) return toast('Coche l\'accord pour la photo');
-        var bt = this; bt.disabled = true;
+      $('st-aff').onchange = function () { $('st-affs').style.display = this.checked ? '' : 'none'; };
+      var sauver = function () {
+        if (photo && !R.accord) { toast('Coche l\'accord pour la photo'); return Promise.reject(new Error('accord')); }
         var envoi = nouvelle ? (function () {
           var chemin = pid + '/' + c.cle + '-' + Date.now() + (png ? '.png' : '.jpg');
           return sb.storage.from('cartes').upload(chemin, nouvelle, { contentType: png ? 'image/png' : 'image/jpeg' }).then(function (r) { if (r.error) throw r.error; return chemin; });
         })() : Promise.resolve(R.photo_path);
-        envoi.then(function (chemin) {
+        return envoi.then(function (chemin) {
           var ligne = { personne_id: pid, carte: c.cle, photo_path: photo ? chemin : null, zoom: Math.round(R.zoom * 100) / 100, dx: Math.round(R.dx), dy: Math.round(R.dy), fond: R.fond || '', cases: R.cases, accord: !!(photo && R.accord), maj_le: new Date().toISOString() };
-          return q(sb.from('arena_cartes_perso').upsert(ligne, { onConflict: 'personne_id,carte' })).then(function () { return ligne; });
-        }).then(function (ligne) { fermerModale(); toast('Carte enregistrée'); fini(ligne); })
-          .catch(function () { toast('Enregistrement impossible, réessaie'); bt.disabled = false; });
+          return q(sb.from('arena_cartes_perso').upsert(ligne, { onConflict: 'personne_id,carte' })).then(function () { nouvelle = null; R.photo_path = ligne.photo_path; return ligne; });
+        });
+      };
+      $('st-go').onclick = function () {
+        var bt = this; bt.disabled = true;
+        sauver().then(function (ligne) { fermerModale(); toast('Carte enregistrée pour 24 h'); fini(ligne); })
+          .catch(function (e) { if (!e || e.message !== 'accord') toast('Enregistrement impossible, réessaie'); bt.disabled = false; });
+      };
+      $('st-cmd').onclick = function () {
+        var bt = this; bt.disabled = true;
+        sauver().then(function (ligne) {
+          var item = { carte: c.cle, titre: c.titre, photo_path: ligne.photo_path, zoom: ligne.zoom, dx: ligne.dx, dy: ligne.dy, fond: ligne.fond, cases: ligne.cases };
+          return q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, items: [item], affiche: $('st-aff').checked ? $('st-affs').value : null, note: $('st-note').value.trim() || null })).then(function () { return ligne; });
+        }).then(function (ligne) { fermerModale(); toast('Commande envoyée au club'); fini(ligne, true); })
+          .catch(function (e) { if (!e || e.message !== 'accord') toast('Commande impossible, réessaie'); bt.disabled = false; });
       };
       if ($('st-del')) $('st-del').onclick = function () { photo = null; nouvelle = null; R.photo_path = null; R.accord = false; R.zoom = 1; R.dx = 0; R.dy = 0; maj(); dessin(); this.remove(); };
     });
