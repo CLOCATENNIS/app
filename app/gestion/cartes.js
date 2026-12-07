@@ -539,6 +539,29 @@ function jsPDF() {
 }
 function nomFichier(ext) { return ('Carte_' + joliPrenom(S.prenom) + '_' + String(S.nom || '').toUpperCase()).replace(/[^A-Za-z0-9À-ÿ_-]+/g, '_') + '.' + ext; }
 // Planche A4 : 9 cartes 63 x 88 mm, traits de coupe aux coins
+// planche recto + verso (décision de Dorian du 07/12, 15h37) : 3 cartes par A4, chaque recto avec son verso à côté.
+// On découpe le contour, on plie au milieu (le verso passe derrière, à l'endroit), puis on plastifie.
+function pdfPaires(paires) {
+  return jsPDF().then(function (PDF) {
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 2 * cw) / 2, y0 = (297 - 3 * ch) / 2;
+    paires.forEach(function (p, k) {
+      var i = k % 3; if (k && !i) doc.addPage('a4', 'portrait');
+      var y = y0 + i * ch;
+      doc.addImage(p.r, 'JPEG', x0, y, cw, ch);
+      if (p.v) doc.addImage(p.v, 'JPEG', x0 + cw, y, cw, ch);
+      if (i === 2 || k === paires.length - 1) {
+        var n = i + 1, bas = y0 + n * ch;
+        doc.setDrawColor(120); doc.setLineWidth(0.2);
+        // traits de coupe autour, trait de pli au milieu (pointillés hors des cartes)
+        for (var a = 0; a <= n; a++) { doc.line(x0 - 6, y0 + a * ch, x0 - 1.5, y0 + a * ch); doc.line(x0 + 2 * cw + 1.5, y0 + a * ch, x0 + 2 * cw + 6, y0 + a * ch); }
+        [0, 2].forEach(function (b) { doc.line(x0 + b * cw, y0 - 6, x0 + b * cw, y0 - 1.5); doc.line(x0 + b * cw, bas + 1.5, x0 + b * cw, bas + 6); });
+        doc.setLineDashPattern([1, 1], 0); doc.line(x0 + cw, y0 - 6, x0 + cw, y0 - 1.5); doc.line(x0 + cw, bas + 1.5, x0 + cw, bas + 6); doc.setLineDashPattern([], 0);
+        doc.setFontSize(7); doc.setTextColor(120); doc.text('pli', x0 + cw, y0 - 7, { align: 'center' }); doc.text('Découper le contour, plier au milieu, plastifier', 105, bas + 10, { align: 'center' });
+      }
+    });
+    doc.save('Planche_cartes_recto_verso.pdf');
+  });
+}
 function pdfPlanche(cartes) {
   return jsPDF().then(function (PDF) {
     var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw) / 2, y0 = (297 - 3 * ch) / 2;
@@ -570,8 +593,8 @@ function arCartesPage(box) {
       '</div>' +
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Commandes des familles</b><select id="cmd-f" class="f" style="width:auto"><option value="nouvelle">À imprimer</option><option value="imprimee">Imprimées</option><option value="remise">Remises</option><option value="annulee">Annulées</option></select></div>' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
-      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche rectos (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Planche versos (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
-      '<span class="mut xs">Coche les commandes à imprimer : toutes leurs cartes sont regroupées sur des planches A4 de 9. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
+      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto + verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
+      '<span class="mut xs">Coche les commandes à imprimer : 3 cartes par A4, chaque recto avec son verso à côté (découper, plier au milieu, plastifier). Mot du coach : l\'appli te demande le texte à l\'impression. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
       '<div class="card stack" style="margin-bottom:12px">' +
       '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
       '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
@@ -791,7 +814,23 @@ function arCartesPage(box) {
     $('cmd-f').onchange = chargerCmd;
     $('cmd-rec').onclick = function () {
       var bt = this; bt.disabled = true; toast('Préparation de la planche…');
-      var urls = [], suite = Promise.resolve();
+      var urls = [], suite = Promise.resolve(), vBase = null;
+      // verso de base, et verso avec le mot du coach (texte demandé à l'impression) pour les cartes qui l'ont commandé
+      var verso = function (txt, sig) {
+        var sauveV = V; V = txt ? { coachOn: true, coachTxt: txt, coachSig: sig || '' } : { coachOn: false };
+        return dessinerVerso(document.createElement('canvas')).then(function (t) { V = sauveV; return t.toDataURL('image/jpeg', 0.95); }, function (e) { V = sauveV; throw e; });
+      };
+      var pousser = function (u, it, nom) {
+        var vv;
+        if (it.mot) {
+          var txt = window.prompt('Mot du coach pour « ' + (it.titre || 'Carte') + ' » de ' + nom + ' (260 caractères max). Laisse vide pour le verso normal.', '') || '';
+          var sig = txt ? (window.prompt('Signature du mot du coach (ex. David, coach) :', '') || '') : '';
+          vv = txt.trim() ? verso(txt.trim().slice(0, 260), sig.trim()) : null;
+        }
+        return (vv || (vBase ? Promise.resolve(vBase) : verso().then(function (v) { vBase = v; return v; }))).then(function (v) {
+          for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push({ r: u, v: v });
+        });
+      };
       choisies().forEach(function (c) {
         suite = suite.then(function () { return donneesJoueur(c.personne_id); }).then(function (d) {
           var s2 = Promise.resolve();
@@ -799,19 +838,19 @@ function arCartesPage(box) {
             if (/^coach:/.test(it.carte)) {
               s2 = s2.then(function () { return coachsVente(); }).then(function (lc) {
                 var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; if (!r) return;
-                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push(u); });
+                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id)); });
               });
               return;
             }
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
-            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push(u); });
+            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id)); });
           });
           return s2;
         });
       });
-      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPlanche(urls); }).then(function () { toast(urls.length + ' carte(s) sur la planche'); })
+      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 3) + ' page(s) A4 recto + verso'); })
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     $('cmd-ver').onclick = function () {
@@ -1113,7 +1152,7 @@ function arCartesPage(box) {
 
     // exports
     var toile = function (k) { var t = document.createElement('canvas'); return C.mode === 'mag' ? dessinerMag(t, M.format === 'A3' ? 1.38 : 1) : C.mode === 'verso' ? dessinerVerso(t) : dessiner(t, k); };
-    var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche A4 (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
+    var majPlanche = function () { var n = C.planche.length; $('ca-pl').textContent = 'Planche recto + verso (' + n + ')'; $('ca-pl').disabled = !n; $('ca-vide').disabled = !n; };
     $('ca-png').onclick = function () { toile(2).then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
     $('ca-pdf').onclick = function () {
       Promise.all([toile(), jsPDF()]).then(function (r) {
@@ -1129,8 +1168,15 @@ function arCartesPage(box) {
         telecharger(f, f.name); toast('Partage indisponible ici : image téléchargée');
       });
     };
-    $('ca-add').onclick = function () { toile().then(function (t) { C.planche.push(t.toDataURL('image/jpeg', 0.97)); majPlanche(); toast('Carte ajoutée à la planche (' + C.planche.length + ')'); }); };
-    $('ca-pl').onclick = function () { pdfPlanche(C.planche).catch(function () { toast('PDF impossible'); }); };
+    // la carte et son verso (avec le mot du coach s'il est rempli dans l'onglet Verso) vont ensemble sur la planche
+    $('ca-add').onclick = function () {
+      var r = document.createElement('canvas'), v = document.createElement('canvas');
+      dessiner(r).then(function () { return dessinerVerso(v); }).then(function () {
+        C.planche.push({ r: r.toDataURL('image/jpeg', 0.97), v: v.toDataURL('image/jpeg', 0.95) }); majPlanche();
+        toast('Carte et verso ajoutés à la planche (' + C.planche.length + ')');
+      }).catch(function () { toast('Ajout impossible'); });
+    };
+    $('ca-pl').onclick = function () { pdfPaires(C.planche).catch(function () { toast('PDF impossible'); }); };
     $('ca-vide').onclick = function () { C.planche = []; majPlanche(); };
     majPlanche();
   }).catch(function () { box.innerHTML = '<div class="card empty">Impossible de charger les joueurs.</div>'; });
