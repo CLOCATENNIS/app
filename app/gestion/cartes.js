@@ -277,7 +277,12 @@ function dessiner(cv, k) {
     });
     // date de la carte
     var d = Z.date;
-    if (S.dateCarte) texte(c, S.dateCarte, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2 + 1, 800, 30, d[2] - d[0] - 16, '#fff', false);
+    // la trame dit « CARTE DU » (dates au jour) : recouvert par une pastille unique, les dates sont au mois depuis le 05/12
+    if (S.dateCarte) {
+      rond(c, 518, d[1], d[2] - 518, d[3] - d[1], 16); c.fillStyle = '#0b1426'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#d6a957'; c.stroke();
+      texte(c, 'CARTE', 578, (d[1] + d[3]) / 2 + 1, 800, 26, 100, '#e8c27a', false);
+      texte(c, S.dateCarte, 720, (d[1] + d[3]) / 2 + 1, 800, 30, 172, '#fff', false);
+    }
     // logo du club (fichier officiel de l'appli, tel quel)
     if (r[1]) { var lz = Z.logo, bw = lz[2] - lz[0], bh = lz[3] - lz[1], sc = Math.min(bw / r[1].width, bh / r[1].height), lw = r[1].width * sc, lh = r[1].height * sc; c.drawImage(r[1], lz[0] + (bw - lw) / 2, lz[1] + (bh - lh) / 2, lw, lh); }
     // carte Événement : ruban avec le titre
@@ -321,6 +326,8 @@ function dessinerVerso(cv) {
 // ---------- CLOC'ARENA MAG : affiche couverture de magazine (A4 ou A3, même proportion) ----------
 var MW = 2480, MH = 3508, SAFE = 177; // A4 à 300 dpi ; 1,5 cm de marge pour les cadres avec passe-partout
 var MACC = { Blanc: '#e9eef6', Violet: '#a35cff', Rouge: '#f0313f', Orange: '#ff8a1f', Vert: '#2ed15a', Jaune: '#e4f53a' };
+// affiche MAG, mascotte par niveau : [centre x, centre y, hauteur], sans photo puis avec polaroïd
+var MASC_MAG = {Blanc: [[1820, 1900, 1320], [1660, 1980, 1600]], Violet: [[1840, 1690, 620], [1700, 1540, 760]], Rouge: [[1740, 1780, 1080], [1700, 1780, 1120]], Orange: [[1580, 1700, 920], [1540, 1700, 920]], Vert: [[1860, 1700, 1040], [1700, 1740, 1280]], Jaune: [[1820, 1740, 1240], [1740, 1820, 1360]]};
 function sombreSur(niv) { return niv === 'Blanc' || niv === 'Jaune' || niv === 'Vert' || niv === 'Orange'; }
 function ordinal(n) { n = parseInt(n, 10); if (!n) return ''; return n === 1 ? (S.sexe === 'F' ? '1re' : '1er') : n + 'e'; }
 function police(poids, taille) { return 'italic ' + poids + ' ' + Math.round(taille) + 'px Inter'; }
@@ -365,13 +372,45 @@ function courbe(c, x, y, w, h, serie, acc) {
   c.textAlign = 'left'; c.fillText(dateFr(pts[0].jour).slice(0, 5), px, y + h - 40);
   c.textAlign = 'right'; c.fillText(dateFr(pts[pts.length - 1].jour).slice(0, 5), px + pw, y + h - 40);
 }
+// mélange de deux couleurs #rrggbb (t : part de la seconde)
+function melange(a, b, t) { var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16), m = function (d) { return Math.round(((x >> d) & 255) * (1 - t) + ((y >> d) & 255) * t); }; return 'rgb(' + m(16) + ',' + m(8) + ',' + m(0) + ')'; }
+// texte en relief : tranche sombre, contour, face en dégradé. peindre(mode) écrit le texte avec fillText ou strokeText
+function relief(c, peindre, prof, trait, face, tranche) {
+  c.lineJoin = 'round'; c.lineWidth = trait; c.strokeStyle = tranche; c.fillStyle = tranche;
+  for (var e = prof; e >= 0; e--) { c.save(); c.translate(e * 0.55, e); peindre('strokeText'); c.restore(); }
+  c.fillStyle = face; peindre('fillText');
+}
+// texte posé sur un arc de cercle centré en 0,0 (bas : lu par le dessous)
+function arc(c, t, r, bas, mode, esp) {
+  var l = String(t).split(''), w = l.map(function (x) { return c.measureText(x).width + (esp || 0); }), tot = w.reduce(function (a, b) { return a + b; }, 0) - (esp || 0), p = -tot / 2;
+  l.forEach(function (x, i) { var m = p + (w[i] - (esp || 0)) / 2, an = m / r; c.save(); c.rotate(bas ? -an : an); c.textAlign = 'center'; c[mode](x, 0, bas ? r : -r); c.restore(); p += w[i]; });
+}
+// médaille du rang (dessin ChatGPT du 07/12, centre transparent) : dôme à la couleur du niveau + textes en relief
+function medaille(c, im, niv, acc) {
+  var k = 600 / 1171, R = 450 * k, g; // image 1254 px, disque central de rayon 450 centré en 613,619
+  c.save(); c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 50; c.shadowOffsetY = 22; c.fillStyle = '#2a1a04'; c.beginPath(); c.arc(0, 0, 285, 0, 7); c.fill(); c.restore();
+  g = c.createRadialGradient(-R * 0.25, -R * 0.35, 10, 0, 0, R); g.addColorStop(0, melange(acc, '#ffffff', 0.22)); g.addColorStop(0.5, acc); g.addColorStop(1, melange(acc, '#000000', 0.45));
+  c.fillStyle = g; c.beginPath(); c.arc(0, 0, R + 4, 0, 7); c.fill();
+  if (im) c.drawImage(im, -613 * k, -619 * k, 1254 * k, 1254 * k);
+  var clair = niv === 'Blanc' || niv === 'Jaune', tr = clair ? '#0b1426' : melange(acc, '#000000', 0.78);
+  var face = function (h, b) { var f = c.createLinearGradient(0, h, 0, b); f.addColorStop(0, '#ffffff'); f.addColorStop(0.48, '#fff8e0'); f.addColorStop(0.52, '#f3cf6b'); f.addColorStop(1, '#fff1bd'); return f; };
+  var o = /^(\d+)(er|re|e)$/.exec(ordinal(S.rangNiveau)), t = o[1].length > 2 ? 165 : o[1].length > 1 ? 205 : 230, w0, w1;
+  c.textBaseline = 'alphabetic';
+  c.font = police(900, 52); relief(c, function (m) { arc(c, 'RANG', 158, false, m, 6); }, 5, 9, '#fff', tr);
+  c.font = police(900, t); w0 = c.measureText(o[1]).width; c.font = police(900, t * 0.42); w1 = c.measureText(o[2]).width;
+  var x = -(w0 + w1 + 6) / 2 - 4, y = t * 0.36 - 18;
+  c.textAlign = 'left';
+  relief(c, function (m) { c.textAlign = 'left'; c.font = police(900, t); c[m](o[1], x, y); c.font = police(900, t * 0.42); c[m](o[2], x + w0 + 6, y - t * 0.4); }, 14, 14, face(y - t * 0.73, y), tr);
+  c.textAlign = 'center'; c.font = police(900, 54); relief(c, function (m) { c.textAlign = 'center'; c[m](niv.toUpperCase(), 0, 130); }, 6, 10, '#fff', tr);
+  c.font = police(800, 37); relief(c, function (m) { arc(c, S.dateCarte || '', 206, true, m, 2); }, 2, 8, '#fff', tr);
+}
 // k : échelle de sortie (0,5 pour l'aperçu, 1 = A4 300 dpi, 1,38 = A3 ≈ 290 dpi, limite des téléphones)
 function dessinerMag(cv, k) {
   k = k || 1;
   var niv = S.niveau || 'Rouge', acc = MACC[niv] || MACC.Rouge, surAcc = sombreSur(niv) ? '#0b0f1e' : '#fff';
   // mascottes HD (2000 px) pour l'impression, petite version de l'appli en secours
   var bal = niv.toLowerCase();
-  return Promise.all([img('../balles/hd/' + bal + '.webp?v=1').catch(function () { return img('../balles/' + bal + '.webp').catch(function () { return null; }); }), img('../logo.png').catch(function () { return null; }), polices(), fondPret()]).then(function (r) {
+  return Promise.all([img('../balles/hd/' + bal + '.webp?v=1').catch(function () { return img('../balles/' + bal + '.webp').catch(function () { return null; }); }), img('../logo.png').catch(function () { return null; }), polices(), fondPret(), img('cartes/medaille-rang.webp?v=1').catch(function () { return null; })]).then(function (r) {
     cv.width = Math.round(MW * k); cv.height = Math.round(MH * k);
     var c = cv.getContext('2d'), masc = r[0], logo = r[1], g;
     c.scale(k, k); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
@@ -383,11 +422,14 @@ function dessinerMag(cv, k) {
       g = c.createRadialGradient(0, MH, 60, 0, MH, MW); g.addColorStop(0, 'rgba(40,70,160,.45)'); g.addColorStop(1, 'rgba(6,10,24,0)'); c.fillStyle = g; c.fillRect(0, 0, MW, MH);
     }
     var avecPhoto = PHOTO_MAG && C.photo && M.photoOn !== false, pleine = avecPhoto && M.style === 'photo', polaroid = avecPhoto && !pleine;
+    // polaroïd à droite de la courbe pour laisser voir la mascotte ; s'il y a un mot du coach à cet endroit, il reste plus haut
+    var polaBas = polaroid && !(M.coachOn && String(M.coachTxt || '').trim());
     var f = pleine ? cadre([0, 0, MW, MH]) : null;
     if (f) c.drawImage(C.photo, f.x, f.y, f.w, f.h);
     else if (masc) {
-      var mh = polaroid ? 1550 : 1700, mw = mh * masc.width / masc.height, mcx = polaroid ? 1470 : 1640; if (mw > (polaroid ? 1350 : 1500)) { mw = polaroid ? 1350 : 1500; mh = mw * masc.height / masc.width; }
-      c.save(); c.shadowColor = acc; c.shadowBlur = 120; c.drawImage(masc, mcx - mw / 2, 1650 - mh / 2, mw, mh); c.restore();
+      // place de chaque mascotte calculée pour ne jamais toucher la médaille du rang (bras compris)
+      var pm = (MASC_MAG[niv] || MASC_MAG.Rouge)[polaroid && !polaBas ? 1 : 0], mcx = pm[0], mcy = pm[1], mh = pm[2], mw = mh * masc.width / masc.height;
+      c.save(); c.shadowColor = acc; c.shadowBlur = 120; c.drawImage(masc, mcx - mw / 2, mcy - mh / 2, mw, mh); c.restore();
     }
     // voiles pour la lisibilité des textes
     g = c.createLinearGradient(0, 0, 0, 1150); g.addColorStop(0, 'rgba(4,7,18,.92)'); g.addColorStop(1, 'rgba(4,7,18,0)'); c.fillStyle = g; c.fillRect(0, 0, MW, 1150);
@@ -408,15 +450,7 @@ function dessinerMag(cv, k) {
     c.font = police(800, 64); c.fillStyle = '#fff'; c.textAlign = 'right'; c.fillText('ÉDITION TWEENER', MW - SAFE - wm - 36, yMag + 122);
     // pastille : rang du jour dans son niveau
     if (S.rangNiveau) {
-      var sx = MW - SAFE - 250, sy = yMag + 520;
-      c.save(); c.translate(sx, sy); c.rotate(-0.17); ombre(c, true, 40);
-      c.beginPath(); c.arc(0, 0, 250, 0, 7); c.fillStyle = acc; c.fill(); ombre(c, false);
-      c.lineWidth = 8; c.strokeStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(0, 0, 222, 0, 7); c.stroke();
-      c.textAlign = 'center'; c.fillStyle = surAcc; c.font = police(800, 54); c.fillText('RANG', 0, -96);
-      c.font = police(900, 190); var o = ordinal(S.rangNiveau), mo = /^(\d+)(er|re|e)$/.exec(o), w0 = c.measureText(mo[1]).width; c.font = police(900, 86); var w1 = c.measureText(mo[2]).width;
-      ecrireOrd(c, o, -(w0 + w1 + 8) / 2, 70, 190, surAcc);
-      c.textAlign = 'center'; c.font = police(800, 44); c.fillStyle = surAcc; c.fillText(niv.toUpperCase() + ' · ' + String(S.dateCarte || ''), 0, 140);
-      c.restore();
+      c.save(); c.translate(MW - SAFE - 241, 1025); c.rotate(-0.07); c.scale(0.783, 0.783); medaille(c, r[4], niv, acc); c.restore();
     }
     // titres de la une (colonne de gauche)
     var x = SAFE, y = yMag + 420, maxw = 1300;
@@ -437,7 +471,7 @@ function dessinerMag(cv, k) {
     // photo du joueur en polaroïd (la mascotte reste en couverture)
     if (polaroid) {
       var pw = 540, ph = 650, ins = 30, zp = pw - 2 * ins;
-      c.save(); c.translate(2015, 1790); c.rotate(0.07);
+      c.save(); c.translate(2000, polaBas ? 2375 : 1790); c.rotate(0.07);
       ombre(c, true, 50); c.fillStyle = '#fbfaf6'; c.fillRect(-pw / 2, -ph / 2, pw, ph); ombre(c, false);
       var fp = cadre([0, 0, zp, zp]);
       c.save(); c.beginPath(); c.rect(-pw / 2 + ins, -ph / 2 + ins, zp, zp); c.clip(); if (r[3]) couvrir(c, r[3], -pw / 2 + ins, -ph / 2 + ins, zp, zp, 0.55); c.drawImage(C.photo, -pw / 2 + ins + fp.x, -ph / 2 + ins + fp.y, fp.w, fp.h); c.restore();
@@ -471,9 +505,9 @@ function dessinerMag(cv, k) {
     var fy = MH - SAFE - 160;
     if (logo) { var lh = 160, lw = lh * logo.width / logo.height; c.save(); c.beginPath(); c.arc(SAFE + lh / 2, fy + lh / 2, lh / 2 + 8, 0, 7); c.fillStyle = '#fff'; c.fill(); c.restore(); c.drawImage(logo, SAFE + (lh - Math.min(lw, lh)) / 2, fy, Math.min(lw, lh), lh * Math.min(lw, lh) / lw); }
     c.font = police(900, 76); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('VAMOS HR', MW / 2, fy + 108);
-    c.font = police(900, 40); c.fillStyle = '#ffd400'; c.textAlign = 'right'; c.fillText('PRIX : 1 SOURIRE', MW - SAFE, fy - 22);
+    c.font = police(900, 40); c.fillStyle = '#ffd400'; c.textAlign = 'right'; c.fillText('EXEMPLAIRE UNIQUE', MW - SAFE, fy - 22);
     codeBarre(c, MW - SAFE - 470, fy, 470, 160, pre + nom);
-    c.font = police(800, 32); c.fillStyle = '#0b0f1e'; c.textAlign = 'center'; c.fillText('STATS AU ' + (S.dateCarte || ''), MW - SAFE - 235, fy + 146);
+    c.font = police(800, 32); c.fillStyle = '#0b0f1e'; c.textAlign = 'center'; c.fillText('STATS · ' + (S.dateCarte || ''), MW - SAFE - 235, fy + 146);
     return cv;
   });
 }
@@ -784,7 +818,7 @@ function arCartesPage(box) {
       var n = 0; choisies().forEach(function (c) { n += nbCartes(c); });
       if (choisies().some(function (c) { return c.items.some(function (i) { return i.mot; }); })) toast('Mot du coach : fais ces versos-là depuis l\'onglet Verso du joueur');
       var sauveV = V; V = { coachOn: false };
-      dessinerVerso(document.createElement('canvas')).then(function (t) { var u = t.toDataURL('image/jpeg', 0.95), l = []; for (var i = 0; i < n; i++) l.push(u); V = sauveV; return pdfPlanche(l); })
+      dessinerVerso(document.createElement('canvas')).then(function (t) { var u = t.toDataURL('image/jpeg', 0.95), l = []; /* rangées complètes : en recto-verso les colonnes s'inversent */ for (var i = 0; i < Math.ceil(n / 3) * 3; i++) l.push(u); V = sauveV; return pdfPlanche(l); })
         .catch(function () { V = sauveV; toast('Planche impossible'); });
     };
     var changerStatut = function (statut, effacer) {
