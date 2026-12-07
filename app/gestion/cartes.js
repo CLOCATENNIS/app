@@ -297,8 +297,10 @@ function dessiner(cv, k) {
 }
 
 // ---------- verso commun : logo, édition, option « mot du coach » ----------
-function dessinerVerso(cv) {
-  return Promise.all([img('cartes/verso.jpg?v=2'), img('../logo.png').catch(function () { return null; }), polices()]).then(function (r) {
+// palier : contour identique au recto (décision du 07/12, 16h34 : recto et verso doivent avoir exactement le même bord à la découpe)
+function dessinerVerso(cv, palier) {
+  var pal = infoPalier(palier || (S && S.palier) || 'or').id;
+  return Promise.all([img('cartes/verso.jpg?v=2'), img('../logo.png').catch(function () { return null; }), polices(), img('cartes/cadres/' + pal + '.png?v=1').catch(function () { return null; })]).then(function (r) {
     cv.width = W; cv.height = H;
     var c = cv.getContext('2d'); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
     c.drawImage(r[0], 0, 0, W, H);
@@ -319,6 +321,7 @@ function dessinerVerso(cv) {
       c.textAlign = 'left'; c.font = 'italic 800 22px Inter'; c.fillStyle = 'rgba(232,194,122,.8)'; c.fillText(CFG.edition, x + 40, y + h - 36);
       var sig = String(V.coachSig || '').trim(); if (sig) { c.textAlign = 'right'; c.font = 'italic 700 30px Inter'; c.fillStyle = '#e8c27a'; c.fillText('— ' + sig, x + w - 40, y + h - 36); }
     }
+    if (r[3]) c.drawImage(r[3], 0, 0, W, H);
     return cv;
   });
 }
@@ -821,20 +824,20 @@ function arCartesPage(box) {
     $('cmd-f').onchange = chargerCmd;
     $('cmd-rec').onclick = function () {
       var bt = this; bt.disabled = true; toast('Préparation de la planche…');
-      var urls = [], suite = Promise.resolve(), vBase = null;
+      var urls = [], suite = Promise.resolve(), vBase = {};
       // verso de base, et verso avec le mot du coach (texte demandé à l'impression) pour les cartes qui l'ont commandé
-      var verso = function (txt, sig) {
+      var verso = function (txt, sig, pal) {
         var sauveV = V; V = txt ? { coachOn: true, coachTxt: txt, coachSig: sig || '' } : { coachOn: false };
-        return dessinerVerso(document.createElement('canvas')).then(function (t) { V = sauveV; return t.toDataURL('image/jpeg', 0.95); }, function (e) { V = sauveV; throw e; });
+        return dessinerVerso(document.createElement('canvas'), pal).then(function (t) { V = sauveV; return t.toDataURL('image/jpeg', 0.95); }, function (e) { V = sauveV; throw e; });
       };
-      var pousser = function (u, it, nom) {
+      var pousser = function (u, it, nom, pal) {
         var vv;
         if (it.mot) {
           var txt = window.prompt('Mot du coach pour « ' + (it.titre || 'Carte') + ' » de ' + nom + ' (260 caractères max). Laisse vide pour le verso normal.', '') || '';
           var sig = txt ? (window.prompt('Signature du mot du coach (ex. David, coach) :', '') || '') : '';
-          vv = txt.trim() ? verso(txt.trim().slice(0, 260), sig.trim()) : null;
+          vv = txt.trim() ? verso(txt.trim().slice(0, 260), sig.trim(), pal) : null;
         }
-        return (vv || (vBase ? Promise.resolve(vBase) : verso().then(function (v) { vBase = v; return v; }))).then(function (v) {
+        return (vv || (vBase[pal] ? Promise.resolve(vBase[pal]) : verso('', '', pal).then(function (v) { vBase[pal] = v; return v; }))).then(function (v) {
           for (var x = Math.min(9, Math.max(1, +it.qte || 1)); x > 0; x--) urls.push({ r: u, v: v });
         });
       };
@@ -845,14 +848,14 @@ function arCartesPage(box) {
             if (/^coach:/.test(it.carte)) {
               s2 = s2.then(function () { return coachsVente(); }).then(function (lc) {
                 var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; if (!r) return;
-                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id)); });
+                return imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id), r.palier || 'or'); });
               });
               return;
             }
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
-            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id)); });
+            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, nomJ(c.personne_id), carte.type === 'palier' ? (d.palier || 'commune') : 'evenement'); });
           });
           return s2;
         });
