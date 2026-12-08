@@ -25,6 +25,7 @@ window.PANIER = function (o) {
   }
 
   // ---------- ajout ----------
+  function bandeau() { return P().test && ouvert() ? '<span class="btq-cache">' + ic('lock', 15) + 'Panier en test : seule la direction le voit</span>' : ''; }
   function ajoute(nom) {
     o.modale('<div class="stack" style="gap:12px"><b style="font-size:18px">Ajouté au panier</b><span class="small">' + esc(nom) + '</span><button class="btn" id="pn-voir">Voir mon panier</button><button class="btn line" id="pn-cont">Continuer</button></div>', function () {
       $('pn-voir').onclick = function () { o.fermerModale(); o.go('#/panier'); }; $('pn-cont').onclick = o.fermerModale;
@@ -87,7 +88,7 @@ window.PANIER = function (o) {
   }
   function corps() {
     var p = P(), L = p.commandes || [], enc = L.filter(function (c) { return c.statut === 'confirmee' && (!c.paye || (c.lignes || []).some(function (l) { return l.etat === 'a_preparer' || l.etat === 'prete'; }) || (c.cartes || []).some(function (x) { return x.statut === 'nouvelle' || x.statut === 'imprimee'; })); }), fin = L.filter(function (c) { return enc.indexOf(c) < 0; });
-    return (p.demandes || []).map(demande).join('') + (p.ouvert ? panier() : L.length ? '' : '<section class="card empty">La boutique n\'est pas encore ouverte.</section>') +
+    return bandeau() + (p.demandes || []).map(demande).join('') + (p.ouvert ? panier() : L.length ? '' : '<section class="card empty">La boutique n\'est pas encore ouverte.</section>') +
       (enc.length ? '<div class="eyebrow">Mes commandes en cours</div>' + enc.map(commande).join('') : '') + (fin.length ? '<details><summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Anciennes commandes (' + fin.length + ')</summary><div class="stack" style="gap:12px">' + fin.map(commande).join('') + '</div></details>' : '');
   }
   function maj() { var z = $('pan-z'); if (!z) return; z.innerHTML = S.pan ? corps() : '<section class="card empty">Panier indisponible. Vérifie ta connexion.</section>'; if (S.pan) lier(); }
