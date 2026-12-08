@@ -99,6 +99,7 @@ function telWa(t) { var d = String(t || '').replace(/[^\d+]/g, ''); if (d.indexO
 function combine(jour, h) { if (!jour) return null; var t = (h || '00:00').split(':'), d = new Date(jour + 'T00:00:00'); d.setHours(+t[0], +t[1], 0, 0); return d; }
 function aRole(r) { return A.roles.some(function (x) { return !x.groupe_id && (Array.isArray(r) ? r.indexOf(x.role) >= 0 : x.role === r); }); }
 function peut(mod) { return A.mods.indexOf(mod) >= 0; }
+function droit(k) { return aRole('direction') || (A.acces || []).indexOf(k) >= 0; } // action réglée dans Rôles et accès
 function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 function csv(nom, lignes) {
   var t = lignes.map(function (l) { return l.map(function (c) { c = String(c == null ? '' : c); return /[";\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(';'); }).join('\r\n');
@@ -2320,7 +2321,7 @@ function vueBoutique(m, arg) {
   var charger = function () {
     var dir = aRole('direction');
     // commandes : même code que le studio des cartes (cartes.js), sans copie
-    if (BTF.vue === 'commandes') return window.arCartes ? window.arCartes($('bt-l'), { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $, commandes: true, direction: dir }) : ($('bt-l').innerHTML = '<div class="card empty">Commandes indisponibles : recharge la page.</div>');
+    if (BTF.vue === 'commandes') return window.arCartes ? window.arCartes($('bt-l'), { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $, commandes: true, droits: { encaisser: droit('cmd_encaisser'), preparer: droit('cmd_preparer'), remettre: droit('cmd_remettre') } }) : ($('bt-l').innerHTML = '<div class="card empty">Commandes indisponibles : recharge la page.</div>');
     if (BTF.vue !== 'ventes') return window.BTQG ? window.BTQG($('bt-l'), BTF.vue, { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, euros: euros, isoJour: isoJour, fmtJ: fmtJ, direction: dir }) : null;
     Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), chargerPromos(), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers(), q(sb.from('boutique_variantes').select('*').order('ordre').order('libelle'))]).then(function (r) {
       ART = (r[0] || []).filter(function (a) { return a.type !== 'passerelle'; }); V = r[2] || []; VAR = r[4] || []; LV = [];
@@ -2982,13 +2983,15 @@ function vueEquipe(m) {
 // ---------- Rôles et accès : par rôle, puis personne par personne (la base applique la même règle) ----------
 var DROITS_ROLES = [['bureau', 'Bureau'], ['accueil', 'Accueil'], ['enseignant', 'Coachs'], ['cordeur', 'Cordeur'], ['coach', 'Coach d\'un groupe'], ['responsable', 'Responsable']];
 var DROITS_APPLI = [['ecrire_groupes', 'Écrire à n\'importe quel groupe (appli)', 'Les coachs écrivent toujours à leurs propres groupes.'], ['prive', 'Démarrer un message privé (bouton + dans Messages)', 'Les adhérents peuvent toujours répondre.']];
+// sous « Boutique et ardoise » : qui fait quoi sur les commandes
+var DROITS_CMD = [['cmd_encaisser', 'Commandes : noter un paiement au club', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_preparer', 'Commandes : imprimer, mot du coach, annuler', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_remettre', 'Commandes : remettre à la famille', 'Avec l\'accès « Boutique et ardoise ».']];
 var DROITS_FIXES = ['droits', 'acces', 'equipe', 'reglages', 'historique', 'retours'];
 var DR = { onglet: 'roles', qui: null };
 function vueDroits(m) {
   m.innerHTML = entete('Rôles et accès', 'Qui voit quoi dans la gestion, et qui peut écrire aux familles. Règle d\'abord par rôle, puis ajuste personne par personne (ex. un membre du bureau chargé de la communication). La direction a toujours tout.') +
     '<div class="chips" style="margin-bottom:14px"><button class="chip' + (DR.onglet === 'roles' ? ' on' : '') + '" data-dro="roles">Par rôle</button><button class="chip' + (DR.onglet === 'perso' ? ' on' : '') + '" data-dro="perso">Par personne</button></div><div id="dr-l"><div class="skel"></div></div>';
   all('[data-dro]').forEach(function (b) { b.onclick = function () { DR.onglet = b.dataset.dro; vueDroits(m); }; });
-  var lignes = MODULES.map(function (x) { return [x[0], x[1], '']; }).concat(DROITS_APPLI);
+  var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); }); lignes = lignes.concat(DROITS_APPLI);
   Promise.all([q(sb.from('acces_roles').select('role, module')), q(sb.rpc('equipe_acces')), q(sb.from('reglages_publics').select('valeur').eq('cle', 'prive_tous')).catch(function () { return []; })]).then(function (r) {
     var R = r[0] || [], E = r[1] || [], tous = !!(r[2] && r[2][0] && r[2][0].valeur === true);
     var aRole = function (role, mod) { return R.some(function (x) { return x.role === role && x.module === mod; }); };
@@ -2996,7 +2999,7 @@ function vueDroits(m) {
     if (DR.onglet === 'roles') {
       box.innerHTML = '<div class="tw"><table class="t"><thead><tr><th>Module</th><th>Direction</th>' + DROITS_ROLES.map(function (x) { return '<th>' + esc(x[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         lignes.map(function (l, i) {
-          var fixe = DROITS_FIXES.indexOf(l[0]) >= 0, sep = i === MODULES.length ? ' style="border-top:2px solid var(--bd)"' : '';
+          var fixe = DROITS_FIXES.indexOf(l[0]) >= 0, sep = l[0] === DROITS_APPLI[0][0] ? ' style="border-top:2px solid var(--bd)"' : '';
           return '<tr' + sep + '><td><b class="small">' + esc(l[1]) + '</b>' + (l[2] ? '<div class="xs mut">' + esc(l[2]) + '</div>' : '') + (fixe ? '<div class="xs mut">Réservé à la direction</div>' : '') + '</td><td class="small mut">toujours</td>' +
             DROITS_ROLES.map(function (x) { return '<td>' + (fixe ? '<span class="mut">—</span>' : '<input type="checkbox" style="width:18px;height:18px;accent-color:var(--ac)" data-drr="' + x[0] + '|' + l[0] + '"' + (aRole(x[0], l[0]) ? ' checked' : '') + ' aria-label="' + esc(x[1] + ' : ' + l[1]) + '">') + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table></div><p class="mut xs">Chaque case s\'enregistre tout de suite. Une personne qui a plusieurs rôles cumule leurs accès, sauf réglage contraire dans « Par personne ».</p>' +
@@ -4699,6 +4702,7 @@ function demarrer(session) {
     A.roles = r || [];
     A.mods = MODULES.filter(function (m) { return A.roles.some(function (x) { return !x.groupe_id && m[2].indexOf(x.role) >= 0; }); }).map(function (m) { return m[0]; });
     return q(sb.rpc('mes_acces')).then(function (l) {
+      A.acces = Array.isArray(l) ? l : [];
       if (Array.isArray(l)) A.mods = l.indexOf('*') >= 0 ? MODULES.map(function (m) { return m[0]; }) : MODULES.filter(function (m) { return l.indexOf(m[0]) >= 0; }).map(function (m) { return m[0]; });
     }).catch(function () { }).then(function () { suiteDemarrer(); });
   }).catch(function () { pageConnexion('Connexion au club impossible pour le moment.'); });
