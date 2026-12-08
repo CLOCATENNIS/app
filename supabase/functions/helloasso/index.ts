@@ -53,15 +53,8 @@ async function orgSlug() {
   return (l.find((o: any) => /tennis/i.test(o.slug + " " + o.nom)) || l[0]).slug;
 }
 
-// vérifie l'intention de paiement auprès d'HelloAsso et marque la commande payée
-async function verifier(commandeId: string) {
-  const db = admin();
-  const { data: c } = await db.from("arena_cartes_commandes").select("id, personne_id, total, paye, paiement_ref").eq("id", commandeId).maybeSingle();
-  if (!c) return { ok: false, raison: "commande introuvable" };
-  if (c.paye) return { ok: true, c };
-  const ci = String(c.paiement_ref || "").replace(/^ci:/, "");
-  if (!ci) return { ok: false, raison: "pas de paiement lancé", c };
-  const slug = await orgSlug();
+// une page de paiement : renvoie le numéro de commande HelloAsso si elle est payée au bon montant
+async function payee(slug: string, ci: string, total: number) {
   const it = await ha(`/v5/organizations/${slug}/checkout-intents/${ci}`);
   const o = it?.order;
   // La contribution volontaire à HelloAsso (facultative, choisie par le payeur) s'ajoute au montant : on ne compte que la part du club.
@@ -70,10 +63,31 @@ async function verifier(commandeId: string) {
   const pourboire = (o?.payments || []).reduce((s: number, p: any) => s + (+p.amountTip || 0), 0) + (+o?.amount?.tip || 0);
   const montant = items || Math.max(0, (+o?.amount?.total || 0) - pourboire);
   const okEtat = o && (o.payments || []).every((p: any) => !p.state || ["Authorized", "Processed", "Registered"].includes(p.state));
-  if (!o || !okEtat) return { ok: false, raison: "pas encore payé", c };
-  if (Math.round(+montant) < Math.round(+c.total * 100)) { console.warn("montant", JSON.stringify(o?.amount), items, pourboire); return { ok: false, raison: "montant insuffisant", c }; }
-  await db.from("arena_cartes_commandes").update({ paye: true, paye_le: new Date().toISOString(), paiement_ref: `ci:${ci}|order:${o.id}` }).eq("id", c.id).eq("paye", false);
-  return { ok: true, c };
+  if (!o || !okEtat) return { order: null, raison: "pas encore payé" };
+  if (Math.round(+montant) < Math.round(+total * 100)) { console.warn("montant", JSON.stringify(o?.amount), items, pourboire); return { order: null, raison: "montant insuffisant" }; }
+  return { order: String(o.id), raison: null };
+}
+// relit chez HelloAsso TOUTES les pages de paiement ouvertes pour la commande (pas seulement la dernière) et marque la commande payée
+async function verifier(commandeId: string) {
+  const db = admin();
+  const { data: c, error } = await db.from("arena_cartes_commandes").select("id, personne_id, total, paye, statut, paiement_liens").eq("id", commandeId).maybeSingle();
+  if (error) throw new Error("lecture commande : " + error.message);
+  if (!c) return { ok: false, raison: "commande introuvable" };
+  const liens = (c.paiement_liens || []).filter((l: any) => l.ci && !l.order);
+  if (!liens.length) return c.paye ? { ok: true, c } : { ok: false, raison: "pas de paiement lancé", c };
+  const slug = await orgSlug();
+  let ok = !!c.paye, raison: string | null = null;
+  for (const l of liens.reverse()) { // la plus récente d'abord
+    try {
+      const p = await payee(slug, l.ci, +c.total);
+      if (!p.order) { raison = raison || p.raison; continue; }
+      const { data: etat, error: e } = await db.rpc("cartes_paiement_recu", { p_commande: c.id, p_ci: String(l.ci), p_order: p.order });
+      if (e) throw new Error("enregistrement : " + e.message);
+      if (etat === "double" || etat === "annulee") console.warn("paiement à traiter", etat, c.id, p.order);
+      ok = true;
+    } catch (e) { raison = raison || "vérification impossible"; console.warn("page " + l.ci, (e as Error).message); } // une page illisible ne bloque pas les autres
+  }
+  return ok ? { ok, c } : { ok, raison, c };
 }
 
 Deno.serve(async (req) => {
@@ -120,6 +134,8 @@ Deno.serve(async (req) => {
       if (c.paye) return json({ deja: true });
       if (c.statut === "annulee") return json({ erreur: "commande annulée" }, 400);
       if (!c.detail_prix?.complet || !(+c.total > 0)) return json({ erreur: "tarif pas encore fixé" }, 400);
+      // déjà payée sur une page ouverte avant ? on ne fait pas payer deux fois
+      if ((await verifier(c.id)).ok) return json({ deja: true });
       const slug = await orgSlug();
       const cents = Math.round(+c.total * 100);
       const nb = (c.items || []).reduce((n: number, i: any) => n + Math.min(9, Math.max(1, +i.qte || 1)), 0);
@@ -136,7 +152,10 @@ Deno.serve(async (req) => {
           metadata: { commande_id: c.id, personne_id: c.personne_id },
         }),
       });
-      await db.from("arena_cartes_commandes").update({ paiement_ref: "ci:" + it.id }).eq("id", c.id).eq("paye", false);
+      // la page est enregistrée avant d'être donnée à la famille ; refus si la commande a été retirée ou payée entre-temps
+      const { data: garde, error: eg } = await db.rpc("cartes_lien_ajouter", { p_commande: c.id, p_ci: String(it.id) });
+      if (eg) throw new Error("page de paiement non enregistrée : " + eg.message);
+      if (!garde) return json({ erreur: "commande retirée ou déjà payée" }, 409);
       return json({ url: it.redirectUrl });
     }
 
