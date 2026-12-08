@@ -592,22 +592,26 @@ function pdfPlanche(cartes) {
 }
 
 // ---------- page ----------
+var CMD_ETATS = [['nouvelle', 'À préparer'], ['imprimee', 'À remettre'], ['remise', 'Remises'], ['annulee', 'Annulées']];
 function champ(id, label, type, extra) {
   return '<label class="l">' + label + '<input id="' + id + '" type="' + (type || 'text') + '"' + (extra || '') + '></label>';
 }
-function arCartesPage(box) {
+// cmd : onglet « Commandes » de la Boutique (mêmes commandes, studio fermé tant qu'on n'ouvre pas une affiche)
+function arCartesPage(box, cmd) {
   box.innerHTML = '<div class="card"><div class="skel" style="height:120px"></div></div>';
   chargerPers().then(function (pers) {
     var J = (pers || []).filter(function (p) { return p.arena_id && p.actif !== false; }).sort(function (a, b) { return (a.prenom + a.nom).localeCompare(b.prenom + b.nom, 'fr'); });
     box.innerHTML =
-      '<div class="card stack" style="margin-bottom:12px"><b>Cartes CLOC\'ARENA</b>' +
+      '<div class="card stack" style="margin-bottom:12px"' + (cmd ? ' hidden' : '') + '><b>Cartes CLOC\'ARENA</b>' +
       '<span class="small mut">Choisis un joueur : le palier (contour de la carte) et les stats se remplissent tout seuls. Bronze à Diamant : stats du jour de l\'exploit ; Commune : stats du jour. Tout reste modifiable avant l\'export.<br>' +
       '<b>Carte</b> 63 x 88 mm à plastifier (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '</div>' +
-      '<div class="card stack" id="cmd-z" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>Commandes des familles</b><select id="cmd-f" class="f" style="width:auto"><option value="nouvelle">À imprimer</option><option value="imprimee">Imprimées</option><option value="remise">Remises</option><option value="annulee">Annulées</option></select></div>' +
+      (cmd ? '' : '<a class="card" href="#/boutique/commandes" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;color:inherit;text-decoration:none"><span><b>Commandes des familles</b><br><span class="small mut" id="cmd-n">Rangées dans Boutique et ardoise</span></span><b aria-hidden="true">→</b></a>') +
+      '<div class="card stack" id="cmd-z" style="margin-bottom:12px"' + (cmd ? '' : ' hidden') + '><div class="chips" style="margin:0">' + CMD_ETATS.map(function (x, i) { return '<button type="button" class="chip' + (i ? '' : ' on') + '" data-cmdf="' + x[0] + '">' + x[1] + '<span data-cmdn="' + x[0] + '"></span></button>'; }).join('') + '</div><input type="hidden" id="cmd-f" value="nouvelle">' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
-      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-ok" disabled>Valider : imprimées</button><button class="btn sm ghost" id="cmd-rem" disabled>Remises</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler</button></div>' +
-      '<span class="mut xs">Coche les commandes à imprimer : 9 cartes par feuille imprimée en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Mot du coach : ouvre la flèche de la commande, écris et enregistre ; il s\'imprime tout seul au verso. Une fois validées « imprimées », les photos des familles sont supprimées.</span></div>' +
+      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ok" id="cmd-ok" disabled>C\'est imprimé</button><button class="btn sm ok" id="cmd-rem" disabled>C\'est remis</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler la commande</button></div>' +
+      '<span class="mut xs" id="cmd-aide"></span></div>' +
+      '<div id="ca-studio"' + (cmd ? ' hidden' : '') + '>' +
       '<div class="card stack" style="margin-bottom:12px">' +
       '<div class="chips" style="margin:0"><button class="chip on" data-caqui="joueur">Joueurs</button><button class="chip" data-caqui="coach">Coachs</button></div>' +
       '<label class="l"><span id="ca-jql">Joueur</span><input class="f" id="ca-jq" autocomplete="off" placeholder="Tape le début du prénom ou du nom…"></label><div id="ca-jl" class="stack" style="gap:2px"></div>' +
@@ -680,7 +684,7 @@ function arCartesPage(box) {
       '<div class="row3">' + champ('ca-h4a', 'Titre 4') + champ('ca-h4b', 'Détail 4') + '</div>' +
       '<span class="mut xs">Sans photo, la mascotte du niveau prend la couverture. 1,5 cm restent libres sur les bords pour les cadres avec passe-partout.</span></div>' +
       '<span class="mut xs" id="ca-note"></span>' +
-      '</div></div></div>';
+      '</div></div></div></div>';
 
     var cv = $('ca-cv'), enCours = null;
     var rendu = function () {
@@ -791,6 +795,10 @@ function arCartesPage(box) {
       var n = Object.keys(CMD.sel).length, f = $('cmd-f').value;
       $('cmd-rec').disabled = $('cmd-ver').disabled = !n || f === 'annulee';
       $('cmd-ok').disabled = !n || f !== 'nouvelle'; $('cmd-ann').disabled = !n || f !== 'nouvelle'; $('cmd-rem').disabled = !n || f !== 'imprimee';
+      // seuls les boutons utiles à l'étape s'affichent ; préparer et annuler : direction
+      var dir = !cmd || cmd.direction, vide = !CMD.liste.length, voir = function (id, oui) { $(id).style.display = oui && !vide ? '' : 'none'; };
+      voir('cmd-rec', dir && f === 'nouvelle'); voir('cmd-ver', dir && f === 'nouvelle'); voir('cmd-ok', dir && f === 'nouvelle'); voir('cmd-ann', dir && f === 'nouvelle'); voir('cmd-rem', f === 'imprimee');
+      $('cmd-aide').textContent = vide ? '' : f === 'nouvelle' ? (dir ? 'Coche les commandes à imprimer : 9 cartes par feuille, en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Une fois « C\'est imprimé », les photos des familles sont supprimées et la commande passe dans « À remettre ».' : 'La direction prépare les cartes. Elles passeront ensuite dans « À remettre ».') : f === 'imprimee' ? 'Coche ce que tu viens de donner, puis « C\'est remis ». Les commandes à payer sont aussi dans « Ventes » : c\'est là que tu notes le paiement.' : '';
     };
     // ---------- mot du coach : écrit dans la commande, avec le verso en direct (demande de Dorian, 07/12, 23h20) ----------
     // enregistré dans la ligne de la commande : items[k].mot_txt et items[k].mot_sig
@@ -891,21 +899,35 @@ function arCartesPage(box) {
     var afficherCmd = function () {
       var l = CMD.liste;
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
-        var nb = nbCartes(c), mots = motsDe(c), reste = mots.filter(function (m) { return !m.it.mot_txt; }).length, ouv = !!CMD.ouv[c.id];
+        var nb = nbCartes(c), mots = cmd && !cmd.direction ? [] : motsDe(c), reste = mots.filter(function (m) { return !m.it.mot_txt; }).length, ouv = !!CMD.ouv[c.id];
         return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b> · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
-          (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payé en ligne</span>' : '<span class="badge">à payer</span>') : '') +
+          (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payé en ligne</span>' : c.payeClub ? '<span class="badge" style="background:#1f9d55;color:#fff">payé au club</span>' : '<span class="badge">à payer</span>') : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
-          (c.affiche ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>' +
+          (c.affiche && (!cmd || cmd.direction) ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + '</div>' +
           (mots.length ? '<button type="button" class="btn sm ghost" data-motb="' + c.id + '" aria-expanded="' + ouv + '" style="margin:6px 0 4px;gap:6px"><span>✍️ Mot du coach</span><span class="badge" data-mote="' + c.id + '" style="color:#fff;background:' + (reste ? '#b85c00' : '#1f7a45') + '">' + etatMots(mots.length, reste) + '</span><span data-motf style="display:inline-block;transition:transform .15s;transform:rotate(' + (ouv ? 180 : 0) + 'deg)">▾</span></button><div data-motz="' + c.id + '"' + (ouv ? '' : ' hidden') + '></div>' : '') + '</div>';
-      }).join('') : '<span class="mut small">Aucune commande.</span>';
+      }).join('') : '<span class="mut small">' + { nouvelle: 'Rien à préparer. 🎾', imprimee: 'Rien à remettre.', remise: 'Aucune commande remise.', annulee: 'Aucune commande annulée.' }[$('cmd-f').value] + '</span>';
       all('[data-motb]', box).forEach(function (b) { b.onclick = function () { ouvrirMot(b.dataset.motb, !CMD.ouv[b.dataset.motb]); }; });
-      l.forEach(function (c) { if (CMD.ouv[c.id] && motsDe(c).length) remplirMot(c); });
+      l.forEach(function (c) { if (CMD.ouv[c.id] && box.querySelector('[data-motz="' + c.id + '"]')) remplirMot(c); });
       all('[data-cmd]', box).forEach(function (b) { b.checked = !!CMD.sel[b.dataset.cmd]; b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); }; });
-      all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-j').value = b.dataset.cmdaff; var o = $('ca-j').selectedOptions[0]; if (o) $('ca-jq').value = o.textContent.replace(/ · .*/, ''); $('ca-j').onchange(); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
+      all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-studio').hidden = false; $('ca-j').value = b.dataset.cmdaff; var o = $('ca-j').selectedOptions[0]; if (o) $('ca-jq').value = o.textContent.replace(/ · .*/, ''); $('ca-j').onchange(); $('ca-studio').scrollIntoView({ behavior: 'smooth' }); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
       majBoutonsCmd();
     };
+    var compter = function () {
+      return q(sb.from('arena_cartes_commandes').select('statut').in('statut', ['nouvelle', 'imprimee'])).then(function (l) {
+        var n = function (k) { return (l || []).filter(function (x) { return x.statut === k; }).length; };
+        ['nouvelle', 'imprimee'].forEach(function (k) { var e = box.querySelector('[data-cmdn="' + k + '"]'); if (e) e.textContent = n(k) ? ' (' + n(k) + ')' : ''; });
+        if ($('cmd-n')) $('cmd-n').textContent = n('nouvelle') + ' à préparer · ' + n('imprimee') + ' à remettre · dans Boutique et ardoise';
+      }).catch(function () { });
+    };
     var chargerCmd = function () {
-      return q(sb.from('arena_cartes_commandes').select('*').eq('statut', $('cmd-f').value).order('created_at')).then(function (l) { CMD.liste = l || []; CMD.sel = {}; afficherCmd(); })
+      compter();
+      return q(sb.from('arena_cartes_commandes').select('*').eq('statut', $('cmd-f').value).order('created_at')).then(function (l) {
+        l = l || []; var v = l.map(function (c) { return !c.paye && c.vente_id; }).filter(Boolean);
+        // réglée au club (onglet Ventes) : la commande l'affiche aussi
+        return (v.length ? q(sb.from('boutique_ventes').select('id, paye').in('id', v)).catch(function () { return []; }) : Promise.resolve([])).then(function (r) {
+          l.forEach(function (c) { c.payeClub = (r || []).some(function (x) { return x.id === c.vente_id && x.paye; }); }); CMD.liste = l; CMD.sel = {}; afficherCmd();
+        });
+      })
         .catch(function () { $('cmd-l').innerHTML = '<span class="mut small">Commandes indisponibles.</span>'; });
     };
     var nbCartes = function (c) { return c.items.reduce(function (n, i) { return n + Math.min(9, Math.max(1, +i.qte || 1)); }, 0); };
@@ -922,7 +944,7 @@ function arCartesPage(box) {
       if (!chemin) return Promise.resolve(null);
       return sb.storage.from('cartes').download(chemin).then(function (r) { if (r.error || !r.data) throw r.error; return img(URL.createObjectURL(r.data)); }).catch(function () { return null; });
     };
-    $('cmd-f').onchange = chargerCmd;
+    all('[data-cmdf]', box).forEach(function (b) { b.onclick = function () { $('cmd-f').value = b.dataset.cmdf; all('[data-cmdf]', box).forEach(function (x) { x.classList.toggle('on', x === b); }); chargerCmd(); }; });
     $('cmd-rec').onclick = function () { this.disabled = true; motsPrets().then(function (ok) { if (ok) planche(); else majBoutonsCmd(); }); };
     var planche = function () {
       toast('Préparation de la planche…');
@@ -990,7 +1012,7 @@ function arCartesPage(box) {
     $('cmd-ok').onclick = function () { if (confirm('Valider ces commandes comme imprimées ? Les photos des familles seront supprimées.')) changerStatut('imprimee', true); };
     $('cmd-rem').onclick = function () { changerStatut('remise', false); };
     $('cmd-ann').onclick = function () { if (confirm('Annuler ces commandes ?')) changerStatut('annulee', false); };
-    purger().then(chargerCmd);
+    purger().then(cmd ? chargerCmd : compter);
 
     // ---------- collection du joueur : cartes déjà prêtes ----------
     // carte de palier (la meilleure, calculée) + une carte par événement enregistré
@@ -1398,6 +1420,6 @@ window.magApercu = function (d) {
 };
 window.arCartes = function (box, o) {
   sb = o.sb; q = o.q; chargerPers = o.chargerPers; esc = o.esc; all = o.all; toast = o.toast; $ = o.$;
-  return arCartesPage(box);
+  return arCartesPage(box, o.commandes ? { direction: !!o.direction } : null);
 };
 })();
