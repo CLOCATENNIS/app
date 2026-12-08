@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
     if (!roles?.length) return json({ erreur: "réservé aux cordeurs" }, 403);
 
     const { demande_id } = await req.json();
-    const { data: d } = await admin.from("cordage_demandes").select("id, nom, prix, personne_id, statut").eq("id", demande_id).maybeSingle();
+    const { data: d } = await admin.from("cordage_demandes").select("id, nom, prix, paye, personne_id, statut").eq("id", demande_id).maybeSingle();
     if (!d) return json({ erreur: "demande introuvable" }, 404);
     if (!d.personne_id) return json({ envoyes: 0, appareils: 0, raison: "joueur sans compte" });
 
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     if (!ids.length) return json({ envoyes: 0, appareils: 0, raison: "aucun compte" });
 
     const titre = "Raquette prête 🎾";
-    const texte = `La raquette de ${p?.prenom || d.nom} est cordée. Elle t'attend au club house` + (d.prix != null ? ` (${euros(d.prix)}).` : ".");
+    const texte = `La raquette de ${p?.prenom || d.nom} est cordée. Elle t'attend au club house` + (d.paye ? ", déjà réglée." : d.prix != null ? ` (${euros(d.prix)}).` : ".");
     // Cloche de l'appli (gardée même sans notifications activées sur le téléphone)
     await admin.rpc("notif_ajouter", { users: ids, p_titre: titre, p_texte: texte, p_url: "/app/#/cordage/pretes", p_cle: "cordage:" + d.id });
 

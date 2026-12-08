@@ -3575,9 +3575,9 @@ function cordListe(box, statut) {
     mes.forEach(function (d) {
       var f = C.file.filter(function (x) { return x.id === d.id; })[0];
       h += '<section class="card stack" style="gap:8px;border:2px solid ' + (statut === 'attente' ? 'var(--ac)' : 'var(--ok)') + '"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">' + esc(d.nom) + '</b><b class="disp" style="font-size:22px">' + euros(d.prix) + '</b></div>' +
-        '<span class="small">' + (statut === 'attente' ? (f ? '<b>' + f.rang + (f.rang === 1 ? 're' : 'e') + ' dans la file</b> · ' : '') + 'déposée le ' + esc(fmtCourt(new Date(d.created_at))) : (d.statut === 'fini' ? '<b style="color:var(--ok)">Prête, elle t\'attend au club house</b>' : 'Récupérée') + (!d.paye ? ' · reste à régler' : '')) + '</span>' +
+        '<span class="small">' + (statut === 'attente' ? (f ? '<b>' + f.rang + (f.rang === 1 ? 're' : 'e') + ' dans la file</b> · ' : '') + 'déposée le ' + esc(fmtCourt(new Date(d.created_at))) : (d.statut === 'fini' ? '<b style="color:var(--ok)">Prête, elle t\'attend au club house</b>' : 'Récupérée') + (!d.paye ? ' · reste à régler' : '')) + (d.paye ? ' · <b style="color:var(--ok)">déjà réglée</b>' : '') + '</span>' +
         '<span class="mut small">' + (d.fourni_par === 'club' ? esc(d.cordages ? d.cordages.nom : 'Cordage du club') : esc(d.cordage_perso || 'Cordage perso')) + (d.tension ? ' · ' + esc(d.tension) : '') + '</span>' +
-        (statut === 'attente' ? '<button class="btn line" data-csup="' + d.id + '">Annuler ma demande</button>' : '') + '</section>';
+        (statut === 'attente' && !d.paye ? '<button class="btn line" data-csup="' + d.id + '">Annuler ma demande</button>' : '') + '</section>';
     });
     if (statut === 'attente' && mes.length) h += blocPush(true);
     var file = C.file.filter(function (x) { return x.statut === statut; });
@@ -5136,14 +5136,15 @@ function remplirCordeur(histo) {
   box.innerHTML = (l.length ? l.map(function (d) {
     var urgent = d.besoin_avant && (new Date(d.besoin_avant + 'T12:00:00') - now) < 3 * 864e5, wa = telWa(d.telephone);
     var info = [d.raquette ? esc(d.raquette) : '', d.fourni_par === 'club' ? 'Cordage club : ' + esc(d.cordages ? d.cordages.nom : '?') : 'Cordage perso : ' + esc(d.cordage_perso || '?'), d.tension ? 'Tension : ' + esc(d.tension) : ''].filter(Boolean).join('<br>');
-    var msg = 'Bonjour ! C\'est le club CLOCA Tennis 🎾 La raquette de ' + d.nom.split(' ')[0] + ' est cordée et t\'attend au club house' + (d.prix != null ? ' (' + euros(d.prix) + ')' : '') + '. À bientôt !';
-    var act = CDR.tab === 'attente' ? '<button class="btn" data-kfini="' + d.id + '">Raquette prête ✓ (prévenir le joueur)</button>'
-      : CDR.tab === 'pretes' ? '<div class="grid2"><button class="btn line" data-krec="' + d.id + '">Récupérée</button><button class="btn navy" data-kpay="' + d.id + '">Récupérée et payée</button></div>' +
+    var msg = 'Bonjour ! C\'est le club CLOCA Tennis 🎾 La raquette de ' + d.nom.split(' ')[0] + ' est cordée et t\'attend au club house' + (d.prix != null && !d.paye ? ' (' + euros(d.prix) + ')' : '') + '. À bientôt !';
+    var act = CDR.tab === 'attente' ? '<button class="btn" data-kfini="' + d.id + '">Raquette prête ✓ (prévenir le joueur)</button>' + (d.paye ? '' : '<button class="btn line" data-kpay="' + d.id + '">Noter le paiement</button>')
+      : CDR.tab === 'pretes' ? (d.paye ? '<button class="btn navy" data-krec="' + d.id + '">Récupérée</button>' : '<div class="grid2"><button class="btn line" data-krec="' + d.id + '">Récupérée</button><button class="btn navy" data-kpay="' + d.id + '">Récupérée et payée</button></div>') +
         '<div class="grid2">' + (wa ? '<a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(msg) + '">WhatsApp</a>' : '<span></span>') + (d.personne_id ? '<button class="btn ghost" data-knotif="' + d.id + '">' + (d.notifie_le ? 'Renvoyer la notif' : 'Envoyer la notif') + '</button>' : '') + '</div>'
       : CDR.tab === 'regler' ? '<button class="btn navy" data-kpay="' + d.id + '">Noter le paiement</button>'
       : '<span class="small" style="color:var(--ok)">Payée' + (d.mode_paiement ? ' en ' + MODES_PAI[d.mode_paiement].toLowerCase() : '') + (d.paye_le ? ' le ' + esc(fmtCourt(new Date(d.paye_le))) : '') + '</span>';
     return '<section class="card stack" style="gap:8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="stack"><b style="font-size:16px">' + esc(d.nom) + '</b><span class="mut xs">Déposée le ' + esc(fmtCourt(new Date(d.created_at))) + (d.fini_le ? ' · prête le ' + esc(fmtCourt(new Date(d.fini_le))) : '') + '</span></div>' + (d.prix != null ? '<b class="disp" style="font-size:22px">' + euros(d.prix) + '</b>' : '') + '</div>' +
       (CDR.tab === 'attente' && d.besoin_avant ? '<span class="badge" style="align-self:flex-start;background:' + (urgent ? 'var(--ko)' : 'var(--soft)') + ';color:' + (urgent ? '#fff' : 'var(--tx)') + '">Avant le ' + esc(fmtCourt(new Date(d.besoin_avant + 'T12:00:00'))) + '</span>' : '') +
+      (d.paye && CDR.tab !== 'histo' ? '<span class="badge" style="align-self:flex-start;background:var(--ok);color:#fff">Déjà réglée</span>' : '') +
       '<span class="small">' + info + '</span>' + (d.note ? '<span class="small" style="background:var(--soft);border-radius:10px;padding:8px 10px">' + esc(d.note) + '</span>' : '') +
       (d.telephone && CDR.tab !== 'histo' ? '<a class="small" href="tel:' + esc(d.telephone.replace(/\s/g, '')) + '" style="font-weight:600">' + esc(d.telephone) + '</a>' : '') + act + '</section>';
   }).join('') : '<section class="card empty">' + vide[CDR.tab] + '</section>') + (CDR.tab === 'histo' ? '' : '<p class="mut xs" style="text-align:center">Les cordages et les prix sont réglés par la direction sportive.</p>');
@@ -5155,7 +5156,7 @@ function remplirCordeur(histo) {
     b.disabled = true; var id = b.dataset.kfini, d = C.dem.filter(function (x) { return x.id === id; })[0];
     q(sb.from('cordage_demandes').update({ statut: 'fini' }).eq('id', id)).then(function () { return d && d.personne_id ? notifier(id) : toast('Raquette prête : préviens le joueur par WhatsApp'); }).then(function () { CDR.tab = 'pretes'; return recharger(); }).catch(function () { toast('Action impossible'); b.disabled = false; });
   }; });
-  Array.prototype.forEach.call(box.querySelectorAll('[data-krec]'), function (b) { b.onclick = function () { q(sb.from('cordage_demandes').update({ statut: 'recupere' }).eq('id', b.dataset.krec)).then(function () { toast('Récupérée : le paiement reste à noter (onglet À régler)'); return recharger(); }); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('[data-krec]'), function (b) { b.onclick = function () { var d = C.dem.filter(function (x) { return x.id === b.dataset.krec; })[0]; q(sb.from('cordage_demandes').update({ statut: 'recupere' }).eq('id', b.dataset.krec)).then(function () { toast(d && d.paye ? 'Récupérée, déjà réglée' : 'Récupérée : le paiement reste à noter (onglet À régler)'); return recharger(); }); }; });
   Array.prototype.forEach.call(box.querySelectorAll('[data-knotif]'), function (b) { b.onclick = function () { b.disabled = true; notifier(b.dataset.knotif).then(recharger); }; });
   Array.prototype.forEach.call(box.querySelectorAll('[data-kpay]'), function (b) { b.onclick = function () {
     var id = b.dataset.kpay, d = C.dem.filter(function (x) { return x.id === id; })[0];
@@ -5166,7 +5167,7 @@ function remplirCordeur(histo) {
       Array.prototype.forEach.call(r.querySelectorAll('[data-m]'), function (c) { c.onclick = function () { mode = c.dataset.m; Array.prototype.forEach.call(r.querySelectorAll('[data-m]'), function (x) { x.classList.toggle('on', x === c); }); }; });
       $('kp-ok').onclick = function () {
         $('kp-ok').disabled = true; var j = $('kp-d').value || isoJour(new Date());
-        q(sb.from('cordage_demandes').update({ statut: 'recupere', paye: true, mode_paiement: mode, paye_le: new Date(j + 'T' + (j === isoJour(new Date()) ? new Date().toTimeString().slice(0, 8) : '12:00:00')).toISOString() }).eq('id', id))
+        q(sb.from('cordage_demandes').update(Object.assign(d.statut === 'attente' ? {} : { statut: 'recupere' }, { paye: true, mode_paiement: mode, paye_le: new Date(j + 'T' + (j === isoJour(new Date()) ? new Date().toTimeString().slice(0, 8) : '12:00:00')).toISOString() })).eq('id', id))
           .then(function () { fermerModale(); toast('Paiement noté'); return recharger(); }).catch(function () { toast('Action impossible'); $('kp-ok').disabled = false; });
       };
     });

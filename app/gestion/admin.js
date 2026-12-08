@@ -1475,7 +1475,7 @@ function vueCordage(m) {
           '<td><b>' + euros(d.prix) + '</b></td><td class="act">' +
           (d.personne_id ? '<a class="btn sm ghost" href="../#/contacter/' + d.personne_id + '/' + encodeURIComponent((d.pour_tiers && d.depose_par) || d.nom) + '">Contacter</a> ' : '') +
           (d.statut === 'attente' ? '<button class="btn sm ok" data-cof="' + d.id + '">Prête ✓</button>' : '') +
-          (d.statut === 'fini' ? '<button class="btn sm line" data-cor="' + d.id + '">Récupérée</button> ' : '') + (d.statut !== 'attente' && !d.paye ? '<button class="btn sm navy" data-cop="' + d.id + '">Réglée</button>' : '') + (d.statut !== 'attente' && d.paye ? '<span class="badge">Réglée</span>' : '') + '</td></tr>';
+          (d.statut === 'fini' ? '<button class="btn sm line" data-cor="' + d.id + '">Récupérée</button> ' : '') + (d.paye ? ' <span class="badge b-ok">Déjà réglée</span>' : ' <button class="btn sm navy" data-cop="' + d.id + '">Réglée</button>') + '</td></tr>';
       };
       var tab = function (t, liste) { return '<div class="sect">' + t + ' (' + liste.length + ')</div>' + (liste.length ? '<div class="tw"><table class="t"><thead><tr><th>Joueur</th><th>Cordage</th><th>Prix</th><th></th></tr></thead><tbody>' + liste.map(ligne).join('') + '</tbody></table></div>' : '<div class="card empty">Rien ici.</div>'); };
       $('co-l').innerHTML = tab('À corder', l.filter(function (d) { return d.statut === 'attente'; })) + tab('Prêtes, à récupérer', l.filter(function (d) { return d.statut === 'fini'; })) + tab('Récupérées, à régler', l.filter(function (d) { return d.statut === 'recupere'; }));
@@ -1490,7 +1490,7 @@ function vueCordage(m) {
         };
       });
       all('[data-cor]').forEach(function (b) { b.onclick = function () { maj(b.dataset.cor, { statut: 'recupere' }, 'Raquette rendue'); }; });
-      all('[data-cop]').forEach(function (b) { b.onclick = function () { maj(b.dataset.cop, { paye: true }, 'Paiement noté'); }; });
+      all('[data-cop]').forEach(function (b) { b.onclick = function () { var d = l.filter(function (x) { return x.id === b.dataset.cop; })[0]; if (d.statut === 'attente' && !confirm('Noter ' + euros(d.prix) + ' réglés par ' + d.nom + ' ? La raquette reste à corder.')) return; maj(b.dataset.cop, { paye: true }, 'Paiement noté'); }; });
     }).catch(function () { $('co-l').innerHTML = '<div class="card empty">Impossible de charger le cordage.</div>'; });
   };
   charger();
