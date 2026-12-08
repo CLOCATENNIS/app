@@ -1,9 +1,9 @@
-/* Boutique du club, côté familles (lot 1 : vitrine et catalogue, pas encore de panier).
+/* Boutique du club, côté familles (vitrine, catalogue et fiches ; panier et commandes : panier.js).
    Tout le contenu vient de la base (boutique_catalogue) et se règle dans Gestion › Boutique et ardoise.
    Tant que la boutique est fermée, la base ne répond qu'à la direction. */
 window.BTQ = function (o) {
   'use strict';
-  var S = o.S, esc = o.esc, ic = o.ic, $ = o.$, F = { rayon: '', q: '', choix: {} };
+  var S = o.S, esc = o.esc, ic = o.ic, $ = o.$, F = { rayon: '', q: '', choix: {}, n: {} }, Pan = o.panier;
   var VISUELS = { carte: 'boutique/carte-or.jpg', affiche_a4: 'boutique/cadre-mag.jpg', affiche_a3: 'boutique/cadre-mag.jpg' }; // visuels par défaut (joueurs fictifs)
   var ICONES = { trophy: 1, bag: 1, racket: 1, people: 1, cal: 1, club: 1, check: 1, user: 1 };
   function cat() { var c = S.btq; return c && Array.isArray(c.articles) && (c.ouverte || !S.apercu) ? c : null; } // « Aperçu famille » : exactement comme une famille
@@ -62,7 +62,7 @@ window.BTQ = function (o) {
         h += (r.length ? '<div class="btq-r">' + r.map(function (x) { return '<a href="#/boutique/rayon/' + x.id + '">' + ic(ICONES[x.icone] ? x.icone : 'bag', 20) + '<span>' + esc(x.nom) + '</span></a>'; }).join('') + '</div>' : '') + (l.length ? '<div class="card tight">' + l.map(ligne).join('') + '</div>' : '');
       }
     }
-    return '<section class="btq-acc">' + bandeau() + h + '</section>';
+    return '<section class="btq-acc">' + bandeau() + h + (Pan ? Pan.accueil() : '') + '</section>';
   }
 
   // ---------- page Boutique ----------
@@ -99,7 +99,7 @@ window.BTQ = function (o) {
     if (sous === 'article') return fiche(id);
     F.rayon = sous === 'rayon' && c.rayons.some(function (r) { return r.id === id; }) ? id : ''; F.q = '';
     setTimeout(lier);
-    return '<div class="pagehead">' + o.backLink('#/accueil', 'Accueil') + '<h1>' + esc((c.page || {}).titre || 'Boutique') + '</h1></div><main>' + bandeau() +
+    return '<div class="pagehead">' + o.backLink('#/accueil', 'Accueil') + '<div class="btq-ti" style="align-items:center"><h1>' + esc((c.page || {}).titre || 'Boutique') + '</h1>' + (Pan ? Pan.bouton() : '') + '</div></div><main>' + bandeau() +
       '<label class="btq-s">' + ic('loupe', 20) + '<input type="search" id="btq-q" aria-label="Rechercher un article" placeholder="Rechercher un article" autocomplete="off"></label>' +
       '<div id="btq-ch" class="stack" style="gap:8px">' + chips() + '</div><div id="btq-se">' + sections() + '</div><div id="btq-gr">' + grille() + '</div></main>';
   }
@@ -121,8 +121,9 @@ window.BTQ = function (o) {
     var joueurs = (S.pers || []).filter(function (p) { return p.niveau_arena; }), u = lien(a.lien);
     var action = a.type === 'passerelle' ? '<a class="btn" href="' + esc(u) + '"' + cibleA(u) + '>' + esc(a.bouton || 'Continuer') + '</a>'
       : VISUELS[a.code] ? (joueurs.length ? joueurs.map(function (p) { return '<a class="btn" href="#/joueur/' + p.id + '/cartes">Personnaliser pour ' + esc(p.prenom) + '</a>'; }).join('') : '<span class="mut small">Réservé aux joueurs inscrits à CLOC\'ARENA Tweener.</span>')
-      : '<button class="btn" disabled>Commande en ligne bientôt disponible</button><span class="mut small">En attendant, tu peux l\'acheter au club house.</span>';
-    return '<div class="pagehead">' + o.backLink('#/boutique', 'Boutique') + '</div><main class="btq-f">' + bandeau() +
+      : Pan && Pan.ouvert() ? '<div class="pan-aj" id="btq-aj"><span class="pan-q"><button type="button" data-btqn="-1" aria-label="Un de moins">−</button><b id="btq-n">1</b><button type="button" data-btqn="1" aria-label="Un de plus">+</button></span><button class="btn" id="btq-add">Ajouter au panier</button></div>'
+      : '<button class="btn" disabled>Commande en ligne indisponible</button><span class="mut small">Tu peux l\'acheter au club house.</span>';
+    return '<div class="pagehead" style="display:flex;justify-content:space-between;align-items:center;padding-right:76px">' + o.backLink('#/boutique', 'Boutique') + (Pan ? Pan.bouton() : '') + '</div><main class="btq-f">' + bandeau() +
       (ph.length ? '<div class="btq-ph' + (VISUELS[a.code] === ph[0] ? ' nuit' : '') + '">' + ph.map(function (x, i) { return '<img src="' + esc(x) + '" alt="' + esc(a.nom + (ph.length > 1 ? ', photo ' + (i + 1) : '')) + '">'; }).join('') + '</div>' + (ph.length > 1 ? '<span class="mut xs" style="text-align:center">Glisse pour voir les ' + ph.length + ' photos</span>' : '') : '<div class="btq-ph">' + ic('bag', 44) + '</div>') +
       '<div class="btq-ti"><h1 class="disp">' + esc(a.nom) + '</h1><span class="disp" id="btq-px"></span></div>' + (a.promo ? '<span class="btq-promo small">' + esc(a.promo) + '</span>' : '') +
       (ch.length ? '<div class="stack" style="gap:8px"><b class="small">' + esc(a.choix_nom || 'Choix') + '</b><div class="grid2">' + ch.map(function (x) { return '<button type="button" class="btq-o" data-btqc="' + x.id + '"><b>' + esc(x.nom) + '</b><span class="mut xs">' + esc(etat(x.etat)) + '</span></button>'; }).join('') + '</div></div>' : etat(a.etat) ? '<span class="small"><b>' + esc(etat(a.etat)) + '</b></span>' : '') +
@@ -135,10 +136,14 @@ window.BTQ = function (o) {
       var x = (a.choix || []).filter(function (y) { return y.id === F.choix[a.id]; })[0], n = x ? +x.prix : +a.prix;
       px.textContent = a.type === 'passerelle' ? '' : n > 0 ? eur(n) : 'Offert';
       Array.prototype.forEach.call(L, function (b) { var on = b.dataset.btqc === F.choix[a.id]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      var et = (x ? x.etat : a.etat) || {}, fini = et.e === 'epuise', mx = et.e === 'peu' ? et.n : 20, n1 = Math.max(1, Math.min(mx, F.n[a.id] || 1)); F.n[a.id] = n1;
+      if ($('btq-add')) { $('btq-n').textContent = n1; $('btq-add').disabled = fini; $('btq-add').textContent = fini ? 'Épuisé' : 'Ajouter au panier'; }
     };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-btqn]'), function (b) { b.onclick = function () { F.n[a.id] = (F.n[a.id] || 1) + +b.dataset.btqn; m(); }; });
+    if ($('btq-add')) $('btq-add').onclick = function () { var b = this, x = (a.choix || []).filter(function (y) { return y.id === F.choix[a.id]; })[0], n = F.n[a.id] || 1; b.disabled = true; Pan.ajouterArticle(a.id, x && x.id, n, (n > 1 ? n + ' × ' : '') + a.nom + (x ? ' · ' + x.nom : '')).then(function () { F.n[a.id] = 1; }, function () { }).then(m); };
     Array.prototype.forEach.call(L, function (b) { b.onclick = function () { F.choix[a.id] = b.dataset.btqc; m(); }; }); m();
   }
   // relit la boutique ; null = fermée ou compte non autorisé
-  function charger() { S.btq = null; return S.user ? o.q(o.sb.rpc('boutique_catalogue')).then(function (c) { S.btq = c && c.articles ? c : null; }).catch(function () { }) : Promise.resolve(); }
+  function charger() { S.btq = null; return S.user ? o.q(o.sb.rpc('boutique_catalogue')).then(function (c) { S.btq = c && c.articles ? c : null; return S.btq && Pan ? Pan.charger() : null; }).catch(function () { }) : Promise.resolve(); }
   return { accueil: accueil, page: page, charger: charger };
 };

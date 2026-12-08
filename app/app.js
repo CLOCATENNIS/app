@@ -1517,7 +1517,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081100'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081300'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1548,7 +1548,7 @@ function blocCartes(id, ouvrir) {
       });
     }).catch(function () { }).then(function () {
       return Promise.all([q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }),
-        q(sb.from('arena_cartes_commandes').select('id, statut, created_at, items, affiche, total, paye, paiement, detail_prix, paiement_ref').eq('personne_id', id).in('statut', ['nouvelle', 'imprimee']).order('created_at', { ascending: false })).catch(function () { return []; })]);
+        q(sb.from('arena_cartes_commandes').select('id, statut, created_at, items, affiche, total, paye, paiement, detail_prix, paiement_ref, commande_id').eq('personne_id', id).in('statut', ['nouvelle', 'imprimee']).order('created_at', { ascending: false })).catch(function () { return []; })]);
     }).then(function (r) { return [d, r[0], r[1]]; });
   }).then(function (rr) {
     var d = rr[0], persos = {}, cmds = rr[2] || []; (rr[1] || []).forEach(function (x) { persos[x.carte] = x; });
@@ -1561,14 +1561,14 @@ function blocCartes(id, ouvrir) {
           return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(c.titre) + '</span></button>';
         }).join('') + '</div>' +
         (cmds.length ? '<div class="stack" style="gap:6px">' + cmds.map(function (c) {
-          var aPayer = !c.paye && +c.total > 0 && c.detail_prix && c.detail_prix.complet;
+          var aPayer = !c.paye && +c.total > 0 && c.detail_prix && c.detail_prix.complet && !c.commande_id;
           return '<div class="stack" style="gap:4px"><span class="small">🧾 Commande du ' + fmtCourt(new Date(c.created_at)) + ' · ' + (c.statut === 'imprimee' ? '<b>prête, à récupérer au club</b>' : !c.paye && (+c.total > 0 || !(c.detail_prix || {}).complet) ? '<b>en attente de paiement</b>' : 'en préparation') +
             (+c.total > 0 ? ' · ' + String((+c.total).toFixed(2)).replace('.', ',') + ' € ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">payée</span>' : '<span class="badge">' + (c.paiement === 'club' ? 'à régler au club' : 'à régler') + '</span>') : '') + '</span>' +
-            ((aPayer || (!c.paye && c.statut === 'nouvelle')) ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+            (c.commande_id && !c.paye ? '<a class="btn sm line" href="#/panier">Voir dans mon panier</a>' : (aPayer || (!c.paye && c.statut === 'nouvelle')) ? '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
               (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') +
               (!c.paye && c.statut === 'nouvelle' ? '<button class="btn sm ghost" data-jannul="' + c.id + '">Modifier ou retirer</button>' : '') + '</div>' : '') + '</div>';
         }).join('') + '<span class="mut xs">' + (cmds.some(function (c) { return !c.paye && +c.total > 0; }) ? '<b>Ta commande est fabriquée dès que le paiement est fait</b> : en ligne avec HelloAsso (sa contribution est facultative) ou au club house.' : 'Commande payée : le club s\'en occupe.') + '</span></div>' : '') +
-        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis envoie ta commande au club. Sans commande, la personnalisation s\'efface au bout de 7 jours.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
+        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis ' + (panierOuvert() ? 'ajoute-la à ton panier' : 'envoie ta commande au club') + '. Sans commande, la personnalisation s\'efface au bout de 7 jours.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       if (d.famille) zone.insertAdjacentHTML('beforeend', '<div id="jr-coachs" class="stack" style="gap:8px" hidden></div>');
       var urls = [];
       var dessinerVignette = function (c, i) {
@@ -1616,7 +1616,7 @@ function blocCartes(id, ouvrir) {
 blocCartes.verifie = {};
 // paiement en ligne d'une commande de cartes (depuis la commande, ou juste après l'avoir envoyée)
 function payerCartes(cm, pid) { payerEnLigne(cm.total, { commande_id: cm.id }, function () { blocCartes(pid); }); }
-// page HelloAsso : quoi = { commande_id } (cartes) ou { tombola_id, jeton } (tickets) ; relire = si c'était déjà payé
+// page HelloAsso : quoi = { commande_id } (cartes), { tombola_id, jeton } (tickets) ou { panier, total, tickets } (Boutique) ; relire = si c'était déjà payé
 function payerEnLigne(total, quoi, relire) {
   if (S.apercu) return toast('Aperçu : pas de paiement');
   var aller = function (b) {
@@ -1624,7 +1624,7 @@ function payerEnLigne(total, quoi, relire) {
       var x = r.data || {};
       if (x.url) { location.href = x.url; return; }
       if (x.deja) { fermerModale(); toast('Déjà payé, merci !'); relire(); return; }
-      if (quoi.tombola_id && x.erreur && x.erreur !== 'HelloAsso indisponible') { toast(x.erreur.charAt(0).toUpperCase() + x.erreur.slice(1)); b.disabled = false; b.textContent = 'Continuer vers HelloAsso'; return; }
+      if (x.erreur && x.erreur !== 'HelloAsso indisponible') { toast(x.erreur.charAt(0).toUpperCase() + x.erreur.slice(1)); b.disabled = false; b.textContent = 'Continuer vers HelloAsso'; if (quoi.panier) { fermerModale(); relire(); } return; }
       throw new Error(x.erreur || 'paiement');
     }).catch(function (e) { toast(e && e.message === 'tarif pas encore fixé' ? 'Le club n\'a pas encore fixé le tarif' : 'Paiement indisponible, réessaie ou règle au club'); b.disabled = false; b.textContent = 'Continuer vers HelloAsso'; });
   };
@@ -1642,6 +1642,7 @@ function payerEnLigne(total, quoi, relire) {
 }
 // choix du paiement au moment de commander ; rien n'est fabriqué avant le paiement (décision de Dorian, 08/12)
 function choixPaiement(k) {
+  if (panierOuvert()) return '<div id="' + k + '-pay" hidden></div>';
   return '<div id="' + k + '-pay" hidden><div class="stack" style="gap:6px"><b class="small">Tu paies comment ?</b>' +
     '<label class="check"><input type="radio" name="' + k + '-pm" value="en_ligne" checked><span class="small"><b>En ligne, maintenant</b><span class="mut xs" style="display:block">Page sécurisée HelloAsso</span></span></label>' +
     '<label class="check"><input type="radio" name="' + k + '-pm" value="club"><span class="small"><b>Au club house</b><span class="mut xs" style="display:block">Tu règles sur place</span></span></label>' +
@@ -1649,6 +1650,7 @@ function choixPaiement(k) {
 }
 function paiementChoisi(k) { var z = $(k + '-pay'), r = document.querySelector('input[name="' + k + '-pm"]:checked'); return z && !z.hidden && r ? r.value : null; }
 function majPaiement(k, bouton, dv) {
+  if (panierOuvert()) { $(bouton).textContent = 'Ajouter au panier' + (dv && dv.complet && +dv.total > 0 ? ' · ' + String((+dv.total).toFixed(2)).replace('.', ',') + ' €' : ''); return; }
   var du = !!(dv && dv.complet && +dv.total > 0), maj = function () { var p = paiementChoisi(k); $(bouton).textContent = p === 'en_ligne' ? 'Commander et payer ' + String((+dv.total).toFixed(2)).replace('.', ',') + ' €' : p === 'club' ? 'Commander, je paie au club' : 'Envoyer ma commande au club'; };
   $(k + '-pay').hidden = !du; tousLes('input[name="' + k + '-pm"]').forEach(function (r) { r.onchange = maj; }); maj();
 }
@@ -1700,6 +1702,7 @@ function cartesCoachs(pid, z, fini) {
             var it = items(); if (!it.length) return toast('Choisis au moins une carte');
             if (it.length > 20) return toast('20 coachs maximum par commande');
             var bt = this, choix = paiementChoisi('jc'); bt.disabled = true;
+            if (panierOuvert()) { Pan.ajouterCarte(pid, it.map(function (x) { return { carte: 'coach:' + x.r.personne_id, titre: 'Carte coach ' + x.r.prenom, qte: x.n, coach: true }; }), null, null, null, 'Cartes des coachs').catch(function () { bt.disabled = false; }); return; }
             q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, paiement: choix, items: it.map(function (x) { return { carte: 'coach:' + x.r.personne_id, titre: 'Carte coach ' + x.r.prenom, qte: x.n, coach: true }; }) }).select('id, total').single())
               .then(function (cm) { fermerModale(); fini(); commandeEnvoyee(cm, choix, pid); })
               .catch(function () { toast('Commande impossible, réessaie'); bt.disabled = false; });
@@ -1712,9 +1715,9 @@ function cartesCoachs(pid, z, fini) {
 }
 // retour de la page de paiement HelloAsso : ?paiement=ok|attente|annule
 (function () {
-  var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search), tombola = /[?&]pour=tombola/.test(location.search); if (!m) return;
+  var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search), tombola = /[?&]pour=tombola/.test(location.search), panier = /[?&]pour=panier/.test(location.search); if (!m) return;
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { }
-  setTimeout(function () { toast(m[1] === 'ok' ? tombola ? 'Paiement reçu, merci ! Tes tickets papier t\'attendent au club.' : 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : tombola ? 'Pas encore payé : tes tickets restent réservés. Tu peux réessayer ou régler au club.' : 'Pas encore payé : ta commande attend. Tu peux réessayer ou régler au club.'); }, 1200);
+  setTimeout(function () { toast(panier ? (m[1] === 'ok' ? 'Paiement reçu, merci ! Le club prépare ta commande.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : 'Pas encore payé : ton panier est toujours là.') : m[1] === 'ok' ? tombola ? 'Paiement reçu, merci ! Tes tickets papier t\'attendent au club.' : 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : tombola ? 'Pas encore payé : tes tickets restent réservés. Tu peux réessayer ou régler au club.' : 'Pas encore payé : ta commande attend. Tu peux réessayer ou régler au club.'); }, 1200);
 })();
 // photo importée : réduite à 2400 px ; PNG gardé seulement s'il a de la transparence (photo détourée par la famille)
 function preparerPhotoCarte(fichier) {
@@ -1863,8 +1866,9 @@ function studioCarte(pid, d, c, pe, fini) {
         var bt = this, choix = paiementChoisi('st'); bt.disabled = true;
         sauver().then(function (ligne) {
           var item = { carte: c.cle, titre: c.titre, photo_path: ligne.photo_path, zoom: ligne.zoom, dx: ligne.dx, dy: ligne.dy, fond: ligne.fond, cases: ligne.cases, qte: +$('st-qte').value, mot: $('st-mot').checked };
+          if (panierOuvert()) return Pan.ajouterCarte(pid, [item], $('st-aff').checked ? $('st-affs').value : null, $('st-aff').checked && $('st-opt').value ? $('st-opt').value : null, $('st-note').value.trim(), c.titre).then(function () { return [ligne, null]; }, function () { throw new Error('accord'); });
           return q(sb.from('arena_cartes_commandes').insert({ personne_id: pid, paiement: choix, items: [item], affiche: $('st-aff').checked ? $('st-affs').value : null, affiche_option: $('st-aff').checked && $('st-opt').value ? $('st-opt').value : null, note: $('st-note').value.trim() || null }).select('id, total').single()).then(function (cm) { return [ligne, cm]; });
-        }).then(function (x) { fermerModale(); fini(x[0], true); commandeEnvoyee(x[1], choix, pid); })
+        }).then(function (x) { if (!x[1]) { fini(x[0]); return; } fermerModale(); fini(x[0], true); commandeEnvoyee(x[1], choix, pid); })
           .catch(function (e) { if (!e || e.message !== 'accord') toast('Commande impossible, réessaie'); bt.disabled = false; });
       };
       if ($('st-del')) $('st-del').onclick = function () { photo = null; nouvelle = null; R.photo_path = null; R.accord = false; R.zoom = 1; R.dx = 0; R.dy = 0; maj(); dessin(); this.remove(); };
@@ -5327,6 +5331,7 @@ function blocTombola(f, lots, T, P, passe) {
         (!paye ? '<button class="chip" data-tkx="' + t.id + '">Annuler</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
+  if (panierOuvert() && enLigne && T.some(function (t) { return t.statut === 'reserve'; })) h += '<a class="btn line" href="#/panier">Voir mes tickets dans mon panier</a>';
   if (f.tombola_ouverte && !passe) {
     var n = S.feteNb || 1;
     h += '<div class="stack" style="gap:10px;border-top:1px solid var(--line);padding-top:12px"><b>Réserver des tickets</b>' +
@@ -5876,6 +5881,7 @@ function render() {
   else if (p === 'saisie' || p === 'cordeur' || p === 'bureau') { location.replace('gestion/#/' + ({ saisie: 'arena', cordeur: 'cordage', bureau: 'accueil' })[p]); return; }
   else if (p === 'cordage') { html = arg === 'guide' ? pageGuideCordage() : pageCordage(arg); actif = 'accueil'; }
   else if (p === 'boutique' && Btq) { html = Btq.page(arg, parts[2]); actif = 'accueil'; }
+  else if (p === 'panier' && Pan) { html = Pan.page(); actif = 'accueil'; }
   else if (p === 'double') { html = pageDouble(); actif = 'accueil'; }
   else if (p === 'groupe') { html = pageGroupe(arg); actif = enModeCoach() ? 'coach' : aDesEspaces() ? 'gestion' : 'agenda'; }
   else if (p === 'coach') {
@@ -5919,7 +5925,9 @@ if (MQ_LARGE) { var surLarge = function () { if (document.body.getAttribute('dat
 // La pastille de la cloche se met à jour toute seule pendant que l'appli est ouverte
 setInterval(function () { if (S.user && document.visibilityState === 'visible') chargerNotifs(); }, 60000);
 // Boutique (boutique.js) : vitrine de l'accueil, catalogue et fiches
-var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink }) : null;
+var Pan = window.PANIER && sb ? window.PANIER({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, modale: modale, fermerModale: fermerModale, go: go, payer: payerEnLigne }) : null;
+var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink, panier: Pan }) : null;
+function panierOuvert() { return !!(Pan && Pan.ouvert()); }
 function chargerBoutique() { return Btq ? Btq.charger() : Promise.resolve(); }
 function demarrer() {
   if (!sb) { $('app').innerHTML = '<main><section class="card empty">Connexion au club impossible pour le moment. Vérifie ta connexion internet.</section></main>'; return; }

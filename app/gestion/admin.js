@@ -2319,9 +2319,9 @@ function vueBoutique(m, arg) {
     });
   };
   var charger = function () {
-    var dir = aRole('direction');
+    var dir = aRole('direction'), DC = { encaisser: droit('cmd_encaisser'), preparer: droit('cmd_preparer'), remettre: droit('cmd_remettre') };
     // commandes : même code que le studio des cartes (cartes.js), sans copie
-    if (BTF.vue === 'commandes') return window.arCartes ? window.arCartes($('bt-l'), { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $, commandes: true, droits: { encaisser: droit('cmd_encaisser'), preparer: droit('cmd_preparer'), remettre: droit('cmd_remettre') } }) : ($('bt-l').innerHTML = '<div class="card empty">Commandes indisponibles : recharge la page.</div>');
+    if (BTF.vue === 'commandes') return window.arCartes ? window.arCartes($('bt-l'), { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $, commandes: true, droits: DC, articles: window.CMDA ? window.CMDA({ sb: sb, q: q, esc: esc, all: all, toast: toast, droits: DC, direction: dir }) : null }) : ($('bt-l').innerHTML = '<div class="card empty">Commandes indisponibles : recharge la page.</div>');
     if (BTF.vue !== 'ventes') return window.BTQG ? window.BTQG($('bt-l'), BTF.vue, { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, euros: euros, isoJour: isoJour, fmtJ: fmtJ, direction: dir }) : null;
     Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), chargerPromos(), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers(), q(sb.from('boutique_variantes').select('*').order('ordre').order('libelle'))]).then(function (r) {
       ART = (r[0] || []).filter(function (a) { return a.type !== 'passerelle'; }); V = r[2] || []; VAR = r[4] || []; LV = [];
