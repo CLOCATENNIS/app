@@ -720,11 +720,11 @@ function pageAccueil() {
   // Sur ordinateur et tablette : deux colonnes. Sur téléphone : exactement l'ordre d'origine.
   // Ordre réglable : messages, questionnaires et alertes restent juste après la présence (ou en haut si elle est masquée)
   P.urgent += S.user && S.pers.length ? '<div id="jeux-une"></div>' : '';
-  var auto = P.msg + P.disc + P.qst + P.urgent, ordre = cfg.blocs.filter(function (b) { return b.on && b.k !== 'presence' && b.k !== 'rdv' && b.k !== 'partners'; }).map(function (b) { return b.k; });
+  var poch = cartePochettesAccueil(), auto = (urgent ? '' : poch) + P.msg + P.disc + P.qst + P.urgent + (urgent ? poch : ''), ordre = cfg.blocs.filter(function (b) { return b.on && b.k !== 'presence' && b.k !== 'rdv' && b.k !== 'partners'; }).map(function (b) { return b.k; });
   if (vueLarge()) {
     var col1 = ['une', 'fete', 'actu'], c1 = P.presence, c2 = '';
     ordre.forEach(function (k) { if (col1.indexOf(k) >= 0) c1 += P[k]; else c2 += P[k]; });
-    return top + P.mot + '<div class="dk-home">' + (auto ? '<div class="dk-top">' + P.urgent + P.msg + P.disc + P.qst + '</div>' : '') +
+    return top + P.mot + '<div class="dk-home">' + (auto ? '<div class="dk-top">' + (urgent ? '' : poch) + P.urgent + P.msg + P.disc + P.qst + (urgent ? poch : '') + '</div>' : '') +
       '<div class="dk-col">' + c1 + P.login + P.install + '</div><div class="dk-col">' + c2 + '</div></div>' + P.partners + signature + '</main>';
   }
   var corps = P.presence + auto;
@@ -761,6 +761,51 @@ function carteArenaAccueil() {
     lignesSeance +
     '<span class="small" style="font-weight:700">Classement et programme →</span></a>';
 }
+// ---------- Pochettes à ouvrir (08/12) : chaque nouvelle carte attend fermée sur l'accueil ----------
+function pochetteMini() { return '<span class="poch-m" aria-hidden="true"><img src="logo.png" alt=""><i>CLOC\'ARENA</i></span>'; }
+function cartePochettesAccueil() {
+  var l = S.user ? (S.poch || []) : []; if (!l.length) return '';
+  return '<section class="poch-acc">' + l.map(function (j) {
+    var n = j.cartes.length;
+    return '<button type="button" class="poch-l" data-poch="' + esc(j.personne_id) + '">' + pochetteMini() +
+      '<span class="poch-t"><b>' + (n > 1 ? n + ' pochettes attendent ' : 'Une pochette attend ') + esc(j.prenom) + '</b><span>' + (n > 1 ? 'Ses nouvelles cartes CLOC\'ARENA sont dedans.' : 'Sa carte CLOC\'ARENA est dedans.') + '</span><em>Ouvrir</em></span></button>';
+  }).join('') + '</section>';
+}
+function lierPochettes() { tousLes('[data-poch]').forEach(function (b) { b.onclick = function () { ouvrirPochette(b.dataset.poch); }; }); }
+var POCHETTE_JS = null;
+function chargerPochetteJs() {
+  if (!POCHETTE_JS) POCHETTE_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'pochette.js?v=202612081500'; sc.onload = ok; sc.onerror = function () { POCHETTE_JS = null; ko(); }; document.head.appendChild(sc); });
+  return POCHETTE_JS;
+}
+function pochettesDe(id) { var j = (S.poch || []).filter(function (x) { return x.personne_id === id; })[0]; return j ? j.cartes : []; }
+// ouvre la première pochette du joueur (ou celle demandée) : elle s'affiche tout de suite, la carte se dessine pendant ce temps
+function ouvrirPochette(id, carte) {
+  var l = pochettesDe(id), x = carte ? l.filter(function (c) { return c.carte === carte; })[0] : l[0]; if (!x) return;
+  var d, c, pe = null, j = S.poch.filter(function (y) { return y.personne_id === id; })[0];
+  var recto = Promise.all([q(sb.rpc('arena_cartes_joueur', { p: id })), q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }), chargerCartesJs()]).then(function (r) {
+    d = r[0]; c = window.cartesListe(d).filter(function (y) { return y.cle === x.carte; })[0]; if (!c) throw new Error('carte absente');
+    if (S.apercu) d.famille = true;
+    pe = (r[1] || []).filter(function (y) { return y.carte === c.cle; })[0] || null;
+    return photoCarte(pe && pe.photo_path).then(function (ph) { return window.carteApercu(d, c, pe, ph); });
+  });
+  chargerPochetteJs().then(function () {
+    window.POCHETTE.ouvrir({
+      palier: x.palier, titre: x.titre || '', alt: 'Carte de ' + j.prenom, pour: j.prenom, recto: recto, verso: chargerCartesJs().then(function () { return window.carteVerso(x.palier); }), fermee: true,
+      ouverte: function () {
+        if (S.apercu) return; // aperçu de la direction : la pochette reste fermée pour la famille
+        j.cartes = j.cartes.filter(function (y) { return y !== x; }); S.poch = S.poch.filter(function (y) { return y.cartes.length; });
+        q(sb.rpc('arena_pochette_ouvrir', { p: id, p_cle: x.cle })).catch(function () { }); // sans réseau : elle reviendra simplement à la prochaine ouverture de l'appli
+      },
+      actions: function () {
+        var s = S.apercu ? null : pochettesDe(id)[0];
+        return [s ? { t: 'Ouvrir la suivante', principal: true, f: function () { ouvrirPochette(id, s.carte); } } : null,
+          { t: 'La commander', principal: !s, f: function () { studioCarte(id, d, c, pe, function (n, commande) { if ($('jr-cartes')) blocCartes(id); }); } }].filter(Boolean);
+      },
+      erreur: function () { toast('Carte indisponible pour le moment, réessaie'); },
+      fini: function (vue) { if (!vue) return; if ($('jr-cartes')) blocCartes(id); else if (tousLes('.poch-acc').length) render(); }
+    });
+  }).catch(function () { toast('Ouverture impossible, vérifie ta connexion'); });
+}
 // ---------- Jeux à la une (One Point Slam…) : la carte apparaît à l'heure d'ouverture choisie par le club ----------
 var JEUX_UNE_T = null;
 function chargerJeuxUne() {
@@ -789,7 +834,7 @@ function chargerJeuxUne() {
   clearTimeout(JEUX_UNE_T); JEUX_UNE_T = setTimeout(chargerJeuxUne, 60000);
 }
 function lierAccueilAide() {
-  chargerJeuxUne();
+  chargerJeuxUne(); lierPochettes();
   Array.prototype.forEach.call(document.querySelectorAll('[data-guide]'), function (b) { b.onclick = function () { ouvrirGuide(0); }; });
   Array.prototype.forEach.call(document.querySelectorAll('[data-identite]'), function (b) { b.onclick = function () { modale(formIdentite(false), function () { lierIdentite(function () { fermerModale(); render(); }); }); }; });
   if ($('inst-masq')) $('inst-masq').onclick = function () { localStorageSet('cloca-install-masque', '1'); render(); };
@@ -1517,7 +1562,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081300'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081500'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1556,9 +1601,10 @@ function blocCartes(id, ouvrir) {
     return chargerCartesJs().then(function () {
       var l = window.cartesListe(d); if (!l.length) return;
       zone.hidden = false;
+      var pf = d.famille ? pochettesDe(id) : [], fermee = function (c) { return pf.some(function (x) { return x.carte === c.cle; }); };
       zone.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">' + (d.famille ? 'Ses cartes' : 'Cartes') + ' · ' + l.length + '</span><span class="mut xs">Aperçus</span></div>' +
         '<div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">' + l.map(function (c, i) {
-          return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden"><img alt="" style="width:100%;height:100%;display:none"></span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + esc(c.titre) + '</span></button>';
+          return '<button type="button" data-jcarte="' + i + '" style="flex:0 0 auto;width:110px;border:0;background:none;padding:0;text-align:center;cursor:pointer"><span class="jc-v' + (fermee(c) ? '' : ' jc-b') + '" style="display:block;width:110px;height:154px;border-radius:8px;background:var(--soft);overflow:hidden">' + (fermee(c) ? pochetteMini() : '<img alt="" style="width:100%;height:100%;display:none">') + '</span><span class="xs" style="display:block;margin-top:4px;line-height:1.2">' + (fermee(c) ? '<b>À ouvrir</b>' : esc(c.titre)) + '</span></button>';
         }).join('') + '</div>' +
         (cmds.length ? '<div class="stack" style="gap:6px">' + cmds.map(function (c) {
           var aPayer = !c.paye && +c.total > 0 && c.detail_prix && c.detail_prix.complet && !c.commande_id;
@@ -1568,24 +1614,30 @@ function blocCartes(id, ouvrir) {
               (aPayer ? '<button class="btn sm" data-jpayer="' + c.id + '">Payer en ligne (' + String((+c.total).toFixed(2)).replace('.', ',') + ' €)</button>' : '') +
               (!c.paye && c.statut === 'nouvelle' ? '<button class="btn sm ghost" data-jannul="' + c.id + '">Modifier ou retirer</button>' : '') + '</div>' : '') + '</div>';
         }).join('') + '<span class="mut xs">' + (cmds.some(function (c) { return !c.paye && +c.total > 0; }) ? '<b>Ta commande est fabriquée dès que le paiement est fait</b> : en ligne avec HelloAsso (sa contribution est facultative) ou au club house.' : 'Commande payée : le club s\'en occupe.') + '</span></div>' : '') +
-        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la personnaliser (photo, fond, stats), puis ' + (panierOuvert() ? 'ajoute-la à ton panier' : 'envoie ta commande au club') + '. Sans commande, la personnalisation s\'efface au bout de 7 jours.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
+        '<span class="mut xs">' + (d.famille ? 'Touche une carte pour la voir briller et la personnaliser (photo, fond, stats), puis ' + (panierOuvert() ? 'ajoute-la à ton panier' : 'envoie ta commande au club') + '. Sans commande, la personnalisation s\'efface au bout de 7 jours.' : 'Collection CLOC\'ARENA du joueur.') + '</span>';
       if (d.famille) zone.insertAdjacentHTML('beforeend', '<div id="jr-coachs" class="stack" style="gap:8px" hidden></div>');
       var urls = [];
       var dessinerVignette = function (c, i) {
         var pe = persos[c.cle] || null;
         return photoCarte(pe && pe.photo_path).then(function (ph) { return window.carteApercu(d, c, pe, ph); })
-          .then(function (u) { urls[i] = u; var im = zone.querySelector('[data-jcarte="' + i + '"] img'); if (im) { im.src = u; im.style.display = 'block'; } })
-          .catch(function (e) { urls[i] = false; var sp = zone.querySelector('[data-jcarte="' + i + '"] span'); if (sp) sp.innerHTML = '<span class="mut xs" style="display:block;padding-top:60px">Aperçu indisponible</span>'; if (window.console) console.warn('carte', e); });
+          .then(function (u) { urls[i] = u; if (fermee(c)) return; var im = zone.querySelector('[data-jcarte="' + i + '"] img'); if (im) { im.src = u; im.style.display = 'block'; } })
+          .catch(function (e) { urls[i] = false; if (fermee(c)) return; var sp = zone.querySelector('[data-jcarte="' + i + '"] span'); if (sp) sp.innerHTML = '<span class="mut xs" style="display:block;padding-top:60px">Aperçu indisponible</span>'; if (window.console) console.warn('carte', e); });
       };
       l.forEach(dessinerVignette);
       tousLes('[data-jcarte]', zone).forEach(function (b) {
         b.onclick = function () {
           var i = +b.dataset.jcarte, c = l[i];
+          if (fermee(c)) return ouvrirPochette(id, c.cle);
           if (urls[i] === undefined) return toast('Aperçu en cours de chargement…');
-          if (d.famille && urls[i] === false) { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); return; }
+          var studio = function () { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); };
+          if (d.famille && urls[i] === false) return studio();
           if (!urls[i]) return toast('Aperçu indisponible pour le moment');
-          if (d.famille) { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); return; }
-          modale('<div class="stack" style="gap:10px;align-items:center"><b>' + esc(c.titre) + '</b><img src="' + urls[i] + '" alt="" style="width:220px;max-width:100%;border-radius:10px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none"><span class="mut xs" style="text-align:center">Aperçu de la carte. La version imprimée est plus nette.</span></div>');
+          var pal = c.type === 'palier' ? d.palier : 'evenement';
+          // la carte brillante ; si elle ne peut pas s'afficher, on garde l'accès au studio
+          chargerPochetteJs().then(function () {
+            window.POCHETTE.ouvrir({ palier: pal, titre: c.titre, alt: c.titre + ' de ' + (d.prenom || ''), pour: d.prenom, recto: urls[i], verso: window.carteVerso(pal), fermee: false, revoir: !!d.famille,
+              actions: d.famille ? [{ t: 'Personnaliser et commander', principal: true, f: studio }] : [], legende: 'Aperçu de la carte. La version imprimée est plus nette.', erreur: function () { if (d.famille) studio(); } });
+          }).catch(function () { if (d.famille) studio(); else toast('Carte indisponible, vérifie ta connexion'); });
         };
       });
       tousLes('[data-jpayer]', zone).forEach(function (b) {
@@ -3092,7 +3144,7 @@ function pageProfil() {
 }
 function apercu(foyer, nom) {
   S.apercu = foyer ? { foyer: foyer, nom: nom } : null; S.sel = 'all'; S.agTab = null; AG = null;
-  chargerUtilisateur().then(chargerAgenda).then(chargerMessages).then(chargerNotifs).then(function () { toast(foyer ? 'Aperçu : ' + nom : 'Retour à ton compte'); go('#/accueil'); render(); });
+  chargerUtilisateur().then(chargerAgenda).then(chargerMessages).then(chargerNotifs).then(chargerPochettes).then(function () { toast(foyer ? 'Aperçu : ' + nom : 'Retour à ton compte'); go('#/accueil'); render(); });
 }
 function lierApercu() {
   if (!$('ap-q')) return;
@@ -5929,17 +5981,24 @@ var Pan = window.PANIER && sb ? window.PANIER({ S: S, sb: sb, q: q, esc: esc, ic
 var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink, panier: Pan }) : null;
 function panierOuvert() { return !!(Pan && Pan.ouvert()); }
 function chargerBoutique() { return Btq ? Btq.charger() : Promise.resolve(); }
+// Pochettes CLOC'ARENA pas encore ouvertes par les joueurs du compte
+function chargerPochettes() {
+  S.poch = [];
+  var ids = (S.pers || []).map(function (p) { return p.id; });
+  if (!S.user || !ids.length) return Promise.resolve();
+  return q(sb.rpc('arena_pochettes', { p_ids: ids })).then(function (l) { S.poch = l || []; }).catch(function () { });
+}
 function demarrer() {
   if (!sb) { $('app').innerHTML = '<main><section class="card empty">Connexion au club impossible pour le moment. Vérifie ta connexion internet.</section></main>'; return; }
   sb.auth.getSession().then(function (r) {
     S.user = r.data && r.data.session ? r.data.session.user : null;
     return Promise.all([chargerPublic(), chargerUtilisateur()]);
-  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique()]); })
+  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
     .then(render).catch(render);
   sb.auth.onAuthStateChange(function (ev, session) {
     if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) {
       S.user = session.user;
-      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
+      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
     }
   });
 }

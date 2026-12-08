@@ -1403,6 +1403,19 @@ function rendreCarte(d, carte, perso, photo, hd) {
   });
   return fileApercu;
 }
+// dos de la carte en petit format, pour la carte qui se retourne dans l'appli (pochette.js)
+var VERSOS = {};
+window.carteVerso = function (palier) {
+  var k = infoPalier(palier).id;
+  if (!VERSOS[k]) {
+    VERSOS[k] = dessinerVerso(document.createElement('canvas'), k, { coachOn: false }).then(function (t) {
+      var v = document.createElement('canvas'); v.width = 440; v.height = Math.round(440 * H / W);
+      var c = v.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(t, 0, 0, v.width, v.height); t.width = t.height = 1;
+      return v.toDataURL('image/jpeg', 0.8);
+    }).catch(function (e) { delete VERSOS[k]; throw e; });
+  }
+  return VERSOS[k];
+};
 window.carteApercu = function (d, carte, perso, photo) { return rendreCarte(d, carte, perso, photo, false); };
 // carte coach de référence (row : arena_cartes_coachs_vente) : aperçu filigrané pour l'appli, HD pour l'impression
 function sCoach(r) {

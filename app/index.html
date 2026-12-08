@@ -532,6 +532,18 @@ button.javatar{cursor:pointer}
 .btq-ph{height:300px;border-radius:18px;background:var(--soft);color:var(--mut);display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.btq-ph::-webkit-scrollbar{display:none}.btq-ph>svg{margin:auto}.btq-ph img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center}.btq-ph.nuit img{padding:14px}
 .btq-ti{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.btq-ti .disp{font-size:30px;line-height:1.05}.btq-ti span{white-space:nowrap}
 .btq-o{min-height:60px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}.btq-o.on{border:2px solid var(--ac)}
+.poch-acc{display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:radial-gradient(70% 130% at 14% 50%,#2f7fd8aa,transparent),linear-gradient(120deg,#0d2a49,#071426)}
+.poch-l{display:flex;align-items:center;gap:16px;width:100%;padding:14px 16px;border:0;background:none;color:#fff;font:inherit;text-align:left;cursor:pointer}.poch-l+.poch-l{border-top:1px solid #ffffff24}.poch-l:focus-visible{outline:3px solid var(--ac);outline-offset:-3px}
+.poch-l .poch-m i{font-size:11px}.dk-top .poch-acc{grid-column:1/-1}.poch-l .poch-m{width:74px;height:104px;flex:none;animation:poch 3.4s ease-in-out infinite}
+.poch-t{display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0}.poch-t b{font:italic 800 25px/1 var(--disp);overflow-wrap:anywhere}.poch-t span{font-size:14px;color:#c8d8e8}.poch-t em{font-style:normal;font-weight:600;font-size:14px;background:#fff;color:#071426;border-radius:12px;padding:9px 18px;margin-top:6px}
+.poch-m{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;width:100%;height:100%;overflow:hidden;background:radial-gradient(80% 42% at 50% 42%,#2f7fd8,transparent),linear-gradient(160deg,#12375f,#08192e 52%,#143b66);box-shadow:0 8px 18px #0007}
+.poch-m::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0000,#0000),repeating-linear-gradient(90deg,#ffffff38 0 2px,#0004 2px 5px) top/100% 7% no-repeat,repeating-linear-gradient(90deg,#ffffff38 0 2px,#0004 2px 5px) bottom/100% 7% no-repeat}
+.poch-m::after,.jc-b::after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,#0000 38%,#ffffff6e 50%,#0000 62%);transform:translateX(-110%);animation:poch-r 3.4s ease-in-out infinite;pointer-events:none}
+.poch-m img{width:52%;border-radius:50%}.poch-m i{font:italic 800 13px/1 var(--disp);color:#fff;letter-spacing:.01em}
+.jc-v{position:relative}
+@keyframes poch{0%,62%,100%{transform:none}68%{transform:rotate(-5deg)}74%{transform:rotate(5deg)}80%{transform:rotate(-4deg)}86%{transform:rotate(3deg)}92%{transform:rotate(-1deg)}}
+@keyframes poch-r{0%,30%{transform:translateX(-110%)}62%,100%{transform:translateX(110%)}}
+@media(prefers-reduced-motion:reduce){.poch-l .poch-m,.poch-m::after,.jc-b::after{animation:none}}
 </style>
 </head>
 <body>
@@ -545,6 +557,6 @@ button.javatar{cursor:pointer}
 <script src="gestion/defi.js?v=202612021200"></script>
 <script src="panier.js?v=202612081400"></script>
 <script src="boutique.js?v=202612081400"></script>
-<script src="app.js?v=202612081400"></script>
+<script src="app.js?v=202612081500"></script>
 </body>
 </html>
