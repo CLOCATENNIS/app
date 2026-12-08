@@ -627,7 +627,7 @@ function arCartesPage(box, cmd) {
       '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">' +
       '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
-      '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image HD</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button></div>' +
+      '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image HD</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button><button class="btn sm ghost" id="ca-ouv">Voir l\'ouverture</button></div>' +
       '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche recto verso (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
       '<div class="card stack" style="flex:1 1 320px">' +
       '<div id="ca-palf"><div class="sect">Palier de la carte</div>' +
@@ -1273,7 +1273,7 @@ function arCartesPage(box, cmd) {
       $('ca-palf').style.display = C.mode === 'carte' ? '' : 'none'; $('ca-versof').style.display = verso ? '' : 'none'; $('ca-commun').style.display = verso ? 'none' : '';
       var sansPhoto = mag && !PHOTO_MAG; $('ca-aide').style.display = verso || sansPhoto ? 'none' : '';
       $('ca-photoz').style.display = sansPhoto ? 'none' : ''; $('ca-fondaide').style.display = sansPhoto ? 'none' : '';
-      $('ca-pdf').textContent = mag ? 'PDF à imprimer' : verso ? 'PDF verso' : 'PDF carte';
+      $('ca-ouv').style.display = C.mode === 'carte' ? '' : 'none'; $('ca-pdf').textContent = mag ? 'PDF à imprimer' : verso ? 'PDF verso' : 'PDF carte';
       $('ca-zoom').value = C.zoom; majPhoto();
     };
     all('[data-camode]', box).forEach(function (b) {
@@ -1325,6 +1325,16 @@ function arCartesPage(box, cmd) {
         if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: C.mode === 'mag' ? 'CLOC\'ARENA MAG' : 'Carte CLOC\'ARENA Tweener' }).catch(function () { });
         telecharger(f, f.name); toast('Partage indisponible ici : image téléchargée');
       });
+    };
+    // démonstration : l'ouverture de pochette comme dans l'appli, avec la carte affichée (rien n'est enregistré)
+    $('ca-ouv').onclick = function () {
+      var petit = function (t) { var v = document.createElement('canvas'); v.width = 640; v.height = Math.round(640 * H / W); var c = v.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(t, 0, 0, v.width, v.height); return v.toDataURL('image/jpeg', 0.88); };
+      var pal = S.palier || 'commune', titre = pal === 'evenement' ? S.ruban : '', pour = joliPrenom(S.prenom || '');
+      var pret = window.POCHETTE ? Promise.resolve() : new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = '../pochette.js?v=202612081600'; sc.onload = ok; sc.onerror = ko; document.head.appendChild(sc); });
+      pret.then(function () {
+        window.POCHETTE.ouvrir({ palier: pal, titre: titre, pour: pour, alt: 'Carte de ' + pour, logo: '../logo.png', fermee: true, legende: 'Démonstration : rien n\'est enregistré.',
+          recto: dessiner(document.createElement('canvas')).then(petit), verso: dessinerVerso(document.createElement('canvas'), pal).then(petit), erreur: function () { toast('Carte indisponible'); } });
+      }).catch(function () { toast('Ouverture impossible'); });
     };
     // la carte et son verso (avec le mot du coach s'il est rempli dans l'onglet Verso) vont ensemble sur la planche
     $('ca-add').onclick = function () {
@@ -1393,8 +1403,8 @@ function rendreCarte(d, carte, perso, photo, hd) {
     }
     var t = document.createElement('canvas');
     return dessiner(t).then(function (t) {
-      if (hd) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
-      filigrane(t.getContext('2d'));
+      if (hd === true) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
+      if (hd !== 'net') filigrane(t.getContext('2d'));
       var v = document.createElement('canvas'); v.width = 440; v.height = Math.round(440 * H / W);
       var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
       t.width = t.height = 1; // la version HD n'est pas gardée
@@ -1416,7 +1426,8 @@ window.carteVerso = function (palier) {
   }
   return VERSOS[k];
 };
-window.carteApercu = function (d, carte, perso, photo) { return rendreCarte(d, carte, perso, photo, false); };
+// net : petit format sans filigrane, seulement pour l'ouverture de pochette et la carte brillante (décision du 08/12, 12h11) ; le studio garde le filigrane
+window.carteApercu = function (d, carte, perso, photo, net) { return rendreCarte(d, carte, perso, photo, net ? 'net' : false); };
 // carte coach de référence (row : arena_cartes_coachs_vente) : aperçu filigrané pour l'appli, HD pour l'impression
 function sCoach(r) {
   return { coach: true, prenom: r.prenom || '', nom: r.nom || '', niveau: NIV.indexOf(r.niveau) >= 0 ? r.niveau : 'Violet', sexe: r.sexe === 'F' ? 'F' : 'M', palier: r.palier || 'or',
@@ -1428,8 +1439,8 @@ function rendreCoach(r, photo, hd) {
     S = sCoach(r); C.photo = photo || null; C.fond = r.fond === null || r.fond === undefined ? 'arene' : r.fond; C.teinte = true; C.zoom = +r.zoom || 1; C.dx = +r.dx || 0; C.dy = +r.dy || 0;
     var t = document.createElement('canvas');
     return dessiner(t).then(function (t) {
-      if (hd) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
-      filigrane(t.getContext('2d'));
+      if (hd === true) { var u = t.toDataURL('image/jpeg', 0.95); t.width = t.height = 1; return u; }
+      if (hd !== 'net') filigrane(t.getContext('2d'));
       var v = document.createElement('canvas'); v.width = 440; v.height = Math.round(440 * H / W);
       var vc = v.getContext('2d'); vc.imageSmoothingQuality = 'high'; vc.drawImage(t, 0, 0, v.width, v.height);
       t.width = t.height = 1;
@@ -1438,7 +1449,7 @@ function rendreCoach(r, photo, hd) {
   });
   return fileApercu;
 }
-window.carteCoachApercu = function (r, photo) { return rendreCoach(r, photo, false); };
+window.carteCoachApercu = function (r, photo, net) { return rendreCoach(r, photo, net ? 'net' : false); };
 // aperçu de l'affiche « CLOC'ARENA MAG » pour le studio des familles (petit, filigrané) — demande du 07/12, 18h58
 window.magApercu = function (d) {
   fileApercu = fileApercu.catch(function () { }).then(function () {

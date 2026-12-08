@@ -761,20 +761,20 @@ function carteArenaAccueil() {
     lignesSeance +
     '<span class="small" style="font-weight:700">Classement et programme →</span></a>';
 }
-// ---------- Pochettes à ouvrir (08/12) : chaque nouvelle carte attend fermée sur l'accueil ----------
+// ---------- Pochettes à ouvrir (08/12) : chaque nouvelle carte attend fermée sur l'accueil, une ouverture par compte relié au joueur ----------
 function pochetteMini() { return '<span class="poch-m" aria-hidden="true"><img src="logo.png" alt=""><i>CLOC\'ARENA</i></span>'; }
 function cartePochettesAccueil() {
   var l = S.user ? (S.poch || []) : []; if (!l.length) return '';
   return '<section class="poch-acc">' + l.map(function (j) {
-    var n = j.cartes.length;
+    var n = j.cartes.length, moi = !S.apercu && (j.moi || (S.compte && S.compte.personne_id === j.personne_id)), coach = j.cartes[0].carte === 'coach'; // moi : le joueur ou le coach sur son propre compte
     return '<button type="button" class="poch-l" data-poch="' + esc(j.personne_id) + '">' + pochetteMini() +
-      '<span class="poch-t"><b>' + (n > 1 ? n + ' pochettes attendent ' : 'Une pochette attend ') + esc(j.prenom) + '</b><span>' + (n > 1 ? 'Ses nouvelles cartes CLOC\'ARENA sont dedans.' : 'Sa carte CLOC\'ARENA est dedans.') + '</span><em>Ouvrir</em></span></button>';
+      '<span class="poch-t"><b>' + (moi ? (n > 1 ? n + ' pochettes t\'attendent' : 'Une pochette t\'attend') : (n > 1 ? n + ' pochettes attendent ' : 'Une pochette attend ') + esc(j.prenom)) + '</b><span>' + (n > 1 ? (moi ? 'Tes' : 'Ses') + ' nouvelles cartes CLOC\'ARENA sont dedans.' : (moi ? 'Ta' : 'Sa') + ' carte ' + (coach ? 'coach ' : '') + 'CLOC\'ARENA est dedans.') + '</span><em>Ouvrir</em></span></button>';
   }).join('') + '</section>';
 }
 function lierPochettes() { tousLes('[data-poch]').forEach(function (b) { b.onclick = function () { ouvrirPochette(b.dataset.poch); }; }); }
 var POCHETTE_JS = null;
 function chargerPochetteJs() {
-  if (!POCHETTE_JS) POCHETTE_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'pochette.js?v=202612081500'; sc.onload = ok; sc.onerror = function () { POCHETTE_JS = null; ko(); }; document.head.appendChild(sc); });
+  if (!POCHETTE_JS) POCHETTE_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'pochette.js?v=202612081600'; sc.onload = ok; sc.onerror = function () { POCHETTE_JS = null; ko(); }; document.head.appendChild(sc); });
   return POCHETTE_JS;
 }
 function pochettesDe(id) { var j = (S.poch || []).filter(function (x) { return x.personne_id === id; })[0]; return j ? j.cartes : []; }
@@ -782,11 +782,15 @@ function pochettesDe(id) { var j = (S.poch || []).filter(function (x) { return x
 function ouvrirPochette(id, carte) {
   var l = pochettesDe(id), x = carte ? l.filter(function (c) { return c.carte === carte; })[0] : l[0]; if (!x) return;
   var d, c, pe = null, j = S.poch.filter(function (y) { return y.personne_id === id; })[0];
-  var recto = Promise.all([q(sb.rpc('arena_cartes_joueur', { p: id })), q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }), chargerCartesJs()]).then(function (r) {
+  var coach = x.carte === 'coach';
+  var recto = coach ? Promise.all([q(sb.rpc('arena_cartes_coachs_vente')), chargerCartesJs()]).then(function (r) {
+    var k = (r[0] || []).filter(function (y) { return y.personne_id === id; })[0]; if (!k) throw new Error('carte absente');
+    return photoCarte(k.photo_path).then(function (ph) { return window.carteCoachApercu(k, ph, true); });
+  }) : Promise.all([q(sb.rpc('arena_cartes_joueur', { p: id })), q(sb.from('arena_cartes_perso').select('*').eq('personne_id', id)).catch(function () { return []; }), chargerCartesJs()]).then(function (r) {
     d = r[0]; c = window.cartesListe(d).filter(function (y) { return y.cle === x.carte; })[0]; if (!c) throw new Error('carte absente');
     if (S.apercu) d.famille = true;
     pe = (r[1] || []).filter(function (y) { return y.carte === c.cle; })[0] || null;
-    return photoCarte(pe && pe.photo_path).then(function (ph) { return window.carteApercu(d, c, pe, ph); });
+    return photoCarte(pe && pe.photo_path).then(function (ph) { return window.carteApercu(d, c, pe, ph, true); });
   });
   chargerPochetteJs().then(function () {
     window.POCHETTE.ouvrir({
@@ -799,7 +803,7 @@ function ouvrirPochette(id, carte) {
       actions: function () {
         var s = S.apercu ? null : pochettesDe(id)[0];
         return [s ? { t: 'Ouvrir la suivante', principal: true, f: function () { ouvrirPochette(id, s.carte); } } : null,
-          { t: 'La commander', principal: !s, f: function () { studioCarte(id, d, c, pe, function (n, commande) { if ($('jr-cartes')) blocCartes(id); }); } }].filter(Boolean);
+          coach ? null : { t: 'La commander', principal: !s, f: function () { studioCarte(id, d, c, pe, function (n, commande) { if ($('jr-cartes')) blocCartes(id); }); } }].filter(Boolean);
       },
       erreur: function () { toast('Carte indisponible pour le moment, réessaie'); },
       fini: function (vue) { if (!vue) return; if ($('jr-cartes')) blocCartes(id); else if (tousLes('.poch-acc').length) render(); }
@@ -1562,7 +1566,7 @@ var CARTES_JS = null;
 function chargerCartesJs() {
   if (CARTES_JS) return CARTES_JS;
   window.CARTES_BASE = 'gestion/';
-  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081500'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
+  CARTES_JS = new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'gestion/cartes.js?v=202612081600'; sc.onload = ok; sc.onerror = function () { CARTES_JS = null; ko(); }; document.head.appendChild(sc); });
   return CARTES_JS;
 }
 // photos des cartes : bucket privé « cartes », chargées en blob (pas de souci de canvas « tainted »)
@@ -1632,10 +1636,11 @@ function blocCartes(id, ouvrir) {
           var studio = function () { studioCarte(id, d, c, persos[c.cle] || null, function (pe, commande) { persos[c.cle] = pe; dessinerVignette(c, i); if (commande) blocCartes(id); }); };
           if (d.famille && urls[i] === false) return studio();
           if (!urls[i]) return toast('Aperçu indisponible pour le moment');
-          var pal = c.type === 'palier' ? d.palier : 'evenement';
+          var pal = c.type === 'palier' ? d.palier : 'evenement', pn = persos[c.cle] || null;
+          var net = d.famille ? photoCarte(pn && pn.photo_path).then(function (ph) { return window.carteApercu(d, c, pn, ph, true); }) : null; // sans filigrane en grand pour la famille
           // la carte brillante ; si elle ne peut pas s'afficher, on garde l'accès au studio
           chargerPochetteJs().then(function () {
-            window.POCHETTE.ouvrir({ palier: pal, titre: c.titre, alt: c.titre + ' de ' + (d.prenom || ''), pour: d.prenom, recto: urls[i], verso: window.carteVerso(pal), fermee: false, revoir: !!d.famille,
+            window.POCHETTE.ouvrir({ palier: pal, titre: c.titre, alt: c.titre + ' de ' + (d.prenom || ''), pour: d.prenom, recto: d.famille ? net : urls[i], verso: window.carteVerso(pal), fermee: false, revoir: !!d.famille,
               actions: d.famille ? [{ t: 'Personnaliser et commander', principal: true, f: studio }] : [], legende: 'Aperçu de la carte. La version imprimée est plus nette.', erreur: function () { if (d.famille) studio(); } });
           }).catch(function () { if (d.famille) studio(); else toast('Carte indisponible, vérifie ta connexion'); });
         };
@@ -1762,7 +1767,15 @@ function cartesCoachs(pid, z, fini) {
         });
     };
     $('jc-cmd').onclick = function () { ouvrir(); };
-    tousLes('[data-jcoach]', z).forEach(function (b) { b.onclick = function () { ouvrir(+b.dataset.jcoach); }; });
+    tousLes('[data-jcoach]', z).forEach(function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.jcoach, r = l[i]; if (!urls[i]) return ouvrir(i);
+        chargerPochetteJs().then(function () {
+          window.POCHETTE.ouvrir({ palier: r.palier || 'or', titre: 'Carte coach', alt: 'Carte coach de ' + r.prenom, pour: r.prenom, recto: urls[i], verso: window.carteVerso(r.palier || 'or'), fermee: false, revoir: false,
+            actions: [{ t: 'Commander', principal: true, f: function () { ouvrir(i); } }], legende: 'Aperçu de la carte. La version imprimée est plus nette.', erreur: function () { ouvrir(i); } });
+        }).catch(function () { ouvrir(i); });
+      };
+    });
   }).catch(function () { });
 }
 // retour de la page de paiement HelloAsso : ?paiement=ok|attente|annule
@@ -4492,6 +4505,7 @@ function pageCoach() {
     : '<div class="darkhead"><div class="wrap">' + backLink('#/gestion', 'Mes espaces', true) + '<div class="kicker" style="margin-top:8px">ESPACE COACH' + (nc ? ' · ' + esc(nc.toUpperCase()) : '') + '</div><h1>Mon espace coach</h1>' +
     '<div class="cases">' + tabs.map(function (t) { return '<button data-cot="' + t[0] + '" class="' + (CO.tab === t[0] ? 'on' : '') + '">' + ic(t[2], 20) + '<span>' + t[1] + '</span></button>'; }).join('') + '</div></div></div><main id="co-main">';
   if (CO.tab === 'jour') {
+    h += cartePochettesAccueil(); // un coach arrive ici, pas sur l'accueil
     var j = new Date(); j.setHours(12, 0, 0, 0); j.setDate(j.getDate() + CO.jour);
     var c = coursDuJour(j), ev = evtsDuCoach(debutJour(j), new Date(debutJour(j).getTime() + 864e5));
     h += '<div style="display:flex;justify-content:space-between;align-items:center"><button class="back" id="cj-p" style="width:44px;justify-content:center" aria-label="Jour précédent">' + ic('back', 20) + '</button><b>' + (CO.jour === 0 ? 'Aujourd\'hui' : CO.jour === 1 ? 'Demain' : CO.jour === -1 ? 'Hier' : '') + ' ' + esc(fmtJour(j)) + '</b><button class="back" id="cj-n" style="width:44px;justify-content:center;transform:scaleX(-1)" aria-label="Jour suivant">' + ic('back', 20) + '</button></div>';
@@ -4523,6 +4537,7 @@ function pageCoach() {
   setTimeout(function () {
     Array.prototype.forEach.call(document.querySelectorAll('[data-cot]'), function (b) { b.onclick = function () { CO.tab = b.dataset.cot; go('#/coach/' + b.dataset.cot); }; });
     if ($('cj-p')) { $('cj-p').onclick = function () { CO.jour--; render(); }; $('cj-n').onclick = function () { CO.jour++; render(); }; }
+    lierPochettes();
     if (CO.tab === 'missions') remplirMissions();
     if (CO.tab === 'equipes') eqListe();
     remplirComptesEvt();
@@ -5985,7 +6000,7 @@ function chargerBoutique() { return Btq ? Btq.charger() : Promise.resolve(); }
 function chargerPochettes() {
   S.poch = [];
   var ids = (S.pers || []).map(function (p) { return p.id; });
-  if (!S.user || !ids.length) return Promise.resolve();
+  if (!S.user || (S.apercu && !ids.length)) return Promise.resolve(); // sans fiche reliée (compte du club) : la base cherche sa carte coach
   return q(sb.rpc('arena_pochettes', { p_ids: ids })).then(function (l) { S.poch = l || []; }).catch(function () { });
 }
 function demarrer() {
