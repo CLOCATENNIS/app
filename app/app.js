@@ -82,6 +82,7 @@ var IC = {
   // discussion éphémère : cercle en pointillés avec une aiguille
   eph: '<path d="M12 3a9 9 0 1 1-9 9"/><path d="M3.6 8.5h.01M5.6 5.6h.01M8.5 3.6h.01" stroke-width="2.6"/><path d="M12 7.5V12l3 2"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
+  bag: '<path d="M5 8h14l1 13H4L5 8z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/>', loupe: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/>',
   sortie: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'
 };
 function ic(n, size, color) {
@@ -359,7 +360,7 @@ function nomAffiche() {
 // ---------- Accueil ----------
 
 // ---------- Accueil réglable depuis la gestion (Communication → Accueil de l'appli) ----------
-var ACC_BLOCS = [['presence', 'Présence au club'], ['une', 'Annonces à la une'], ['rdv', 'Prochain rendez-vous'], ['arena', 'Mon CLOC\'ARENA'], ['fete', 'Fête à la une'], ['actu', 'Dernière actu'], ['tiles', 'Raccourcis'], ['reseaux', 'Réseaux sociaux'], ['partners', 'Partenaires']];
+var ACC_BLOCS = [['presence', 'Présence au club'], ['une', 'Annonces à la une'], ['rdv', 'Prochain rendez-vous'], ['arena', 'Mon CLOC\'ARENA'], ['fete', 'Fête à la une'], ['actu', 'Dernière actu'], ['tiles', 'Raccourcis'], ['boutique', 'Boutique'], ['reseaux', 'Réseaux sociaux'], ['partners', 'Partenaires']];
 var ACC_TUILES = {
   double: ['Double interne', 'trophy', '#/double'], inscriptions: ['Inscriptions', 'check', '#/inscriptions'], reserver: ['Réserver un court', 'cal', ''],
   cordage: ['Cordage', 'racket', '#/cordage'], arena: ['CLOC\'ARENA', 'trophy', '#/arena'], agenda: ['Mon agenda', 'cal', '#/agenda'],
@@ -376,7 +377,7 @@ var ACC_DEF = {
 function accueilCfg() {
   var c = (S.reglages && S.reglages.accueil) || {}, d = ACC_DEF;
   var blocs = Array.isArray(c.blocs) ? c.blocs.filter(function (b) { return b && ACC_BLOCS.some(function (x) { return x[0] === b.k; }); }) : [];
-  ACC_BLOCS.forEach(function (x) { if (!blocs.some(function (b) { return b.k === x[0]; })) { if (x[0] === 'une') blocs.unshift({ k: 'une', on: true }); else blocs.push({ k: x[0], on: true }); } }); // un bloc ajouté plus tard apparaît par défaut (les annonces à la une en haut)
+  ACC_BLOCS.forEach(function (x) { if (!blocs.some(function (b) { return b.k === x[0]; })) { if (x[0] === 'une') blocs.unshift({ k: 'une', on: true }); else if (x[0] === 'boutique') { var ir = blocs.map(function (b) { return b.k; }).indexOf('reseaux'); blocs.splice(ir < 0 ? blocs.length : ir, 0, { k: 'boutique', on: true }); } else blocs.push({ k: x[0], on: true }); } }); // la Boutique arrive juste au-dessus de « Suivez le club » ; un bloc ajouté plus tard apparaît par défaut (les annonces à la une en haut)
   return {
     mot: Object.assign({}, d.mot, c.mot || {}), blocs: blocs,
     tuiles: Array.isArray(c.tuiles) ? c.tuiles.filter(function (t) { return t && (ACC_TUILES[t.type] || (t.type === 'lien' && t.titre && t.lien)); }) : d.tuiles,
@@ -681,7 +682,7 @@ function pageAccueil() {
     selMode() + selFamille(true) + '</div></div><main>';
   var tDisc = ''; // les discussions sont dans l'onglet Messages
   var cfg = accueilPerso(accueilCfg()), une = uneVisibles(cfg), couvre = uneCouvre(une);
-  var top = h, P = { presence: '', msg: '', disc: '', qst: carteQuestionnairesAccueil(), urgent: '', une: blocUne(une), fete: carteFeteAccueil(couvre.fetes) + carteAnimAccueil(couvre.evts), rdv: '', tiles: '', login: '', install: '', actu: '', reseaux: '<div id="reseaux"></div>', partners: '', mot: '' };
+  var top = h, P = { presence: '', msg: '', disc: '', qst: carteQuestionnairesAccueil(), urgent: '', une: blocUne(une), fete: carteFeteAccueil(couvre.fetes) + carteAnimAccueil(couvre.evts), rdv: '', tiles: '', login: '', install: '', actu: '', boutique: Btq ? Btq.accueil() : '', reseaux: '<div id="reseaux"></div>', partners: '', mot: '' };
   var nl = nonLus();
   if (nl.length) P.msg = '<a class="card stack" href="#/' + (nl.length === 1 ? 'message/' + nl[0].messages.id : 'messages') + '" style="gap:4px;text-decoration:none;color:inherit;border-left:4px solid var(--ac)"><span class="eyebrow">' + (nl.length === 1 ? 'Nouveau message' : nl.length + ' nouveaux messages') + '</span><b>' + esc(nl[0].messages.titre) + '</b><span class="mut small">' + esc(nl[0].messages.expediteur) + (nl[0].pour ? ' · pour ' + esc(nl[0].pour) : '') + '</span></a>';
   if (urgent) P.urgent = carteUrgent(urgent);
@@ -5837,6 +5838,7 @@ function render() {
   else if (p === 'gestion') html = pageEspaces();
   else if (p === 'saisie' || p === 'cordeur' || p === 'bureau') { location.replace('gestion/#/' + ({ saisie: 'arena', cordeur: 'cordage', bureau: 'accueil' })[p]); return; }
   else if (p === 'cordage') { html = arg === 'guide' ? pageGuideCordage() : pageCordage(arg); actif = 'accueil'; }
+  else if (p === 'boutique' && Btq) { html = Btq.page(arg, parts[2]); actif = 'accueil'; }
   else if (p === 'double') { html = pageDouble(); actif = 'accueil'; }
   else if (p === 'groupe') { html = pageGroupe(arg); actif = enModeCoach() ? 'coach' : aDesEspaces() ? 'gestion' : 'agenda'; }
   else if (p === 'coach') {
@@ -5879,17 +5881,20 @@ if (MQ_LARGE) { var surLarge = function () { if (document.body.getAttribute('dat
 
 // La pastille de la cloche se met à jour toute seule pendant que l'appli est ouverte
 setInterval(function () { if (S.user && document.visibilityState === 'visible') chargerNotifs(); }, 60000);
+// Boutique (boutique.js) : vitrine de l'accueil, catalogue et fiches
+var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink }) : null;
+function chargerBoutique() { return Btq ? Btq.charger() : Promise.resolve(); }
 function demarrer() {
   if (!sb) { $('app').innerHTML = '<main><section class="card empty">Connexion au club impossible pour le moment. Vérifie ta connexion internet.</section></main>'; return; }
   sb.auth.getSession().then(function (r) {
     S.user = r.data && r.data.session ? r.data.session.user : null;
     return Promise.all([chargerPublic(), chargerUtilisateur()]);
-  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive()]); })
+  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique()]); })
     .then(render).catch(render);
   sb.auth.onAuthStateChange(function (ev, session) {
     if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) {
       S.user = session.user;
-      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
+      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
     }
   });
 }

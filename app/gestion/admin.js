@@ -2245,9 +2245,12 @@ var AFF_PLACES = [['haut', 'En haut de la page'], ['tombola', 'Dans le bloc tomb
 // ---------- Boutique : ce qu'on vend au club et ce qui reste à payer ----------
 var BTF = { vue: 'ardoise' };
 function vueBoutique(m) {
-  m.innerHTML = entete('Boutique et ardoise', 'Grips, surgrips, balles, poses… Note chaque vente : payée tout de suite ou à payer plus tard. L\'ardoise montre qui doit combien, le stock suit les ventes et les arrivages.', '<button class="btn line" id="bt-ent">Arrivage en stock</button><button class="btn" id="bt-new">Nouvelle vente</button>') +
-    '<div class="toolbar"><div class="chips">' + [['ardoise', 'À payer'], ['historique', 'Ventes'], ['stock', 'Stock et articles']].map(function (x) { return '<button class="chip' + (BTF.vue === x[0] ? ' on' : '') + '" data-btv="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div><div id="bt-l"><div class="skel"></div></div>';
-  var ART = [], V = [];
+  m.innerHTML = entete('Boutique et ardoise', 'Grips, surgrips, balles, poses… Note chaque vente : payée tout de suite ou à payer plus tard. L\'ardoise montre qui doit combien, le stock suit les ventes et les arrivages.', BTF.vue === 'catalogue' || BTF.vue === 'vitrine' ? '' : '<button class="btn line" id="bt-ent">Arrivage en stock</button><button class="btn" id="bt-new">Nouvelle vente</button>') +
+    '<div class="toolbar"><div class="chips">' + [['ardoise', 'À payer'], ['historique', 'Ventes'], ['stock', 'Stock et articles'], ['catalogue', 'Articles de la boutique'], ['vitrine', 'Vitrine et rayons']].map(function (x) { return '<button class="chip' + (BTF.vue === x[0] ? ' on' : '') + '" data-btv="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div><div id="bt-l"><div class="skel"></div></div>';
+  var ART = [], V = [], VAR = [], LV = []; // LV : ce qui se vend, une ligne par choix (surgrip noir, surgrip blanc…)
+  var deLV = function (cle) { return LV.filter(function (x) { return x.cle === cle; })[0]; };
+  var cleLV = function (v) { return v.article_id ? v.article_id + (v.variante_id ? '|' + v.variante_id : '') : ''; };
+  var basLV = function (x) { return x.a.actif && x.actif && x.a.suivi_stock && x.stock <= (x.alerte == null ? 0 : x.alerte); };
   var nomV = function (v) { if (v.personne_id) { var p = A.pers.filter(function (x) { return x.id === v.personne_id; })[0]; return p ? p.prenom + ' ' + p.nom : 'Adhérent'; } return v.nom_libre; };
   var cleV = function (v) { return v.personne_id || ('libre:' + norm(v.nom_libre).trim()); };
   var MODES = { especes: 'Espèces', cb: 'Carte', cheque: 'Chèque', virement: 'Virement', autre: 'Autre', helloasso: 'HelloAsso' };
@@ -2276,10 +2279,10 @@ function vueBoutique(m) {
   var formVente = function (v) {
     var nouveau = !v; v = v || { quantite: 1, jour: isoJour(new Date()) };
     var qui = v.personne_id ? A.pers.filter(function (x) { return x.id === v.personne_id; })[0] || { id: v.personne_id, prenom: 'Adhérent', nom: '' } : null;
-    var art = ART.filter(function (a) { return a.id === v.article_id; })[0];
+    var art = deLV(cleLV(v));
     panneau(nouveau ? 'Nouvelle vente' : 'Modifier la vente', '<div class="stack"><div class="l">Pour qui ?<div id="bt-qui" class="small" style="margin:6px 0">' + (qui ? '<b>' + esc(qui.prenom + ' ' + qui.nom) + '</b>' : v.nom_libre ? '<b>' + esc(v.nom_libre) + '</b> <span class="badge">non adhérent</span>' : '<span class="mut">Cherche un adhérent, ou écris un nom ci-dessous</span>') + '</div>' + CHERCHEUR + '</div>' +
       '<label class="l">… ou nom d\'une personne non adhérente<input class="f" id="bt-libre" value="' + esc(v.nom_libre) + '" placeholder="Ex. Kylian Janssen"></label>' +
-      '<label class="l">Article<select class="f" id="bt-a"><option value="">Autre (à écrire)</option>' + ART.filter(function (a) { return a.actif || a.id === v.article_id; }).map(function (a) { return '<option value="' + a.id + '"' + (a.id === v.article_id ? ' selected' : '') + '>' + esc(a.nom) + ' · ' + euros(a.prix) + (a.suivi_stock ? ' · stock ' + a.stock : '') + '</option>'; }).join('') + '</select></label>' +
+      '<label class="l">Article<select class="f" id="bt-a"><option value="">Autre (à écrire)</option>' + LV.filter(function (x) { return (x.a.actif && x.actif) || x.cle === cleLV(v); }).map(function (x) { return '<option value="' + x.cle + '"' + (x.cle === cleLV(v) ? ' selected' : '') + '>' + esc(x.nom) + ' · ' + euros(x.prix) + (x.a.suivi_stock ? ' · stock ' + x.stock : '') + '</option>'; }).join('') + '</select></label>' +
       '<label class="l" id="bt-libl"' + (art ? ' style="display:none"' : '') + '>Description<input class="f" id="bt-lib" value="' + esc(art ? '' : v.libelle) + '" placeholder="Ex. 2 tubes de balles recyclées"></label>' +
       '<div class="row2"><label class="l">Quantité<input class="f" type="number" min="1" id="bt-q" value="' + esc(v.quantite) + '"></label><label class="l">Prix unitaire (€)<input class="f" inputmode="decimal" id="bt-p" value="' + esc(v.prix_unitaire == null ? '' : String(+v.prix_unitaire).replace('.', ',')) + '"></label></div>' +
       '<b id="bt-tot" class="small"></b>' +
@@ -2289,25 +2292,25 @@ function vueBoutique(m) {
       '<div class="chips"><button class="btn" id="bt-ok">Enregistrer</button>' + (nouveau ? '' : '<button class="btn ko" id="bt-sup">Supprimer la vente</button>') + '</div>' + (nouveau ? '' : '<span class="mut xs">Modifier l\'article ou la quantité corrige le stock automatiquement.</span>') + '</div>', function (r) {
       chercheurPers(r, function (p) { qui = p; $('bt-libre').value = ''; $('bt-qui').innerHTML = '<b>' + esc(p.prenom + ' ' + p.nom) + '</b>'; });
       $('bt-libre').oninput = function () { if (this.value.trim()) { qui = null; $('bt-qui').innerHTML = '<b>' + esc(this.value.trim()) + '</b> <span class="badge">non adhérent</span>'; } };
-      var artSel = function () { return ART.filter(function (x) { return x.id === $('bt-a').value; })[0]; };
+      var artSel = function () { return deLV($('bt-a').value); };
       var tot = function () {
         var qn = parseInt($('bt-q').value, 10) || 0, pr = num($('bt-p').value), a = artSel();
         if (pr == null || !qn) { $('bt-tot').textContent = ''; return; }
-        var l = nouveau && a ? lignesPromo(a.id, qn, pr) : [{ quantite: qn, prix_unitaire: pr }], promo = l.filter(function (x) { return x.promo; })[0];
-        $('bt-tot').textContent = 'Total : ' + euros(Math.round(l.reduce(function (s2, x) { return s2 + x.quantite * x.prix_unitaire; }, 0) * 100) / 100) + (promo ? ' · promo ' + promo.promo + ' appliquée' : nouveau && a && promoDe(a.id) ? ' · promo ' + libP(promoDe(a.id)) : '');
+        var l = nouveau && a ? lignesPromo(a.a.id, qn, pr) : [{ quantite: qn, prix_unitaire: pr }], promo = l.filter(function (x) { return x.promo; })[0];
+        $('bt-tot').textContent = 'Total : ' + euros(Math.round(l.reduce(function (s2, x) { return s2 + x.quantite * x.prix_unitaire; }, 0) * 100) / 100) + (promo ? ' · promo ' + promo.promo + ' appliquée' : nouveau && a && promoDe(a.a.id) ? ' · promo ' + libP(promoDe(a.a.id)) : '');
       };
-      $('bt-a').onchange = function () { var a = ART.filter(function (x) { return x.id === $('bt-a').value; })[0]; $('bt-libl').style.display = a ? 'none' : ''; if (a) $('bt-p').value = String(+a.prix).replace('.', ','); tot(); };
+      $('bt-a').onchange = function () { var a = artSel(); $('bt-libl').style.display = a ? 'none' : ''; if (a) $('bt-p').value = String(+a.prix).replace('.', ','); tot(); };
       $('bt-q').oninput = $('bt-p').oninput = tot; tot();
       $('bt-pp').onchange = function () { $('bt-ml').style.display = this.checked ? '' : 'none'; };
       if ($('bt-sup')) $('bt-sup').onclick = function () { if (confirm('Supprimer cette vente ? Le stock sera remis.')) q(sb.from('boutique_ventes').delete().eq('id', v.id)).then(function () { toast('Vente supprimée'); fermer(); charger(); }); };
       $('bt-ok').onclick = function () {
         var libre = $('bt-libre').value.trim(); if (!qui && !libre) return toast('Indique pour qui');
-        var a = ART.filter(function (x) { return x.id === $('bt-a').value; })[0], lib = a ? a.nom : $('bt-lib').value.trim(); if (!lib) return toast('Décris l\'article');
+        var a = artSel(), lib = a ? a.nom : $('bt-lib').value.trim(); if (!lib) return toast('Décris l\'article');
         var qn = parseInt($('bt-q').value, 10), pr = num($('bt-p').value);
         if (!(qn > 0) || pr == null || pr < 0) return toast('Quantité ou prix invalide');
         var paye = $('bt-pp').checked;
-        var row = { personne_id: qui ? qui.id : null, nom_libre: qui ? null : libre, article_id: a ? a.id : null, libelle: lib, quantite: qn, prix_unitaire: pr, jour: $('bt-j').value || isoJour(new Date()), note: $('bt-no').value.trim() || null, paye: paye, paye_le: paye ? (v.paye_le || new Date().toISOString()) : null, mode: paye ? $('bt-m').value : null };
-        var rows = nouveau && a ? lignesPromo(a.id, qn, pr).map(function (x) { return Object.assign({}, row, { quantite: x.quantite, prix_unitaire: x.prix_unitaire, note: x.promo ? ('Promo ' + x.promo + (row.note ? ' · ' + row.note : '')) : row.note }); }) : [row];
+        var row = { personne_id: qui ? qui.id : null, nom_libre: qui ? null : libre, article_id: a ? a.a.id : null, variante_id: a ? a.vid : null, libelle: lib, quantite: qn, prix_unitaire: pr, jour: $('bt-j').value || isoJour(new Date()), note: $('bt-no').value.trim() || null, paye: paye, paye_le: paye ? (v.paye_le || new Date().toISOString()) : null, mode: paye ? $('bt-m').value : null };
+        var rows = nouveau && a ? lignesPromo(a.a.id, qn, pr).map(function (x) { return Object.assign({}, row, { quantite: x.quantite, prix_unitaire: x.prix_unitaire, note: x.promo ? ('Promo ' + x.promo + (row.note ? ' · ' + row.note : '')) : row.note }); }) : [row];
         (nouveau ? q(sb.from('boutique_ventes').insert(rows)) : q(sb.from('boutique_ventes').update(row).eq('id', v.id)))
           .then(function () { toast(nouveau ? (paye ? 'Vente enregistrée' : 'Ajouté à l\'ardoise') : 'Vente modifiée'); fermer(); charger(); }).catch(function () { toast('Enregistrement impossible'); });
       };
@@ -2317,7 +2320,7 @@ function vueBoutique(m) {
   var formStock = function (a, mode) {
     var titre = mode === 'corriger' ? 'Corriger le stock' : 'Arrivage en stock';
     panneau(titre, '<div class="stack">' + (mode === 'corriger' ? '<b>' + esc(a.nom) + '</b><span class="mut small">Stock actuel dans l\'appli : ' + a.stock + '. Indique ce que tu as vraiment compté.</span><label class="l">Quantité comptée<input class="f" type="number" min="0" id="bs-q" value="' + a.stock + '"></label>'
-      : '<label class="l">Article<select class="f" id="bs-a"><option value="">+ Nouvel article</option>' + ART.filter(function (x) { return x.suivi_stock; }).map(function (x) { return '<option value="' + x.id + '"' + (a && a.id === x.id ? ' selected' : '') + '>' + esc(x.nom) + ' (stock ' + x.stock + ')</option>'; }).join('') + '</select></label>' +
+      : '<label class="l">Article<select class="f" id="bs-a"><option value="">+ Nouvel article</option>' + LV.filter(function (x) { return x.a.suivi_stock && x.a.actif; }).map(function (x) { return '<option value="' + x.cle + '"' + (a && a.cle === x.cle ? ' selected' : '') + '>' + esc(x.nom) + ' (stock ' + x.stock + ')</option>'; }).join('') + '</select></label>' +
         '<div id="bs-new"' + (a ? ' style="display:none"' : '') + ' class="stack"><label class="l">Nom du nouvel article<input class="f" id="bs-n" placeholder="Ex. Surgrip Tecnifibre Pro Contact (à l\'unité)"></label><div class="row2"><label class="l">Prix de vente (€)<input class="f" inputmode="decimal" id="bs-p"></label><label class="l">Rangé où ?<input class="f" id="bs-e" placeholder="Ex. Vitrine"></label></div></div>' +
         '<label class="l">Quantité ajoutée<input class="f" type="number" min="1" id="bs-q" value="1"></label>') +
       '<label class="l">Note (facultatif)<input class="f" id="bs-no" maxlength="200" placeholder="' + (mode === 'corriger' ? 'Ex. inventaire de la vitrine' : 'Ex. commande Tecnifibre du 27/10') + '"></label><button class="btn" id="bs-ok">Enregistrer</button></div>', function () {
@@ -2326,29 +2329,36 @@ function vueBoutique(m) {
         var qn = parseInt($('bs-q').value, 10), note = $('bs-no').value.trim() || null;
         if (mode === 'corriger') {
           if (!(qn >= 0)) return toast('Quantité invalide'); var diff = qn - a.stock; if (!diff) { fermer(); return toast('Stock déjà juste'); }
-          return q(sb.from('boutique_mouvements').insert({ article_id: a.id, quantite: diff, motif: 'correction', note: note })).then(function () { toast('Stock corrigé : ' + qn); fermer(); charger(); }).catch(function () { toast('Action impossible'); });
+          return q(sb.from('boutique_mouvements').insert({ article_id: a.a.id, variante_id: a.vid, quantite: diff, motif: 'correction', note: note })).then(function () { toast('Stock corrigé : ' + qn); fermer(); charger(); }).catch(function () { toast('Action impossible'); });
         }
         if (!(qn > 0)) return toast('Quantité invalide');
         var id = $('bs-a').value;
-        (id ? Promise.resolve(id) : (function () {
+        (id ? Promise.resolve({ a: deLV(id).a.id, v: deLV(id).vid }) : (function () {
           var nm = $('bs-n').value.trim(), pr = num($('bs-p').value); if (!nm || pr == null || pr < 0) { toast('Nom et prix du nouvel article'); return Promise.reject('saisie'); }
-          return q(sb.from('boutique_articles').insert({ nom: nm, prix: pr, emplacement: $('bs-e').value.trim() || null, ordre: ART.length + 1 }).select('id').single()).then(function (x) { return x.id; });
-        })()).then(function (aid) { return q(sb.from('boutique_mouvements').insert({ article_id: aid, quantite: qn, motif: 'entree', note: note })); })
+          return q(sb.from('boutique_articles').insert({ nom: nm, prix: pr, emplacement: $('bs-e').value.trim() || null, ordre: ART.length + 1 }).select('id').single()).then(function (x) { return { a: x.id, v: null }; });
+        })()).then(function (c) { return q(sb.from('boutique_mouvements').insert({ article_id: c.a, variante_id: c.v, quantite: qn, motif: 'entree', note: note })); })
           .then(function () { toast('Stock mis à jour'); fermer(); charger(); }).catch(function (e) { if (e !== 'saisie') toast('Action impossible'); });
       };
     });
   };
   var histoStock = function (a) {
-    q(sb.from('boutique_mouvements').select('*').eq('article_id', a.id).order('created_at', { ascending: false }).limit(100)).then(function (l) {
+    q(sb.from('boutique_mouvements').select('*').eq('article_id', a.a.id).order('created_at', { ascending: false }).limit(300)).then(function (l) {
+      l = (l || []).filter(function (x) { return (x.variante_id || null) === a.vid; });
       var M = { entree: 'Arrivage', vente: 'Vente', correction: 'Correction' };
       panneau('Mouvements · ' + a.nom, '<div class="stack">' + (l.length ? l.map(function (x) { return '<div class="it" style="display:flex;justify-content:space-between;gap:8px"><span class="small">' + esc(fmtJ(new Date(x.created_at))) + ' · ' + M[x.motif] + (x.note ? ' <span class="mut xs">(' + esc(x.note) + ')</span>' : '') + '</span><b style="color:' + (x.quantite > 0 ? 'var(--ok)' : 'var(--ko)') + '">' + (x.quantite > 0 ? '+' : '') + x.quantite + '</b></div>'; }).join('') : '<span class="mut small">Aucun mouvement.</span>') + '</div>');
     });
   };
   var charger = function () {
-    Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), chargerPromos(), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers()]).then(function (r) {
-      ART = r[0] || []; V = r[2] || [];
+    if (BTF.vue === 'catalogue' || BTF.vue === 'vitrine') return window.BTQG ? window.BTQG($('bt-l'), BTF.vue, { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, euros: euros, direction: A.roles.some(function (x) { return x.role === 'direction' && !x.groupe_id; }) }) : null;
+    Promise.all([q(sb.from('boutique_articles').select('*').order('ordre').order('nom')), chargerPromos(), q(sb.from('boutique_ventes').select('*').order('jour', { ascending: false }).order('created_at', { ascending: false }).limit(1000)), chargerPers(), q(sb.from('boutique_variantes').select('*').order('ordre').order('libelle'))]).then(function (r) {
+      ART = (r[0] || []).filter(function (a) { return a.type !== 'passerelle'; }); V = r[2] || []; VAR = r[4] || []; LV = [];
+      ART.forEach(function (a) {
+        var l = VAR.filter(function (x) { return x.article_id === a.id; });
+        if (l.length) l.forEach(function (x) { LV.push({ cle: a.id + '|' + x.id, a: a, vid: x.id, nom: a.nom + ' · ' + x.libelle, prix: x.prix == null ? a.prix : x.prix, stock: x.stock, alerte: x.alerte, actif: x.actif }); });
+        else LV.push({ cle: a.id, a: a, vid: null, nom: a.nom, prix: a.prix, stock: a.stock, alerte: a.alerte, actif: true });
+      });
       var du = V.filter(function (v) { return !v.paye; });
-      var bas = ART.filter(function (a) { return a.actif && a.suivi_stock && a.stock <= (a.alerte == null ? 0 : a.alerte); });
+      var bas = LV.filter(basLV);
       var h = '<div class="kpis"><div class="kpi"><b>' + euros(somme(du)) + '</b><span>à encaisser</span></div><div class="kpi"><b>' + Object.keys(du.reduce(function (o, v) { o[cleV(v)] = 1; return o; }, {})).length + '</b><span>personnes concernées</span></div><div class="kpi"><b>' + euros(somme(V.filter(function (v) { return v.paye && v.paye_le && new Date(v.paye_le).getMonth() === new Date().getMonth() && new Date(v.paye_le).getFullYear() === new Date().getFullYear(); }))) + '</b><span>encaissé ce mois-ci</span></div>' +
         '<div class="kpi"><b' + (bas.length ? ' style="color:var(--ko)"' : '') + '>' + bas.length + '</b><span>article' + (bas.length > 1 ? 's' : '') + ' à recommander</span></div></div>';
       var ligneVente = function (v, avecQui) { return '<div class="it click" data-btv2="' + v.id + '" style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="small">' + esc(fmtJ(new Date(v.jour + 'T12:00:00'))) + ' · ' + (avecQui ? '<b>' + esc(nomV(v)) + '</b> · ' : '') + (v.quantite > 1 ? v.quantite + ' × ' : '') + esc(v.libelle) + (v.note ? ' <span class="mut xs">(' + esc(v.note) + ')</span>' : '') + '</span><span style="display:flex;gap:6px;align-items:center"><b class="small">' + euros(v.total) + '</b>' + (v.paye ? '<span class="badge b-ok">' + (v.mode ? MODES[v.mode] : 'Payé') + '</span>' : '<button class="btn sm line" data-btpay="' + v.id + '">Payé</button>') + '</span></div>'; };
@@ -2365,11 +2375,13 @@ function vueBoutique(m) {
         h += V.length ? '<div class="card stack" style="gap:2px">' + V.map(function (v) { return ligneVente(v, true); }).join('') + '</div><p class="mut xs">Clique sur une vente pour la modifier ou la supprimer.</p><button class="btn line" id="bt-csv" style="margin-top:12px">Exporter (Excel)</button>' : '<div class="card empty">Aucune vente enregistrée.</div>';
       } else {
         h += '<div class="tw"><table class="t"><thead><tr><th>Article</th><th>Prix</th><th>Rangé</th><th>Stock</th><th>Alerte si ≤</th><th>Stock</th><th>En vente</th><th></th></tr></thead><tbody>' + ART.map(function (a) {
-          var alerte = a.suivi_stock && a.stock <= (a.alerte == null ? 0 : a.alerte);
+          var lv = LV.filter(function (x) { return x.a.id === a.id; }), multi = !!lv[0].vid;
+          var bts = function (x) { return '<button class="btn sm line" data-bplus="' + x.cle + '">+ Arrivage</button> <button class="btn sm line" data-bcor="' + x.cle + '">Inventaire</button> <button class="btn sm ghost" data-bhis="' + x.cle + '">Historique</button>'; };
+          var sous = multi && a.suivi_stock ? lv.map(function (x) { return '<tr><td style="padding-left:28px" class="small">' + esc(x.nom.slice(a.nom.length + 3)) + (x.actif ? '' : ' <span class="badge">non proposé</span>') + '</td><td class="small">' + euros(x.prix) + '</td><td></td><td><b style="font-size:18px;color:' + (basLV(x) ? 'var(--ko)' : 'var(--tx)') + '">' + x.stock + '</b></td><td class="small">' + (x.alerte == null ? '' : x.alerte) + '</td><td></td><td></td><td class="act"><div style="display:flex;flex-wrap:wrap;gap:4px">' + bts(x) + '</div></td></tr>'; }).join('') : '';
           return '<tr><td><input class="f" data-ban="' + a.id + '" value="' + esc(a.nom) + '" style="min-width:180px">' + (a.code ? ' <span class="badge" style="background:#e07b00;color:#fff" title="Lié aux cartes CLOC\'ARENA : le studio des familles lit ce prix">Cartes</span>' : '') + '</td><td><input class="f" data-bap="' + a.id + '" inputmode="decimal" value="' + esc(String(+a.prix).replace('.', ',')) + '" style="width:80px"></td><td><input class="f" data-bae="' + a.id + '" value="' + esc(a.emplacement) + '" placeholder="Vitrine" style="width:110px"></td>' +
-            '<td>' + (a.suivi_stock ? '<b style="font-size:18px;color:' + (alerte ? 'var(--ko)' : 'var(--tx)') + '">' + a.stock + '</b>' : '<span class="mut xs">∞ illimité</span>') + '</td><td><input class="f" type="number" min="0" data-bal="' + a.id + '" value="' + esc(a.alerte) + '" style="width:70px"' + (a.suivi_stock ? '' : ' disabled') + '></td>' +
-            '<td><select class="f" data-bsu="' + a.id + '" style="width:auto"><option value="compte"' + (a.suivi_stock ? ' selected' : '') + '>Compté</option><option value="illimite"' + (a.suivi_stock ? '' : ' selected') + '>Illimité (service)</option></select></td><td><input type="checkbox" data-baa="' + a.id + '"' + (a.actif ? ' checked' : '') + '></td>' +
-            '<td class="act"><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:200px"><button class="btn sm" data-bas="' + a.id + '">Enregistrer</button>' + (a.suivi_stock ? ' <button class="btn sm line" data-bplus="' + a.id + '">+ Arrivage</button> <button class="btn sm line" data-bcor="' + a.id + '">Inventaire</button> <button class="btn sm ghost" data-bhis="' + a.id + '">Historique</button>' : '') + '</div></td></tr>';
+            '<td>' + (multi && a.suivi_stock ? '<span class="mut xs">par choix</span>' : a.suivi_stock ? '<b style="font-size:18px;color:' + (basLV(lv[0]) ? 'var(--ko)' : 'var(--tx)') + '">' + a.stock + '</b>' : '<span class="mut xs">' + (a.stock_mode && a.stock_mode !== 'illimite' ? 'à la demande' : '∞ illimité') + '</span>') + '</td><td><input class="f" type="number" min="0" data-bal="' + a.id + '" value="' + esc(a.alerte) + '" style="width:70px"' + (a.suivi_stock && !multi ? '' : ' disabled') + '></td>' +
+            '<td><select class="f" data-bsu="' + a.id + '" style="width:auto"><option value="compte"' + (a.suivi_stock ? ' selected' : '') + '>Compté</option><option value="illimite"' + (a.suivi_stock ? '' : ' selected') + '>Non compté</option></select></td><td><input type="checkbox" data-baa="' + a.id + '"' + (a.actif ? ' checked' : '') + '></td>' +
+            '<td class="act"><div style="display:flex;flex-wrap:wrap;gap:4px;min-width:200px"><button class="btn sm" data-bas="' + a.id + '">Enregistrer</button>' + (a.suivi_stock && !multi ? ' ' + bts(lv[0]) : '') + '</div></td></tr>' + sous;
         }).join('') + '</tbody></table></div>' +
           '<div class="card stack" style="margin-top:14px"><b>Ajouter un article</b><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="f" id="ba-n" placeholder="Ex. Grip Tecnifibre ATP" style="flex:1;min-width:180px"><input class="f" id="ba-p" inputmode="decimal" placeholder="Prix €" style="width:90px"><input class="f" type="number" min="0" id="ba-s" placeholder="Stock" style="width:90px"><input class="f" id="ba-e" placeholder="Rangé où ?" style="width:120px"><select class="f" id="ba-sv" style="width:auto"><option value="compte">Stock compté</option><option value="illimite">Illimité (service)</option></select><button class="btn" id="ba-ok">Ajouter</button></div><span class="mut xs">« Illimité (service) » : pose de surgrip, option, article sans stock à compter. Pour un article déjà créé, change la colonne « Stock » du tableau puis Enregistrer.</span></div>' +
           '<div class="card stack" id="bp-z" style="margin-top:14px"><b>Promotions</b><span class="mut xs">Choisis un article en vente : la promo s\'applique aux ventes notées ici et, pour les articles « Cartes », au studio des familles. Une seule promo active par article (la plus récente). Les ventes et commandes déjà passées gardent leur prix.</span><div id="bp-l" class="stack" style="gap:6px"></div>' +
@@ -2392,9 +2404,9 @@ function vueBoutique(m) {
         if (!nm || pr == null || pr < 0) return toast('Nom ou prix invalide');
         q(sb.from('boutique_articles').update({ nom: nm, prix: pr, emplacement: champ('bae', id).value.trim() || null, alerte: al === '' ? null : parseInt(al, 10), suivi_stock: champ('bsu', id).value === 'compte', actif: champ('baa', id).checked }).eq('id', id)).then(function () { toast('Article enregistré'); charger(); });
       }; });
-      all('[data-bplus]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bplus), 'entree'); }; });
-      all('[data-bcor]').forEach(function (b) { b.onclick = function () { formStock(artDe(b.dataset.bcor), 'corriger'); }; });
-      all('[data-bhis]').forEach(function (b) { b.onclick = function () { histoStock(artDe(b.dataset.bhis)); }; });
+      all('[data-bplus]').forEach(function (b) { b.onclick = function () { formStock(deLV(b.dataset.bplus), 'entree'); }; });
+      all('[data-bcor]').forEach(function (b) { b.onclick = function () { formStock(deLV(b.dataset.bcor), 'corriger'); }; });
+      all('[data-bhis]').forEach(function (b) { b.onclick = function () { histoStock(deLV(b.dataset.bhis)); }; });
       if ($('bp-z')) {
 
         var chargerP = function () {
@@ -2454,8 +2466,8 @@ function vueBoutique(m) {
     }).catch(function () { $('bt-l').innerHTML = '<div class="card empty">Impossible de charger la boutique.</div>'; });
   };
   all('[data-btv]').forEach(function (b) { b.onclick = function () { BTF.vue = b.dataset.btv; vueBoutique(m); }; });
-  $('bt-new').onclick = function () { formVente(null); };
-  $('bt-ent').onclick = function () { formStock(null, 'entree'); };
+  if ($('bt-new')) $('bt-new').onclick = function () { formVente(null); };
+  if ($('bt-ent')) $('bt-ent').onclick = function () { formStock(null, 'entree'); };
   charger();
 }
 
@@ -3377,7 +3389,7 @@ var JCAT = {
   publications: ['Actus', 'actu', 'actus', 1], publication_groupes: ['Actus', 'destinataire d\'actu', 'destinataires d\'actus'], mises_en_avant: ['Réseaux sociaux', 'publication mise en avant', 'publications mises en avant', 1],
   annonces: ['Petites annonces', 'annonce', 'annonces', 1],
   cordage_demandes: ['Cordage', 'demande de cordage', 'demandes de cordage', 1], cordages: ['Cordage', 'cordage', 'cordages'], cordage_tarifs: ['Cordage', 'tarif', 'tarifs'],
-  boutique_ventes: ['Boutique', 'vente', 'ventes', 1], boutique_articles: ['Boutique', 'article', 'articles'], boutique_mouvements: ['Boutique', 'mouvement de stock', 'mouvements de stock'],
+  boutique_ventes: ['Boutique', 'vente', 'ventes', 1], boutique_articles: ['Boutique', 'article', 'articles'], boutique_variantes: ['Boutique', 'choix d\'article', 'choix d\'articles'], boutique_rayons: ['Boutique', 'rayon', 'rayons'], boutique_article_rayons: ['Boutique', 'rangement en rayon', 'rangements en rayon'], boutique_reglages: ['Boutique', 'réglage de la vitrine', 'réglages de la vitrine'], boutique_mouvements: ['Boutique', 'mouvement de stock', 'mouvements de stock'],
   coach_missions: ['Coachs', 'mission', 'missions', 1], notes_coach: ['Coachs', 'note de coach', 'notes de coach', 1],
   absences_cours: ['Agenda', 'absence à un cours', 'absences aux cours', 1], nextgen: ['Next Gen', 'jeune Next Gen', 'jeunes Next Gen'], nextgen_absences: ['Next Gen', 'absence', 'absences', 1],
   club_presence: ['Présence au club', 'changement', 'changements'],
@@ -4560,7 +4572,7 @@ function nouvellePageFete() {
   });
 }
 // ---------- Accueil de l'appli des familles : tout se règle ici, sans toucher au code ----------
-var ACC_BLOCS_G = [['presence', 'Présence au club', 'La pastille rouge / orange / vert'], ['une', 'Annonces à la une', 'Les cartes que tu crées en haut de cette page (fête, tombola, apéro…)'], ['rdv', 'Prochain rendez-vous', 'La prochaine séance ou le prochain événement'], ['arena', 'Mon CLOC\'ARENA', 'Classement et prochaine séance, seulement pour les familles dont un joueur est classé'], ['fete', 'Fête à la une', 'La carte Fête de Noël (quand une fête est en ligne)'], ['actu', 'Dernière actu', 'La dernière actu publiée'], ['tiles', 'Raccourcis', 'Les cases Double interne, Inscriptions…'], ['reseaux', 'Réseaux sociaux', 'Publications mises en avant, Instagram, Facebook'], ['partners', 'Partenaires', 'Les liens en bas de page']];
+var ACC_BLOCS_G = [['presence', 'Présence au club', 'La pastille rouge / orange / vert'], ['une', 'Annonces à la une', 'Les cartes que tu crées en haut de cette page (fête, tombola, apéro…)'], ['rdv', 'Prochain rendez-vous', 'La prochaine séance ou le prochain événement'], ['arena', 'Mon CLOC\'ARENA', 'Classement et prochaine séance, seulement pour les familles dont un joueur est classé'], ['fete', 'Fête à la une', 'La carte Fête de Noël (quand une fête est en ligne)'], ['actu', 'Dernière actu', 'La dernière actu publiée'], ['tiles', 'Raccourcis', 'Les cases Double interne, Inscriptions…'], ['boutique', 'Boutique', 'La vitrine de la boutique (format et contenu : Services du club › Boutique et ardoise)'], ['reseaux', 'Réseaux sociaux', 'Publications mises en avant, Instagram, Facebook'], ['partners', 'Partenaires', 'Les liens en bas de page']];
 var ACC_TUILES_G = { double: 'Double interne', inscriptions: 'Inscriptions', reserver: 'Réserver un court (Ten\'Up)', cordage: 'Cordage', arena: 'CLOC\'ARENA', agenda: 'Mon agenda', annonces: 'Petites annonces', club: 'Infos du club', fete: 'Fête de Noël', aide: 'Aide' };
 var ACC_ICONES_G = [['pin', 'Repère'], ['trophy', 'Trophée'], ['cal', 'Calendrier'], ['check', 'Coche'], ['racket', 'Raquette'], ['people', 'Personnes'], ['chat', 'Bulle'], ['mail', 'Mail'], ['bell', 'Cloche'], ['club', 'Club'], ['user', 'Personne'], ['tool', 'Outil']];
 var ACC_DEF_G = {
@@ -4740,7 +4752,7 @@ function vueAccueilApp(m, arg, O) {
       faq: Array.isArray(c.faq) ? c.faq : d.faq,
       une: Array.isArray(c.une) ? c.une : uneDefautG(res[1] || [], res[2] || [])
     };
-    ACC_BLOCS_G.forEach(function (x) { if (!E.blocs.some(function (b) { return b.k === x[0]; })) { if (x[0] === 'une') E.blocs.unshift({ k: 'une', on: true }); else E.blocs.push({ k: x[0], on: true }); } });
+    ACC_BLOCS_G.forEach(function (x) { if (!E.blocs.some(function (b) { return b.k === x[0]; })) { if (x[0] === 'une') E.blocs.unshift({ k: 'une', on: true }); else if (x[0] === 'boutique') { var ir = E.blocs.map(function (b) { return b.k; }).indexOf('reseaux'); E.blocs.splice(ir < 0 ? E.blocs.length : ir, 0, { k: 'boutique', on: true }); } else E.blocs.push({ k: x[0], on: true }); } });
     dessiner();
   }).catch(function () { $('ac-l').innerHTML = '<div class="card empty">Impossible de charger les réglages de l\'accueil.</div>'; });
 }
