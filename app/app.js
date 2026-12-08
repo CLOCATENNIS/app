@@ -5428,13 +5428,13 @@ function lierFete(f, P, T) {
     b.disabled = true;
     q(sb.rpc('tombola_reserver', { p_edition: f.edition, p_nom: nom, p_contact: $('tk-contact') ? $('tk-contact').value.trim() || null : null, p_nb: n, p_jeton: jeton })).then(function (r) {
       sb.functions.invoke('fete-notifier', { body: { type: 'tombola', id: r.id } }).catch(function () { });
-      S.feteNb = 1; toast('Tickets réservés 🎟️'); re(); if (choix === 'en_ligne' && +r.montant > 0) payerEnLigne(r.montant, { tombola_id: r.id, jeton: jeton }, re);
+      S.feteNb = 1; toast('Tickets réservés 🎟️'); re(); if (Pan) Pan.rafraichir(true); if (choix === 'en_ligne' && +r.montant > 0) payerEnLigne(r.montant, { tombola_id: r.id, jeton: jeton }, re);
     }).catch(function (e) { b.disabled = false; toast(erreurFete(e)); });
   };
   Array.prototype.forEach.call(document.querySelectorAll('[data-tkx]'), function (b) {
     b.onclick = function () {
       if (!confirm('Annuler cette réservation ?')) return;
-      q(sb.rpc('tombola_annuler', { p_id: b.dataset.tkx, p_jeton: jeton })).then(function () { toast('Réservation annulée'); re(); }).catch(function (e) { toast(/paiement en ligne/.test(String(e && e.message)) ? 'Paiement en ligne en cours : réessaie dans 15 minutes' : 'Action impossible'); });
+      q(sb.rpc('tombola_annuler', { p_id: b.dataset.tkx, p_jeton: jeton })).then(function () { toast('Réservation annulée'); re(); if (Pan) Pan.rafraichir(true); }).catch(function (e) { toast(/paiement en ligne/.test(String(e && e.message)) ? 'Paiement en ligne en cours : réessaie dans 15 minutes' : 'Action impossible'); });
     };
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-tkpay]'), function (b) {

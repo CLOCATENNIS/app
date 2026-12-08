@@ -11,17 +11,29 @@ window.PANIER = function (o) {
   function ouvert() { return !!(S.user && P().ouvert && !S.apercu); }
   function rpc(k, a) { return o.q(o.sb.rpc(k, a)).then(function (r) { S.pan = r; return r; }); }
   function msg(e) { var m = String((e && e.message) || ''); return m && m.length < 160 && !/fetch|network|JWT|function|column|permission|violates/i.test(m) ? m.charAt(0).toUpperCase() + m.slice(1) : 'Action impossible, réessaie'; }
-  function charger() { S.pan = null; return S.user ? rpc('panier_lire').catch(function () { S.pan = null; }) : Promise.resolve(); }
+  function charger() { S.pan = null; lu = Date.now(); return S.user ? rpc('panier_lire').catch(function () { S.pan = null; }) : Promise.resolve(); }
   function qCartes(x) { return (x.items || []).reduce(function (n, i) { return n + (+i.qte || 1); }, 0); }
   function nbDe(c) { return c ? (c.lignes || []).reduce(function (n, l) { return n + l.qte; }, 0) + (c.cartes || []).reduce(function (n, x) { return n + qCartes(x) + (x.affiche ? 1 : 0); }, 0) : 0; }
-  function nb() { return ouvert() ? nbDe(P().panier) + (P().tickets || []).length + (P().demandes || []).length : 0; }
+  // pastille rouge : ce qui attend d'être réglé, une ligne = 1 (5 tickets réservés ensemble = 1 ; demande de Dorian, 08/12, 11h09)
+  function nb() {
+    if (!ouvert()) return 0; var p = P(), c = p.panier;
+    return (c && c.statut !== 'parent' ? (c.lignes || []).length + (c.cartes || []).length : 0) + (p.tickets || []).length + (p.demandes || []).length + (p.commandes || []).filter(function (x) { return x.statut === 'confirmee' && !x.paye; }).length;
+  }
+  function pastille() { var n = nb(); return '<span class="pan-nb" data-pan-nb' + (n ? '' : ' hidden') + ' aria-label="' + n + ' à régler dans ton panier">' + (n > 9 ? '9+' : n) + '</span>'; }
+  var lu = 0;
+  // remet la pastille à jour sans recharger la page (au plus toutes les 30 secondes, sauf juste après une action)
+  function rafraichir(tout) {
+    if (!S.user || !S.btq || S.apercu || (!tout && Date.now() - lu < 30000)) return Promise.resolve(); lu = Date.now();
+    return rpc('panier_lire').then(majNb).catch(function () { });
+  }
+  function majNb() { tous('[data-pan-nb]').forEach(function (x) { x.outerHTML = pastille(); }); tous('[data-pan-acc]').forEach(function (x) { x.innerHTML = accueil(); }); }
 
   // bouton « Panier » des pages de la Boutique
-  function bouton() { if (!ouvert()) return ''; var n = nb(); return '<a class="pan-b" href="#/panier" aria-label="Mon panier' + (n ? ', ' + pl(n, 'élément') : '') + '">' + ic('bag', 20) + '<span>Panier</span>' + (n ? '<b>' + n + '</b>' : '') + '</a>'; }
+  function bouton() { if (!ouvert()) return ''; var n = nb(); return '<a class="pan-b" href="#/panier" aria-label="Mon panier' + (n ? ', ' + n + ' à régler' : '') + '">' + ic('bag', 20) + '<span>Panier</span>' + pastille() + '</a>'; }
   // rappel dans le bloc Boutique de l'accueil
   function accueil() {
-    if (!ouvert()) return ''; var p = P(), n = nbDe(p.panier), t = (p.tickets || []).length, d = (p.demandes || []).length; if (!n && !t && !d) return '';
-    return '<a class="card pan-a" href="#/panier">' + ic('bag', 22) + '<span class="stack" style="flex:1"><b>' + (d ? esc(p.demandes[0].qui || 'Ton enfant') + ' te demande de valider son panier' : 'Mon panier') + '</b><span class="mut small">' + [n ? pl(n, 'article') : '', t ? pl(p.tickets.reduce(function (s, x) { return s + x.nb; }, 0), 'ticket') + ' de tombola à régler' : ''].filter(Boolean).join(' · ') + '</span></span>' + ic('next', 20) + '</a>';
+    if (!ouvert()) return ''; var p = P(), n = nbDe(p.panier), t = (p.tickets || []).length, d = (p.demandes || []).length, u = (p.commandes || []).filter(function (x) { return x.statut === 'confirmee' && !x.paye; }).length; if (!n && !t && !d && !u) return '';
+    return '<a class="card pan-a" href="#/panier">' + ic('bag', 22) + '<span class="stack" style="flex:1"><b>' + (d ? esc(p.demandes[0].qui || 'Ton enfant') + ' te demande de valider son panier' : 'Mon panier') + '</b><span class="mut small">' + [n ? pl(n, 'article') : '', t ? pl(p.tickets.reduce(function (s, x) { return s + x.nb; }, 0), 'ticket') + ' de tombola à régler' : '', u ? pl(u, 'commande') + ' à payer' : ''].filter(Boolean).join(' · ') + '</span></span>' + ic('next', 20) + '</a>';
   }
 
   // ---------- ajout ----------
@@ -124,5 +136,5 @@ window.PANIER = function (o) {
       o.sb.functions.invoke('helloasso', { body: { action: 'verifier', panier: x.id } }).then(function (r) { if (r.data && r.data.paye) { toast('Paiement reçu, merci !'); charger().then(maj); } }).catch(function () { });
     });
   }
-  return { page: page, charger: charger, ouvert: ouvert, bouton: bouton, accueil: accueil, ajouterArticle: ajouterArticle, ajouterCarte: ajouterCarte };
+  return { page: page, charger: charger, ouvert: ouvert, bouton: bouton, accueil: accueil, pastille: pastille, rafraichir: rafraichir, ajouterArticle: ajouterArticle, ajouterCarte: ajouterCarte };
 };

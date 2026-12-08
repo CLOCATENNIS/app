@@ -62,7 +62,8 @@ window.BTQ = function (o) {
         h += (r.length ? '<div class="btq-r">' + r.map(function (x) { return '<a href="#/boutique/rayon/' + x.id + '">' + ic(ICONES[x.icone] ? x.icone : 'bag', 20) + '<span>' + esc(x.nom) + '</span></a>'; }).join('') + '</div>' : '') + (l.length ? '<div class="card tight">' + l.map(ligne).join('') + '</div>' : '');
       }
     }
-    return '<section class="btq-acc">' + bandeau() + h + (Pan ? Pan.accueil() : '') + '</section>';
+    if (Pan) setTimeout(function () { Pan.rafraichir(); });
+    return '<section class="btq-acc">' + bandeau() + '<div class="btq-w">' + h + (Pan ? Pan.pastille() : '') + '</div><div data-pan-acc>' + (Pan ? Pan.accueil() : '') + '</div></section>';
   }
 
   // ---------- page Boutique ----------
@@ -98,7 +99,7 @@ window.BTQ = function (o) {
     if (!c) return '<div class="pagehead">' + o.backLink('#/accueil', 'Accueil') + '<h1>Boutique</h1></div><main><section class="card empty">La boutique n\'est pas encore ouverte.</section></main>';
     if (sous === 'article') return fiche(id);
     F.rayon = sous === 'rayon' && c.rayons.some(function (r) { return r.id === id; }) ? id : ''; F.q = '';
-    setTimeout(lier);
+    setTimeout(lier); if (Pan) setTimeout(function () { Pan.rafraichir(); });
     return '<div class="pagehead">' + o.backLink('#/accueil', 'Accueil') + '<div class="btq-ti" style="align-items:center"><h1>' + esc((c.page || {}).titre || 'Boutique') + '</h1>' + (Pan ? Pan.bouton() : '') + '</div></div><main>' + bandeau() +
       '<label class="btq-s">' + ic('loupe', 20) + '<input type="search" id="btq-q" aria-label="Rechercher un article" placeholder="Rechercher un article" autocomplete="off"></label>' +
       '<div id="btq-ch" class="stack" style="gap:8px">' + chips() + '</div><div id="btq-se">' + sections() + '</div><div id="btq-gr">' + grille() + '</div></main>';
