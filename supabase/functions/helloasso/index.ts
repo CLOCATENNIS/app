@@ -5,6 +5,7 @@
 //  - GET  ?retour=1&c=<commande>&checkoutIntentId=… (retour HelloAsso) → vérifie auprès d'HelloAsso puis renvoie vers l'appli
 //  - POST notification HelloAsso (URL de notification du compte) → vérifie auprès d'HelloAsso, ne croit jamais le contenu reçu
 //  - POST { action: "etat" } → secrets présents ou non (jamais leur valeur) et associations rattachées aux clés
+//  - tickets de tombola (08/12/2026) : mêmes actions avec tombola_id au lieu de commande_id (retour : ?t=<réservation>) ; seul le règlement est en ligne
 // Le paiement n'est marqué qu'après vérification auprès d'HelloAsso (commande payée et montant identique).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -90,12 +91,41 @@ async function verifier(commandeId: string) {
   return ok ? { ok, c } : { ok, raison, c };
 }
 
+// même principe pour une réservation de tickets de tombola
+async function verifierTickets(id: string) {
+  const db = admin();
+  const { data: c, error } = await db.from("tombola_commandes").select("id, edition, montant, statut, paiement_liens").eq("id", id).maybeSingle();
+  if (error) throw new Error("lecture réservation : " + error.message);
+  if (!c) return { ok: false, raison: "réservation introuvable" };
+  const liens = (c.paiement_liens || []).filter((l: any) => l.ci && !l.order);
+  let ok = c.statut === "paye", raison: string | null = liens.length ? null : "pas de paiement lancé";
+  if (!liens.length) return { ok, raison, c };
+  const slug = await orgSlug();
+  for (const l of liens.reverse()) {
+    try {
+      const p = await payee(slug, l.ci, +l.montant);
+      if (!p.order) { raison = raison || p.raison; continue; }
+      const { data: etat, error: e } = await db.rpc("tombola_paiement_recu", { p_id: c.id, p_ci: String(l.ci), p_order: p.order });
+      if (e) throw new Error("enregistrement : " + e.message);
+      if (etat === "double" || etat === "annulee") console.warn("tickets à traiter", etat, c.id, p.order);
+      ok = true;
+    } catch (e) { raison = raison || "vérification impossible"; console.warn("page " + l.ci, (e as Error).message); }
+  }
+  return { ok, raison: ok ? null : raison, c };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = new URL(req.url);
   try {
     // retour de la page HelloAsso (le navigateur de la famille)
     if (req.method === "GET") {
+      const tid = url.searchParams.get("t") || "";
+      if (tid) {
+        const v = url.searchParams.get("retour") ? await verifierTickets(tid).catch(() => null) : null;
+        const etat = v?.ok ? "ok" : url.searchParams.get("code") === "succeeded" ? "attente" : "annule";
+        return new Response(null, { status: 302, headers: { Location: `${APP}?paiement=${etat}&pour=tombola#/fete/${encodeURIComponent(v?.c?.edition || "noel")}` } });
+      }
       const cid = url.searchParams.get("c") || "";
       let etat = "annule", pid = "";
       if (cid && url.searchParams.get("retour")) {
@@ -111,6 +141,8 @@ Deno.serve(async (req) => {
     // notification HelloAsso : on relit tout chez HelloAsso
     if (b.eventType) {
       const cid = b.metadata?.commande_id || b.data?.meta?.commande_id || b.data?.metadata?.commande_id;
+      const tid = b.metadata?.tombola_id || b.data?.meta?.tombola_id || b.data?.metadata?.tombola_id;
+      if (tid) await verifierTickets(String(tid)).catch((e) => console.warn("notif tickets", e.message));
       if (cid) await verifier(String(cid)).catch((e) => console.warn("notif", e.message));
       return json({ ok: true });
     }
@@ -126,6 +158,40 @@ Deno.serve(async (req) => {
     const { data: u } = await db.auth.getUser(jwt);
     if (!u?.user) return json({ erreur: "non connecté" }, 401);
     const moi = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + jwt } }, auth: { persistSession: false } });
+
+    if (b.tombola_id) {
+      const staff = async () => !!(await moi.from("tombola_commandes").select("id").eq("id", b.tombola_id).maybeSingle()).data; // règles de la base : équipe du club
+      const jeton = /^[0-9a-f-]{36}$/i.test(b.jeton || "") ? b.jeton : null;
+      const { data: c, error: ec } = await db.rpc("tombola_a_payer", { p_id: b.tombola_id, p_user: u.user.id, p_jeton: jeton });
+      if (ec) throw new Error("réservation : " + ec.message);
+      if (b.action === "verifier") {
+        if (!c?.id && !(await staff())) return json({ erreur: "réservation introuvable" }, 404);
+        const v = await verifierTickets(b.tombola_id);
+        return json({ paye: v.ok, raison: v.raison || null });
+      }
+      if (b.action !== "payer") return json({ erreur: "action inconnue" }, 400);
+      if (c?.deja) return json({ deja: true });
+      if (!c?.id || c.erreur) return json({ erreur: c?.erreur || "réservation introuvable" }); // message lisible par la famille
+      if ((await verifierTickets(c.id)).ok) return json({ deja: true });
+      const slug = await orgSlug();
+      const cents = Math.round(+c.montant * 100);
+      const base = `${Deno.env.get("SUPABASE_URL")}/functions/v1/helloasso?t=${c.id}`;
+      const it = await ha(`/v5/organizations/${slug}/checkout-intents`, {
+        method: "POST",
+        body: JSON.stringify({
+          totalAmount: cents, initialAmount: cents, itemName: `Tombola ${c.titre} (${c.nb} ticket${c.nb > 1 ? "s" : ""})`.slice(0, 250), containsDonation: false,
+          backUrl: `${APP}?paiement=annule&pour=tombola#/fete/${encodeURIComponent(c.edition)}`,
+          errorUrl: `${base}&retour=1&erreur=1`,
+          returnUrl: `${base}&retour=1`,
+          payer: u.user.email ? { email: u.user.email } : undefined,
+          metadata: { tombola_id: c.id },
+        }),
+      });
+      const { data: garde, error: eg } = await db.rpc("tombola_lien_ajouter", { p_id: c.id, p_ci: String(it.id), p_montant: +c.montant });
+      if (eg) throw new Error("page de paiement non enregistrée : " + eg.message);
+      if (!garde) return json({ erreur: "réservation modifiée ou déjà payée : recharge la page" });
+      return json({ url: it.redirectUrl });
+    }
 
     if (b.action === "payer") {
       // la famille ne voit que ses commandes (règles de la base)

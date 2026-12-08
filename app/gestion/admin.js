@@ -3972,24 +3972,35 @@ function vueFetes(m, arg) {
 
   var tombola = function () {
     q(sb.from('tombola_commandes').select('*').eq('edition', fete.edition).neq('statut', 'annule').order('cree_le', { ascending: false })).then(function (l) {
-      var payes = l.filter(function (x) { return x.statut === 'paye'; }), res = l.filter(function (x) { return x.statut === 'reserve'; });
+      var payes = l.filter(function (x) { return x.statut === 'paye'; }), res = l.filter(function (x) { return x.statut === 'reserve'; }), aDonner = payes.filter(function (x) { return !x.remis_le && x.mode === 'helloasso'; });
+      payes = payes.filter(function (x) { return aDonner.indexOf(x) < 0; });
+      var koT = function (e) { toast(/en ligne/.test(String(e && e.message)) ? 'Impossible : ' + e.message : 'Action impossible'); };
       var som = function (a, k) { return a.reduce(function (s, x) { return s + Number(x[k] || 0); }, 0); };
       var ligne = function (x) {
         var p = x.statut === 'paye';
         return '<div class="it"><div style="min-width:0"><b>' + esc(x.nom) + '</b> · ' + x.nb + ' ticket' + (x.nb > 1 ? 's' : '') + (x.offerts ? ' <span class="badge" style="background:var(--soft)">dont ' + x.offerts + ' offert' + (x.offerts > 1 ? 's' : '') + '</span>' : '') + ' · <b>' + euros(x.montant) + '</b>' + (x.sur_place ? ' <span class="badge" style="background:var(--soft)">sur place</span>' : '') +
-          '<div class="mut small">' + (p ? 'Payé · ' + esc(MODES_T[x.mode] || 'payé') : 'Réservé le ' + esc(new Date(x.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))) + (x.contact ? ' · ' + esc(x.contact) : '') + '</div></div>' +
-          '<div class="chips" style="flex:none">' + (p ? '<button class="btn sm ghost" data-tkr="' + x.id + '">Remettre en attente</button>' : '<select class="f" data-tkm="' + x.id + '" style="min-height:34px;width:auto">' + Object.keys(MODES_T).map(function (k) { return '<option value="' + k + '">' + MODES_T[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" data-tke="' + x.id + '">Encaisser</button>') +
+          '<div class="mut small">' + (p ? 'Payé · ' + (x.mode === 'helloasso' ? 'en ligne' + (x.remis_le ? ' · tickets remis' : ' · <b style="color:var(--ac)">tickets à remettre</b>') : esc(MODES_T[x.mode] || 'payé')) : 'Réservé le ' + esc(new Date(x.cree_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))) + (x.contact ? ' · ' + esc(x.contact) : '') + '</div></div>' +
+          '<div class="chips" style="flex:none">' + (p && x.mode === 'helloasso' ? '<button class="btn sm ' + (x.remis_le ? 'ghost' : 'ok') + '" data-tkg="' + x.id + '">' + (x.remis_le ? 'Pas encore remis ?' : 'Tickets remis') + '</button>' : p ? '<button class="btn sm ghost" data-tkr="' + x.id + '">Remettre en attente</button>' : '<select class="f" data-tkm="' + x.id + '" style="min-height:34px;width:auto">' + Object.keys(MODES_T).map(function (k) { return '<option value="' + k + '">' + MODES_T[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" data-tke="' + x.id + '">Encaisser</button>') +
           '<button class="btn sm line" data-tkmod="' + x.id + '" title="Modifier le nombre de tickets">Modifier</button><button class="btn sm ko" data-tkd="' + x.id + '" title="Annuler">×</button></div></div>';
       };
-      C().innerHTML = kpis([[som(payes, 'nb'), 'tickets payés'], [euros(som(payes, 'montant')), 'encaissés'], [som(res, 'nb'), 'tickets réservés à encaisser'], [euros(som(res, 'montant')), 'à encaisser']]) +
+      C().innerHTML = kpis([[som(payes.concat(aDonner), 'nb'), 'tickets payés'], [euros(som(payes.concat(aDonner), 'montant')), 'encaissés'], [som(res, 'nb'), 'tickets réservés à encaisser'], [euros(som(res, 'montant')), 'à encaisser']]) +
         '<div class="chips" style="margin-bottom:12px"><button class="btn sm" id="tk-vente">+ Vente sur place</button><button class="btn sm line" id="tk-csv">Exporter la liste</button></div>' +
         '<p class="mut small" style="margin:0 0 12px">' + texteFormulesTombola(fete) + '. Tickets papier doubles : le nom est noté sur chaque talon, qui part dans l\'urne. Ici, on suit seulement les réservations et les paiements.</p>' +
+        (aDonner.length ? '<div class="sect">Payés en ligne : tickets papier à remettre (' + aDonner.length + ')</div><div class="card"><div class="list">' + aDonner.map(ligne).join('') + '</div></div><p class="mut xs">Écris le nom sur chaque talon et mets-les dans l\'urne avant le tirage, même si la famille n\'est pas encore passée.</p>' : '') +
         '<div class="sect">À encaisser (' + res.length + ')</div>' + (res.length ? '<div class="card"><div class="list">' + res.map(ligne).join('') + '</div></div>' : '<div class="card empty">Aucune réservation en attente.</div>') +
         '<div class="sect">Payés (' + payes.length + ')</div>' + (payes.length ? '<div class="card"><div class="list">' + payes.map(ligne).join('') + '</div></div>' : '<div class="card empty">Aucun ticket payé pour l\'instant.</div>');
-      all('[data-tke]').forEach(function (b) { b.onclick = function () { var sel = document.querySelector('[data-tkm="' + b.dataset.tke + '"]'); q(sb.from('tombola_commandes').update({ statut: 'paye', mode: sel ? sel.value : 'especes' }).eq('id', b.dataset.tke)).then(function () { toast('Encaissé : remets les tickets papier et note le nom sur les talons'); charger(); }).catch(function () { toast('Action impossible'); }); }; });
+      all('[data-tke]').forEach(function (b) { b.onclick = function () {
+        var sel = document.querySelector('[data-tkm="' + b.dataset.tke + '"]'), mode = sel ? sel.value : 'especes', x = l.filter(function (c) { return c.id === b.dataset.tke; })[0] || {}; b.disabled = true;
+        // page HelloAsso déjà ouverte : on relit d'abord, pour ne pas encaisser deux fois
+        ((x.paiement_liens || []).length ? sb.functions.invoke('helloasso', { body: { action: 'verifier', tombola_id: x.id } }).then(function (r) { return !!(r.data && r.data.paye); }).catch(function () { return false; }) : Promise.resolve(false)).then(function (deja) {
+          if (deja) { alert('Déjà payé en ligne : ne pas encaisser. Il reste à remettre les tickets papier.'); return charger(); }
+          return q(sb.from('tombola_commandes').update({ statut: 'paye', mode: mode }).eq('id', b.dataset.tke).eq('statut', 'reserve')).then(function () { toast('Encaissé : remets les tickets papier et note le nom sur les talons'); charger(); });
+        }).catch(function (e) { b.disabled = false; koT(e); });
+      }; });
+      all('[data-tkg]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (c) { return c.id === b.dataset.tkg; })[0]; q(sb.from('tombola_commandes').update({ remis_le: x.remis_le ? null : new Date().toISOString() }).eq('id', x.id)).then(function () { toast(x.remis_le ? 'Tickets à remettre' : 'Tickets remis'); charger(); }).catch(koT); }; });
       all('[data-tkr]').forEach(function (b) { b.onclick = function () { if (confirm('Remettre cette commande en attente de paiement ?')) q(sb.from('tombola_commandes').update({ statut: 'reserve', mode: null }).eq('id', b.dataset.tkr)).then(function () { toast('Remis en attente'); charger(); }); }; });
-      all('[data-tkd]').forEach(function (b) { b.onclick = function () { if (confirm('Annuler cette commande de tickets ?')) q(sb.from('tombola_commandes').update({ statut: 'annule' }).eq('id', b.dataset.tkd)).then(function () { toast('Commande annulée'); charger(); }); }; });
-      $('tk-csv').onclick = function () { csv('tombola-tickets-' + fete.edition + '.csv', [['Nom', 'Contact', 'Tickets', 'Montant', 'État', 'Paiement', 'Sur place']].concat(l.map(function (x) { return [x.nom, x.contact || '', x.nb, String(x.montant).replace('.', ','), x.statut === 'paye' ? 'Payé' : 'À encaisser', MODES_T[x.mode] || '', x.sur_place ? 'oui' : 'non']; }))); };
+      all('[data-tkd]').forEach(function (b) { b.onclick = function () { var x = l.filter(function (c) { return c.id === b.dataset.tkd; })[0] || {}; if (confirm(x.statut === 'paye' && x.mode === 'helloasso' ? 'Tickets déjà payés en ligne. Si tu annules, pense à rembourser la famille dans HelloAsso.\n\nAnnuler quand même ?' : 'Annuler cette commande de tickets ?')) q(sb.from('tombola_commandes').update({ statut: 'annule' }).eq('id', b.dataset.tkd)).then(function () { toast('Commande annulée'); charger(); }).catch(koT); }; });
+      $('tk-csv').onclick = function () { csv('tombola-tickets-' + fete.edition + '.csv', [['Nom', 'Contact', 'Tickets', 'Montant', 'État', 'Paiement', 'Sur place', 'Tickets remis']].concat(l.map(function (x) { return [x.nom, x.contact || '', x.nb, String(x.montant).replace('.', ','), x.statut === 'paye' ? 'Payé' : 'À encaisser', x.mode === 'helloasso' ? 'En ligne' : MODES_T[x.mode] || '', x.sur_place ? 'oui' : 'non', x.statut === 'paye' ? (x.remis_le ? 'oui' : 'non') : '']; }))); };
       all('[data-tkmod]').forEach(function (b) {
         b.onclick = function () {
           var x = l.filter(function (c) { return c.id === b.dataset.tkmod; })[0]; if (!x) return;
@@ -4007,7 +4018,7 @@ function vueFetes(m, arg) {
             $('tm-nb').oninput = lire; $('tm-off').oninput = lire; lire();
             $('tm-ok').onclick = function () {
               var v = lire(); if (v.nb === x.nb && v.offerts === (x.offerts || 0)) { fermer(); return; }
-              q(sb.from('tombola_commandes').update(v).eq('id', x.id)).then(function () { fermer(); toast('Commande modifiée'); charger(); }).catch(function () { toast('Modification impossible'); });
+              q(sb.from('tombola_commandes').update(v).eq('id', x.id)).then(function () { fermer(); toast('Commande modifiée'); charger(); }).catch(koT);
             };
           });
         };
@@ -4072,6 +4083,7 @@ function vueFetes(m, arg) {
     C().innerHTML = '<div class="card" style="display:flex;flex-direction:column;gap:12px;max-width:640px">' +
       '<label class="check" style="display:flex;gap:8px"><input type="checkbox" id="fr-ins"' + (f.inscription_ouverte ? ' checked' : '') + '> ' + (adu ? 'Les adhérents peuvent confirmer leur venue' : 'Les familles peuvent confirmer leur venue') + '</label>' +
       '<label class="check" style="display:flex;gap:8px"' + (adu ? ' hidden' : '') + '><input type="checkbox" id="fr-tom"' + (f.tombola_ouverte ? ' checked' : '') + '> Réservation de tickets de tombola ouverte</label>' +
+      '<label class="check" style="display:flex;gap:8px"' + (adu ? ' hidden' : '') + '><input type="checkbox" id="fr-pel"' + (f.paiement_en_ligne ? ' checked' : '') + '> Les tickets peuvent se payer en ligne (HelloAsso), jusqu\'au début de la fête</label>' +
       '<label class="check" style="display:flex;gap:8px"><input type="checkbox" id="fr-act"' + (f.actif ? ' checked' : '') + '> Page visible dans l\'appli</label>' +
       '<label class="l">Titre<input class="f" id="fr-titre" value="' + esc(f.titre) + '"></label><label class="l">Phrase d\'accroche<input class="f" id="fr-st" value="' + esc(f.sous_titre || '') + '"></label>' +
       '<div class="row2" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px"><label class="l">Jour<input class="f" type="date" id="fr-j" value="' + isoJour(d) + '"></label><label class="l">Début<input class="f" type="time" id="fr-hd" value="' + hhmm(d) + '"></label><label class="l">Fin<input class="f" type="time" id="fr-hf" value="' + (fi ? hhmm(fi) : '') + '"></label></div>' +
@@ -4085,7 +4097,7 @@ function vueFetes(m, arg) {
     $('fr-ok').onclick = function () {
       var b = this; b.disabled = true;
       Promise.resolve().then(function () {
-        var row = { inscription_ouverte: $('fr-ins').checked, tombola_ouverte: $('fr-tom').checked, actif: $('fr-act').checked, titre: $('fr-titre').value.trim() || f.titre, sous_titre: $('fr-st').value.trim() || null,
+        var row = { inscription_ouverte: $('fr-ins').checked, tombola_ouverte: $('fr-tom').checked, paiement_en_ligne: $('fr-pel').checked, actif: $('fr-act').checked, titre: $('fr-titre').value.trim() || f.titre, sous_titre: $('fr-st').value.trim() || null,
           debut: combine($('fr-j').value, $('fr-hd').value).toISOString(), fin: $('fr-hf').value ? combine($('fr-j').value, $('fr-hf').value).toISOString() : null, lieu: $('fr-lieu').value.trim() || null, public_vise: $('fr-pub').value.trim() || null, public_cible: $('fr-cib').value,
           prix_ticket: +$('fr-pt').value || 0, carnet_nb: Math.max(1, parseInt($('fr-cn').value, 10) || 1), prix_carnet: +$('fr-pc').value || 0 };
         if ($('fr-form')) row.formules = texteVersFormules($('fr-form').value);

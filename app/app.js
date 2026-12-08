@@ -1615,23 +1615,26 @@ function blocCartes(id, ouvrir) {
 }
 blocCartes.verifie = {};
 // paiement en ligne d'une commande de cartes (depuis la commande, ou juste après l'avoir envoyée)
-function payerCartes(cm, pid) {
+function payerCartes(cm, pid) { payerEnLigne(cm.total, { commande_id: cm.id }, function () { blocCartes(pid); }); }
+// page HelloAsso : quoi = { commande_id } (cartes) ou { tombola_id, jeton } (tickets) ; relire = si c'était déjà payé
+function payerEnLigne(total, quoi, relire) {
   if (S.apercu) return toast('Aperçu : pas de paiement');
   var aller = function (b) {
-    sb.functions.invoke('helloasso', { body: { action: 'payer', commande_id: cm.id } }).then(function (r) {
+    sb.functions.invoke('helloasso', { body: Object.assign({ action: 'payer' }, quoi) }).then(function (r) {
       var x = r.data || {};
       if (x.url) { location.href = x.url; return; }
-      if (x.deja) { fermerModale(); toast('Commande déjà payée'); blocCartes(pid); return; }
+      if (x.deja) { fermerModale(); toast('Déjà payé, merci !'); relire(); return; }
+      if (quoi.tombola_id && x.erreur && x.erreur !== 'HelloAsso indisponible') { toast(x.erreur.charAt(0).toUpperCase() + x.erreur.slice(1)); b.disabled = false; b.textContent = 'Continuer vers HelloAsso'; return; }
       throw new Error(x.erreur || 'paiement');
     }).catch(function (e) { toast(e && e.message === 'tarif pas encore fixé' ? 'Le club n\'a pas encore fixé le tarif' : 'Paiement indisponible, réessaie ou règle au club'); b.disabled = false; b.textContent = 'Continuer vers HelloAsso'; });
   };
   // HelloAsso affiche toujours une « contribution volontaire » : on prévient la famille avant d'y aller
   modale('<div class="stack" style="gap:10px"><b style="font-size:18px">Paiement sécurisé HelloAsso</b>' +
-    '<span class="small">Tu vas payer <b>' + String((+cm.total).toFixed(2)).replace('.', ',') + ' €</b> au club sur la page HelloAsso.</span>' +
+    '<span class="small">Tu vas payer <b>' + String((+total).toFixed(2)).replace('.', ',') + ' €</b> au club sur la page HelloAsso.</span>' +
     '<div class="stack small" style="gap:8px;padding:10px;border-radius:12px;background:#fff4e5;color:#7a4300"><span><b>Bon à savoir :</b> HelloAsso ajoute une « contribution volontaire ». Elle va à HelloAsso (pas au club) et elle est <b>facultative</b>. Pour la mettre à 0 € :</span>' +
     '<span><b>1.</b> Touche <b>« Modifier »</b> sous « Votre contribution à HelloAsso ».</span><img src="tuto/helloasso-1.jpg" alt="Lien Modifier sous la contribution" style="width:100%;border-radius:8px">' +
     '<span><b>2.</b> Touche <b>« Autre montant »</b>, puis écris <b>0</b> dans la case.</span><img src="tuto/helloasso-2.jpg" alt="Bouton Autre montant et case à 0" style="width:100%;border-radius:8px">' +
-    '<span><b>3.</b> Vérifie que le <b>Total</b> est bien le prix du club (' + String((+cm.total).toFixed(2)).replace('.', ',') + ' €), puis termine le paiement.</span><img src="tuto/helloasso-3.jpg" alt="Total égal au prix du club" style="width:100%;border-radius:8px"></div>' +
+    '<span><b>3.</b> Vérifie que le <b>Total</b> est bien le prix du club (' + String((+total).toFixed(2)).replace('.', ',') + ' €), puis termine le paiement.</span><img src="tuto/helloasso-3.jpg" alt="Total égal au prix du club" style="width:100%;border-radius:8px"></div>' +
     '<button class="btn" id="pa-go">Continuer vers HelloAsso</button><button class="btn line" id="pa-non">Plus tard</button></div>', function () {
       $('pa-non').onclick = fermerModale;
       $('pa-go').onclick = function () { this.disabled = true; this.textContent = 'Ouverture d\'HelloAsso…'; aller(this); };
@@ -1709,9 +1712,9 @@ function cartesCoachs(pid, z, fini) {
 }
 // retour de la page de paiement HelloAsso : ?paiement=ok|attente|annule
 (function () {
-  var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search); if (!m) return;
+  var m = /[?&]paiement=(ok|attente|annule)/.exec(location.search), tombola = /[?&]pour=tombola/.test(location.search); if (!m) return;
   try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { }
-  setTimeout(function () { toast(m[1] === 'ok' ? 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : 'Pas encore payé : ta commande attend. Tu peux réessayer ou régler au club.'); }, 1200);
+  setTimeout(function () { toast(m[1] === 'ok' ? tombola ? 'Paiement reçu, merci ! Tes tickets papier t\'attendent au club.' : 'Paiement reçu, merci ! Le club prépare tes cartes.' : m[1] === 'attente' ? 'Paiement en cours de confirmation par HelloAsso' : tombola ? 'Pas encore payé : tes tickets restent réservés. Tu peux réessayer ou régler au club.' : 'Pas encore payé : ta commande attend. Tu peux réessayer ou régler au club.'); }, 1200);
 })();
 // photo importée : réduite à 2400 px ; PNG gardé seulement s'il a de la transparence (photo détourée par la famille)
 function preparerPhotoCarte(fichier) {
@@ -5255,7 +5258,7 @@ function chargerFete(f, passe) {
       return '<div class="stack" style="gap:6px"><button class="fete-affiche" data-affzoom="' + esc(feteImg(a.url)) + '" data-afftitre="' + esc(a.titre || 'Affiche') + '" aria-label="Agrandir : ' + esc(a.titre || 'affiche') + '"><img src="' + esc(feteImg(a.url)) + '" alt="' + esc(a.titre || 'Affiche') + '" loading="lazy"></button>' + (a.titre ? '<span class="small" style="font-weight:600">' + esc(a.titre) + '</span>' : '') + lienTelechargement(a.url, a.titre) + '</div>';
     }).join('') + '</div></section>';
     $('fete-main').innerHTML = h;
-    lierFete(f, P);
+    lierFete(f, P, T);
   });
 }
 
@@ -5303,7 +5306,10 @@ function blocInviter(f) {
     '<button class="btn ghost" id="fete-copy">Copier le message</button></div><span class="mut xs">Tes invités n\'ont rien à faire : coche simplement « On vient avec des invités » dans ta réponse.</span></section>';
 }
 
+// règlement en ligne des tickets : seulement le paiement ; tickets papier et tirage au club (demande de Dorian, 08/12)
+function ticketsEnLigne(f) { return !!(S.user && f.paiement_en_ligne && !f.tirage_publie && new Date(f.debut) > new Date()); }
 function blocTombola(f, lots, T, P, passe) {
+  var enLigne = ticketsEnLigne(f);
   var h = '<section class="card stack" style="gap:12px" id="fete-tombola"><div class="stack" style="gap:4px"><b style="font-size:18px">🎟️ Tombola</b>' +
     '<span class="small">' + formulesT(f).map(function (x) { return '<b style="white-space:nowrap">' + (x.nb === 1 ? euros(x.prix) + ' le ticket' : x.nb + ' tickets = ' + euros(x.prix)) + '</b>'; }).join(' · ') + '</span>' +
     '<span class="mut small">Tirage pendant la fête. 100 % tennis !</span></div>';
@@ -5317,7 +5323,7 @@ function blocTombola(f, lots, T, P, passe) {
     h += '<div class="stack" style="gap:6px"><span class="eyebrow">Mes tickets</span>' + T.map(function (t) {
       var paye = t.statut === 'paye';
       return '<div class="lot" style="align-items:flex-start"><span class="lot-n" style="background:' + (paye ? 'var(--ok)' : 'var(--ac)') + '">' + t.nb + '</span><div class="stack" style="flex:1;min-width:0"><b>' + t.nb + ' ticket' + (t.nb > 1 ? 's' : '') + ' · ' + euros(t.montant) + '</b>' + (t.offerts ? '<span class="small" style="color:var(--ok)">dont ' + t.offerts + ' offert' + (t.offerts > 1 ? 's' : '') + ' 🎁</span>' : '') +
-        (paye ? '<span class="small" style="color:var(--ok)">Payé ✅ · tes tickets papier t\'ont été remis</span>' : '<span class="small" style="color:var(--ac)">Réservé · à régler au club house ou le jour de la fête</span>') + '</div>' +
+        (paye ? '<span class="small" style="color:var(--ok)">Payé ✅ · ' + (t.en_ligne && !t.remis ? 'tes tickets papier sont à récupérer au club house ou le jour de la fête' : 'tes tickets papier t\'ont été remis') + '</span>' : '<span class="small" style="color:var(--ac)">Réservé · à régler ' + (enLigne ? 'en ligne, ' : '') + 'au club house ou le jour de la fête</span>' + (enLigne && +t.montant > 0 ? '<button class="btn sm" data-tkpay="' + t.id + '" style="margin-top:6px;align-self:flex-start">Payer en ligne (' + euros(t.montant) + ')</button>' : '')) + '</div>' +
         (!paye ? '<button class="chip" data-tkx="' + t.id + '">Annuler</button>' : '') + '</div>';
     }).join('') + '</div>';
   }
@@ -5329,8 +5335,9 @@ function blocTombola(f, lots, T, P, passe) {
       '<div class="chips" style="flex-wrap:wrap">' + formulesT(f).map(function (x) { return x.nb; }).map(function (x) { return '<button class="chip" data-tkn="' + x + '">' + x + ' ticket' + (x > 1 ? 's' : '') + ' · ' + euros(prixTickets(f, x)) + '</button>'; }).join('') + '</div>' +
       '<label class="f">Au nom de<input class="f" id="tk-nom" maxlength="80" value="' + esc((P && P.nom) || nomFamilleDefaut()) + '"></label>' +
       (S.user ? '' : '<label class="f">Téléphone <span class="mut" style="font-weight:400">(facultatif)</span><input class="f" id="tk-contact" maxlength="120" value="' + esc((P && P.contact) || '') + '"></label>') +
+      (enLigne ? '<div class="stack" style="gap:6px"><b class="small">Tu paies comment ?</b><label class="check"><input type="radio" name="tk-pm" value="en_ligne" checked><span class="small"><b>En ligne, maintenant</b><span class="mut xs" style="display:block">Page sécurisée HelloAsso</span></span></label><label class="check"><input type="radio" name="tk-pm" value="club"><span class="small"><b>Au club house ou le jour de la fête</b></span></label></div>' : '') +
       '<button class="btn" id="tk-ok">Réserver mes tickets</button>' +
-      '<span class="mut xs">Paiement au club house ou le jour de la fête : on te remet alors tes tickets papier, avec ton nom noté sur chaque talon pour le tirage.</span></div>';
+      '<span class="mut xs">' + (enLigne ? 'Payés en ligne, tes tickets papier sont à récupérer au club house ou le jour de la fête. Payés sur place, on te les remet tout de suite. Ton nom est noté sur chaque talon pour le tirage.' : 'Paiement au club house ou le jour de la fête : on te remet alors tes tickets papier, avec ton nom noté sur chaque talon pour le tirage.') + '</span></div>';
   }
   return h + '</section>';
 }
@@ -5349,7 +5356,7 @@ function erreurFete(e) {
   return 'Envoi impossible, réessaie dans un instant';
 }
 
-function lierFete(f, P) {
+function lierFete(f, P, T) {
   var jeton = feteJeton(f.edition), re = function () { chargerFete(f, false); };
   var F = S.feteForm;
   if ($('fete-modif')) $('fete-modif').onclick = function () { S.feteEdit = true; S.feteForm = null; re(); };
@@ -5408,24 +5415,34 @@ function lierFete(f, P) {
   if ($('tk-plus')) $('tk-plus').onclick = function () { n = Math.min(30, n + 1); maj(); };
   lierTkn();
   if ($('tk-ok')) $('tk-ok').onclick = function () {
-    var nom = $('tk-nom').value.trim(), b = this;
+    var nom = $('tk-nom').value.trim(), b = this, pm = document.querySelector('input[name="tk-pm"]:checked'), choix = pm ? pm.value : 'club';
     if (!nom) { toast('Indique un nom'); $('tk-nom').focus(); return; }
     var m = mieuxTickets(f, n);
     if (m && confirm('Pour le même prix (' + euros(prixTickets(f, n)) + '), tu peux avoir ' + m + ' tickets au lieu de ' + n + '.\nPasser à ' + m + ' tickets ?')) { n = m; maj(); }
-    if (!confirm('Réserver ' + n + ' ticket' + (n > 1 ? 's' : '') + ' pour ' + euros(prixTickets(f, n)) + ' ?\nÀ régler au club house ou le jour de la fête.')) return;
+    if (!confirm('Réserver ' + n + ' ticket' + (n > 1 ? 's' : '') + ' pour ' + euros(prixTickets(f, n)) + ' ?' + (choix === 'en_ligne' ? '\nTu paies juste après, en ligne.' : '\nÀ régler au club house ou le jour de la fête.'))) return;
     b.disabled = true;
     q(sb.rpc('tombola_reserver', { p_edition: f.edition, p_nom: nom, p_contact: $('tk-contact') ? $('tk-contact').value.trim() || null : null, p_nb: n, p_jeton: jeton })).then(function (r) {
       sb.functions.invoke('fete-notifier', { body: { type: 'tombola', id: r.id } }).catch(function () { });
-      S.feteNb = 1; toast('Tickets réservés 🎟️'); re();
+      S.feteNb = 1; toast('Tickets réservés 🎟️'); re(); if (choix === 'en_ligne' && +r.montant > 0) payerEnLigne(r.montant, { tombola_id: r.id, jeton: jeton }, re);
     }).catch(function (e) { b.disabled = false; toast(erreurFete(e)); });
   };
   Array.prototype.forEach.call(document.querySelectorAll('[data-tkx]'), function (b) {
     b.onclick = function () {
       if (!confirm('Annuler cette réservation ?')) return;
-      q(sb.rpc('tombola_annuler', { p_id: b.dataset.tkx, p_jeton: jeton })).then(function () { toast('Réservation annulée'); re(); }).catch(function () { toast('Action impossible'); });
+      q(sb.rpc('tombola_annuler', { p_id: b.dataset.tkx, p_jeton: jeton })).then(function () { toast('Réservation annulée'); re(); }).catch(function (e) { toast(/paiement en ligne/.test(String(e && e.message)) ? 'Paiement en ligne en cours : réessaie dans 15 minutes' : 'Action impossible'); });
     };
   });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tkpay]'), function (b) {
+    b.onclick = function () { var t = (T || []).filter(function (x) { return x.id === b.dataset.tkpay; })[0]; if (t) payerEnLigne(t.montant, { tombola_id: t.id, jeton: jeton }, re); };
+  });
+  // paiement lancé mais pas encore confirmé : on revérifie une fois
+  (T || []).filter(function (t) { return t.a_verifier && !lierFete.verifie[t.id]; }).forEach(function (t) {
+    lierFete.verifie[t.id] = 1;
+    sb.functions.invoke('helloasso', { body: { action: 'verifier', tombola_id: t.id, jeton: jeton } }).then(function (r) { if (r.data && r.data.paye) { toast('Paiement reçu, merci !'); re(); } }).catch(function () { });
+  });
 }
+
+lierFete.verifie = {};
 
 // ---------- Questionnaires (créés par la direction, remplis par la famille pour l'enfant concerné) ----------
 function chargerQuestionnaires() {
