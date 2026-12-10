@@ -544,7 +544,7 @@ function jsPDF() {
   return new Promise(function (ok, ko) { var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'; s.onload = function () { ok(window.jspdf.jsPDF); }; s.onerror = ko; document.head.appendChild(s); });
 }
 function nomFichier(ext) { return ('Carte_' + joliPrenom(S.prenom) + '_' + String(S.nom || '').toUpperCase()).replace(/[^A-Za-z0-9À-ÿ_-]+/g, '_') + '.' + ext; }
-// Planche A4 : 9 cartes 63 x 88 mm, traits de coupe aux coins
+// Planche A4 : 9 cartes (taille selon les réglages d'impression), traits de coupe aux coins
 // traits de coupe pour une grille de cartes séparées par une bande blanche (décision du 07/12, 15h59)
 function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
   doc.setDrawColor(120); doc.setLineWidth(0.2);
@@ -552,23 +552,38 @@ function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
   ys.forEach(function (y) { doc.line(gauche - 6, y, gauche - 1.5, y); doc.line(droite + 1.5, y, droite + 6, y); });
 }
 var GAP = 4; // bande blanche de 4 mm entre les cartes : on coupe dedans, sans entamer les cartes
+// ---------- réglages d'impression (retour de Dorian du 10/12) ----------
+// l : largeur imprimée de la carte (la hauteur suit, proportions 63 x 88). Décision de Dorian (10/12, 12h02) :
+// on garde 63 x 88, plastifiée en pochette 75 x 105 puis recoupée en 69 x 95 (3 mm sur les côtés, 3,5 mm en haut et en bas).
+// dx, dy : décalage du verso mesuré avec la feuille test (+ = à droite / vers le bas, vu côté recto).
+// Gardé sur cet appareil (chaque imprimante a son propre décalage).
+var TAILLES = [[63, 'Taille réelle 63 × 88 mm (pochette 75 × 105, recoupée en 69 × 95)'], [59, 'Petite 59 × 82 mm (pochette 65 × 95)']];
+function lireImp() { var r = { l: 63, dx: 0, dy: 0 }; try { var o = JSON.parse(localStorage.getItem('cloca_impression') || '{}'); ['l', 'dx', 'dy'].forEach(function (k) { if (isFinite(+o[k]) && o[k] !== '' && o[k] != null) r[k] = +o[k]; }); } catch (e) {} if (r.l < 50 || r.l > 63) r.l = 63; r.dx = Math.max(-8, Math.min(8, r.dx)); r.dy = Math.max(-8, Math.min(8, r.dy)); return r; }
+function ecrireImp(r) { try { localStorage.setItem('cloca_impression', JSON.stringify(r)); } catch (e) {} }
+// géométrie de la planche A4 (3 x 3), centrée
+function grille() {
+  var I = lireImp(), cw = I.l, ch = Math.round(I.l * 88 / 63 * 10) / 10, x0 = (210 - 3 * cw - 2 * GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2, xs = [], ys = [];
+  for (var a = 0; a < 3; a++) { xs.push(x0 + a * (cw + GAP)); xs.push(x0 + a * (cw + GAP) + cw); ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
+  return { I: I, cw: cw, ch: ch, x0: x0, y0: y0, xs: xs, ys: ys, bas: y0 + 3 * ch + 2 * GAP, droite: x0 + 3 * cw + 2 * GAP };
+}
+// en « retourner sur le bord long », le point (x, y) du verso tombe derrière (210 - x, y) du recto.
+// Si la feuille test montre le verso décalé de dx vers la droite (vu côté recto), on le dessine dx plus loin dans son propre repère.
 // planche recto verso (décision de Dorian du 07/12, 16h14) : une seule carte imprimée des deux côtés de la feuille.
 // Page impaire : 9 versos (colonnes inversées) ; page paire : leurs 9 rectos pour tomber pile derrière
 // (impression recto verso, « retourner sur le bord long »). Bande blanche de 4 mm pour couper.
 function pdfPaires(paires) {
   return jsPDF().then(function (PDF) {
-    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw - 2 * GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
-    var xs = [], ys = [];
-    for (var a = 0; a < 3; a++) { xs.push(x0 + a * (cw + GAP)); xs.push(x0 + a * (cw + GAP) + cw); ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
+    var G = grille(), cw = G.cw, ch = G.ch, x0 = G.x0, y0 = G.y0, vx = G.I.dx, vy = -G.I.dy;
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     for (var f = 0; f < paires.length; f += 9) {
       var lot = paires.slice(f, f + 9);
       if (f) doc.addPage('a4', 'portrait');
       // page 1 : les versos (colonnes inversées) ; page 2 : les rectos (demande de Dorian, 16h19)
-      lot.forEach(function (p, i) { if (p.v) doc.addImage(p.v, 'JPEG', x0 + (2 - i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
-      doc.setFontSize(7); doc.setTextColor(120); doc.text('VERSO · imprimer en recto verso, retourner sur le bord long', 105, 293, { align: 'center' });
+      lot.forEach(function (p, i) { if (p.v) doc.addImage(p.v, 'JPEG', x0 + (2 - i % 3) * (cw + GAP) + vx, y0 + Math.floor(i / 3) * (ch + GAP) + vy, cw, ch); });
+      doc.setFontSize(7); doc.setTextColor(120); doc.text('VERSO · recto verso, retourner sur le bord long · échelle 100 % · ' + cw + ' x ' + ch + ' mm' + (vx || vy ? ' · décalage ' + G.I.dx + ' / ' + G.I.dy : ''), 105, 293, { align: 'center' });
       doc.addPage('a4', 'portrait');
       lot.forEach(function (p, i) { doc.addImage(p.r, 'JPEG', x0 + (i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch); });
-      traitsCoupe(doc, xs, ys, y0, y0 + 3 * ch + 2 * GAP, x0, x0 + 3 * cw + 2 * GAP);
+      traitsCoupe(doc, G.xs, G.ys, y0, G.bas, x0, G.droite);
       doc.setFontSize(7); doc.setTextColor(120); doc.text('RECTO', 105, 293, { align: 'center' });
     }
     doc.save('Planche_cartes_recto_verso.pdf');
@@ -576,19 +591,72 @@ function pdfPaires(paires) {
 }
 function pdfPlanche(cartes) {
   return jsPDF().then(function (PDF) {
-    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), cw = 63, ch = 88, x0 = (210 - 3 * cw - 2 * GAP) / 2, y0 = (297 - 3 * ch - 2 * GAP) / 2;
+    var G = grille(), cw = G.cw, ch = G.ch, x0 = G.x0, y0 = G.y0;
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     cartes.forEach(function (u, k) {
       var i = k % 9; if (k && !i) doc.addPage('a4', 'portrait');
-      var x = x0 + (i % 3) * (cw + GAP), y = y0 + Math.floor(i / 3) * (ch + GAP);
-      doc.addImage(u, 'JPEG', x, y, cw, ch);
-      if (i === 8 || k === cartes.length - 1) {
-        var xs = [], ys = [];
-        for (var a = 0; a < 3; a++) { xs.push(x0 + a * (cw + GAP)); xs.push(x0 + a * (cw + GAP) + cw); ys.push(y0 + a * (ch + GAP)); ys.push(y0 + a * (ch + GAP) + ch); }
-        traitsCoupe(doc, xs, ys, y0, y0 + 3 * ch + 2 * GAP, x0, x0 + 3 * cw + 2 * GAP);
-      }
+      doc.addImage(u, 'JPEG', x0 + (i % 3) * (cw + GAP), y0 + Math.floor(i / 3) * (ch + GAP), cw, ch);
+      if (i === 8 || k === cartes.length - 1) traitsCoupe(doc, G.xs, G.ys, y0, G.bas, x0, G.droite);
     });
     doc.save('Planche_cartes_Tweener.pdf');
   });
+}
+// feuille test recto verso : page 1 (verso) = une croix noire au centre de chaque carte ;
+// page 2 (recto) = les cadres des cartes et une règle graduée en mm autour de chaque centre.
+// On imprime en recto verso, on regarde le recto devant une fenêtre et on lit où tombe la croix du verso.
+function pdfTestRV() {
+  return jsPDF().then(function (PDF) {
+    var G = grille(), cw = G.cw, ch = G.ch, x0 = G.x0, y0 = G.y0, vx = G.I.dx, vy = -G.I.dy;
+    var doc = new PDF({ unit: 'mm', format: 'a4', orientation: 'portrait' }), centres = [];
+    for (var i = 0; i < 9; i++) centres.push([x0 + (i % 3) * (cw + GAP) + cw / 2, y0 + Math.floor(i / 3) * (ch + GAP) + ch / 2]);
+    // verso
+    doc.setDrawColor(0); doc.setLineWidth(0.5);
+    centres.forEach(function (c) { var x = 210 - c[0] + vx, y = c[1] + vy; doc.line(x - 12, y, x + 12, y); doc.line(x, y - 12, x, y + 12); });
+    doc.setFontSize(9); doc.setTextColor(80); doc.text('VERSO de la feuille test', 105, 290, { align: 'center' });
+    // recto
+    doc.addPage('a4', 'portrait');
+    doc.setDrawColor(170); doc.setLineWidth(0.2);
+    for (var k = 0; k < 9; k++) doc.rect(x0 + (k % 3) * (cw + GAP), y0 + Math.floor(k / 3) * (ch + GAP), cw, ch);
+    doc.setDrawColor(220, 30, 30); doc.setTextColor(220, 30, 30); doc.setFontSize(5);
+    centres.forEach(function (c) {
+      var x = c[0], y = c[1];
+      doc.setLineWidth(0.15); doc.line(x - 10, y, x + 10, y); doc.line(x, y - 10, x, y + 10);
+      for (var m = -10; m <= 10; m++) {
+        var t = m % 5 ? 1 : 2; if (!m) continue;
+        doc.line(x + m, y - t, x + m, y + t); doc.line(x - t, y + m, x + t, y + m);
+        if (!(m % 5)) { doc.text((m > 0 ? '+' : '') + m, x + m, y - 3, { align: 'center' }); doc.text((m > 0 ? '+' : '') + m, x + 3.2, y + m + 0.6); }
+      }
+    });
+    doc.setTextColor(40); doc.setFontSize(9);
+    doc.text('RECTO de la feuille test · imprimer en recto verso, retourner sur le bord long, échelle 100 %', 105, y0 - 9, { align: 'center' });
+    doc.text('Regarde ce côté devant une fenêtre : lis où tombe le centre de la croix noire sur la règle rouge.', 105, G.bas + 8, { align: 'center' });
+    doc.text('Horizontal : + si elle est à droite. Vertical : + si elle est en bas. Note les deux valeurs dans « Réglages d\'impression ».', 105, G.bas + 13, { align: 'center' });
+    doc.setFontSize(7); doc.setTextColor(120); doc.text('Carte ' + cw + ' x ' + ch + ' mm · décalage déjà appliqué : ' + G.I.dx + ' / ' + G.I.dy + ' mm', 105, 290, { align: 'center' });
+    doc.save('Feuille_test_recto_verso.pdf');
+  });
+}
+// fenêtre des réglages d'impression
+function ouvrirReglagesImp() {
+  var I = lireImp(), fond = document.createElement('div');
+  fond.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  fond.innerHTML = '<div class="card stack" style="max-width:440px;width:100%;max-height:90vh;overflow:auto">' +
+    '<b>Réglages d\'impression des cartes</b>' +
+    '<label class="l">Taille imprimée<select class="f" id="imp-l">' + TAILLES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === I.l ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
+    '<span class="mut xs">Il faut au moins 3 mm de plastique soudé tout autour. Carte 63 × 88 : pochette 75 × 105, carte bien centrée, puis recouper en 69 × 95. En pochette 65 × 95, il ne reste que 1 mm sur les côtés : ça se décolle.</span>' +
+    '<div class="sect" style="margin-top:6px">Décalage du verso</div>' +
+    '<span class="mut xs">1. Imprime la feuille test en recto verso (bord long, échelle 100 %). 2. Regarde le recto devant une fenêtre. 3. Note où tombe le centre de la croix noire sur la règle rouge.</span>' +
+    '<div style="display:flex;gap:8px"><label class="l" style="flex:1">Horizontal (mm, + = à droite)<input class="f" id="imp-dx" type="number" step="0.5" min="-8" max="8" value="' + I.dx + '"></label>' +
+    '<label class="l" style="flex:1">Vertical (mm, + = en bas)<input class="f" id="imp-dy" type="number" step="0.5" min="-8" max="8" value="' + I.dy + '"></label></div>' +
+    '<span class="mut xs">Si tu refais la feuille test après réglage, la croix doit tomber sur 0. Si elle est encore décalée, ajoute la nouvelle valeur à l\'ancienne. Réglage gardé sur cet appareil.</span>' +
+    '<div class="toolbar" style="margin:0;flex-wrap:wrap"><button class="btn sm ghost" id="imp-test">Feuille test (PDF)</button><button class="btn sm ok" id="imp-ok">Enregistrer</button><button class="btn sm ghost" id="imp-x">Fermer</button></div></div>';
+  document.body.appendChild(fond);
+  var q = function (id) { return fond.querySelector('#' + id); };
+  var lire = function () { return { l: +q('imp-l').value, dx: +q('imp-dx').value || 0, dy: +q('imp-dy').value || 0 }; };
+  var fermer = function () { fond.remove(); };
+  fond.onclick = function (e) { if (e.target === fond) fermer(); };
+  q('imp-x').onclick = fermer;
+  q('imp-ok').onclick = function () { ecrireImp(lire()); var r = lireImp(); toast('Impression : ' + r.l + ' mm de large, verso ' + r.dx + ' / ' + r.dy + ' mm'); fermer(); };
+  q('imp-test').onclick = function () { ecrireImp(lire()); pdfTestRV().catch(function () { toast('PDF impossible'); }); };
 }
 
 // ---------- page ----------
@@ -608,12 +676,12 @@ function arCartesPage(box, cmd) {
     box.innerHTML =
       '<div class="card stack" style="margin-bottom:12px"' + (cmd ? ' hidden' : '') + '><b>Cartes CLOC\'ARENA</b>' +
       '<span class="small mut">Choisis un joueur : le palier (contour de la carte) et les stats se remplissent tout seuls. Bronze à Diamant : stats du jour de l\'exploit ; Commune : stats du jour. Tout reste modifiable avant l\'export.<br>' +
-      '<b>Carte</b> 63 x 88 mm à plastifier (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
+      '<b>Carte</b> 63 x 88 mm à plastifier en pochette 75 x 105, recoupée en 69 x 95 (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '</div>' +
       (cmd ? '' : '<a class="card" href="#/boutique/commandes" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;color:inherit;text-decoration:none"><span><b>Commandes des familles</b><br><span class="small mut" id="cmd-n">Rangées dans Boutique et ardoise</span></span><b aria-hidden="true">→</b></a>') +
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"' + (cmd ? '' : ' hidden') + '><div class="chips" style="margin:0">' + CMD_ETATS.map(function (x, i) { return '<button type="button" class="chip' + (i === 1 ? ' on' : '') + '" data-cmdf="' + x[0] + '">' + x[1] + '<span data-cmdn="' + x[0] + '"></span></button>'; }).join('') + '</div><input type="hidden" id="cmd-f" value="nouvelle"><div id="cmd-a" class="stack" style="gap:8px" hidden></div><b class="small" id="cmd-t2" hidden>Cartes CLOC\'ARENA</b>' +
       '<div id="cmd-l" class="stack" style="gap:6px"><span class="mut small">Chargement…</span></div>' +
-      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><select class="f" id="cmd-pm" aria-label="Payé comment ?" style="width:auto">' + Object.keys(CMD_MODES).map(function (k) { return '<option value="' + k + '">' + CMD_MODES[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" id="cmd-pay" disabled>Payé au club</button><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ok" id="cmd-ok" disabled>C\'est imprimé</button><button class="btn sm ok" id="cmd-rem" disabled>C\'est remis</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler la commande</button></div>' +
+      '<div class="toolbar" id="cmd-t" style="margin:0;flex-wrap:wrap"><select class="f" id="cmd-pm" aria-label="Payé comment ?" style="width:auto">' + Object.keys(CMD_MODES).map(function (k) { return '<option value="' + k + '">' + CMD_MODES[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" id="cmd-pay" disabled>Payé au club</button><button class="btn sm" id="cmd-rec" disabled>Planche recto verso (PDF)</button><button class="btn sm ghost" id="cmd-ver" disabled>Versos seuls (PDF)</button><button class="btn sm ghost" id="cmd-imp" type="button">Réglages d\'impression</button><button class="btn sm ok" id="cmd-ok" disabled>C\'est imprimé</button><button class="btn sm ok" id="cmd-rem" disabled>C\'est remis</button><button class="btn sm ghost" id="cmd-ann" disabled>Annuler la commande</button></div>' +
       '<span class="mut xs" id="cmd-aide"></span></div>' +
       '<div id="ca-studio"' + (cmd ? ' hidden' : '') + '>' +
       '<div class="card stack" style="margin-bottom:12px">' +
@@ -628,7 +696,7 @@ function arCartesPage(box, cmd) {
       '<div class="card stack" style="flex:0 1 330px;align-items:center"><div class="chips" style="justify-content:center;margin:0"><button class="chip on" data-camode="carte">Carte</button><button class="chip" data-camode="verso">Verso</button><button class="chip" data-camode="mag">Affiche MAG</button></div><canvas id="ca-cv" style="width:100%;max-width:300px;height:auto;border-radius:12px;touch-action:none;cursor:grab;box-shadow:0 6px 24px rgba(0,0,0,.25)"></canvas>' +
       '<span class="mut xs" id="ca-aide">Ajoute une photo, puis fais-la glisser sur la carte pour la placer.</span>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm" id="ca-png">Image HD</button><button class="btn sm ghost" id="ca-pdf">PDF carte</button><button class="btn sm ghost" id="ca-sh">Partager</button><button class="btn sm ghost" id="ca-ouv">Voir l\'ouverture</button></div>' +
-      '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche recto verso (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button></div></div>' +
+      '<div class="toolbar" id="ca-plr" style="margin:0;flex-wrap:wrap;justify-content:center"><button class="btn sm ghost" id="ca-add">Ajouter à la planche</button><button class="btn sm" id="ca-pl" disabled>Planche recto verso (0)</button><button class="btn sm ghost" id="ca-vide" disabled>Vider</button><button class="btn sm ghost" id="ca-imp" type="button">Réglages d\'impression</button></div></div>' +
       '<div class="card stack" style="flex:1 1 320px">' +
       '<div id="ca-palf"><div class="sect">Palier de la carte</div>' +
       '<label class="l">Palier (contour)<select id="ca-palier">' + CFG.paliers.map(function (p) { return '<option value="' + p.id + '">' + esc(p.nom) + '</option>'; }).join('') + '</select></label>' +
@@ -992,6 +1060,7 @@ function arCartesPage(box, cmd) {
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     // mêmes cartes et même ordre que la planche, avec les mots du coach ; colonnes inversées pour le recto verso
+    $('cmd-imp').onclick = ouvrirReglagesImp;
     $('cmd-ver').onclick = function () {
       this.disabled = true;
       motsPrets().then(function (ok) {
@@ -1314,7 +1383,7 @@ function arCartesPage(box, cmd) {
     $('ca-png').onclick = function () { toile(2).then(function (t) { return C.mode === 'mag' ? blob(t, 'image/jpeg', 0.97) : blob(t); }).then(function (b) { telecharger(b, C.mode === 'mag' ? nomFichier('jpg').replace('Carte_', 'MAG_') : C.mode === 'verso' ? nomFichier('png').replace('Carte_', 'Verso_') : nomFichier('png')); }); };
     $('ca-pdf').onclick = function () {
       Promise.all([toile(), jsPDF()]).then(function (r) {
-        var mag = C.mode === 'mag', dim = mag ? (M.format === 'A3' ? [297, 420] : [210, 297]) : [63, 88];
+        var mag = C.mode === 'mag', G = grille(), dim = mag ? (M.format === 'A3' ? [297, 420] : [210, 297]) : [G.cw, G.ch];
         var doc = new r[1]({ unit: 'mm', format: dim, orientation: 'portrait' }); doc.addImage(r[0].toDataURL('image/jpeg', 0.97), 'JPEG', 0, 0, dim[0], dim[1]);
         doc.save(mag ? nomFichier('pdf').replace('Carte_', 'MAG_' + M.format + '_') : C.mode === 'verso' ? nomFichier('pdf').replace('Carte_', 'Verso_') : nomFichier('pdf'));
       }).catch(function () { toast('PDF impossible'); });
@@ -1344,6 +1413,7 @@ function arCartesPage(box, cmd) {
         toast('Carte ajoutée à la planche recto verso (' + C.planche.length + ')');
       }).catch(function () { toast('Ajout impossible'); });
     };
+    $('ca-imp').onclick = ouvrirReglagesImp;
     $('ca-pl').onclick = function () { pdfPaires(C.planche).catch(function () { toast('PDF impossible'); }); };
     $('ca-vide').onclick = function () { C.planche = []; majPlanche(); };
     majPlanche();
