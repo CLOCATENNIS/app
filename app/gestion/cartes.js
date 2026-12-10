@@ -553,12 +553,12 @@ function traitsCoupe(doc, xs, ys, top, bas, gauche, droite) {
 }
 var GAP = 4; // bande blanche de 4 mm entre les cartes : on coupe dedans, sans entamer les cartes
 // ---------- réglages d'impression (retour de Dorian du 10/12) ----------
-// l : largeur imprimée de la carte (la hauteur suit, proportions 63 x 88). Décision de Dorian (10/12, 12h02) :
-// on garde 63 x 88, plastifiée en pochette 75 x 105 puis recoupée en 69 x 95 (3 mm sur les côtés, 3,5 mm en haut et en bas).
+// l : largeur imprimée de la carte (la hauteur suit, proportions 63 x 88). Décision de Dorian (10/12, 12h03) :
+// carte imprimée en 59 x 82, pochette 65 x 95 (3 mm de soudure sur les côtés, environ 6 mm en haut et en bas).
 // dx, dy : décalage du verso mesuré avec la feuille test (+ = à droite / vers le bas, vu côté recto).
 // Gardé sur cet appareil (chaque imprimante a son propre décalage).
-var TAILLES = [[63, 'Taille réelle 63 × 88 mm (pochette 75 × 105, recoupée en 69 × 95)'], [59, 'Petite 59 × 82 mm (pochette 65 × 95)']];
-function lireImp() { var r = { l: 63, dx: 0, dy: 0 }; try { var o = JSON.parse(localStorage.getItem('cloca_impression') || '{}'); ['l', 'dx', 'dy'].forEach(function (k) { if (isFinite(+o[k]) && o[k] !== '' && o[k] != null) r[k] = +o[k]; }); } catch (e) {} if (r.l < 50 || r.l > 63) r.l = 63; r.dx = Math.max(-8, Math.min(8, r.dx)); r.dy = Math.max(-8, Math.min(8, r.dy)); return r; }
+var TAILLES = [[59, 'Pochette 65 × 95 : carte 59 × 82 mm'], [63, 'Taille réelle 63 × 88 mm (pochette 75 × 105, recoupée en 69 × 95)']];
+function lireImp() { var r = { l: 59, dx: 0, dy: 0 }; try { var o = JSON.parse(localStorage.getItem('cloca_impression') || '{}'); ['l', 'dx', 'dy'].forEach(function (k) { if (isFinite(+o[k]) && o[k] !== '' && o[k] != null) r[k] = +o[k]; }); } catch (e) {} if (r.l < 50 || r.l > 63) r.l = 59; r.dx = Math.max(-8, Math.min(8, r.dx)); r.dy = Math.max(-8, Math.min(8, r.dy)); return r; }
 function ecrireImp(r) { try { localStorage.setItem('cloca_impression', JSON.stringify(r)); } catch (e) {} }
 // géométrie de la planche A4 (3 x 3), centrée
 function grille() {
@@ -642,7 +642,7 @@ function ouvrirReglagesImp() {
   fond.innerHTML = '<div class="card stack" style="max-width:440px;width:100%;max-height:90vh;overflow:auto">' +
     '<b>Réglages d\'impression des cartes</b>' +
     '<label class="l">Taille imprimée<select class="f" id="imp-l">' + TAILLES.map(function (t) { return '<option value="' + t[0] + '"' + (t[0] === I.l ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
-    '<span class="mut xs">Il faut au moins 3 mm de plastique soudé tout autour. Carte 63 × 88 : pochette 75 × 105, carte bien centrée, puis recouper en 69 × 95. En pochette 65 × 95, il ne reste que 1 mm sur les côtés : ça se décolle.</span>' +
+    '<span class="mut xs">Il faut au moins 3 mm de plastique soudé tout autour. Pochette 65 × 95 : carte 59 × 82, bien centrée (3 mm sur les côtés, 6 mm en haut et en bas). Une carte de 63 mm n\'y laisse que 1 mm sur les côtés : ça se décolle.</span>' +
     '<div class="sect" style="margin-top:6px">Décalage du verso</div>' +
     '<span class="mut xs">1. Imprime la feuille test en recto verso (bord long, échelle 100 %). 2. Regarde le recto devant une fenêtre. 3. Note où tombe le centre de la croix noire sur la règle rouge.</span>' +
     '<div style="display:flex;gap:8px"><label class="l" style="flex:1">Horizontal (mm, + = à droite)<input class="f" id="imp-dx" type="number" step="0.5" min="-8" max="8" value="' + I.dx + '"></label>' +
@@ -676,7 +676,7 @@ function arCartesPage(box, cmd) {
     box.innerHTML =
       '<div class="card stack" style="margin-bottom:12px"' + (cmd ? ' hidden' : '') + '><b>Cartes CLOC\'ARENA</b>' +
       '<span class="small mut">Choisis un joueur : le palier (contour de la carte) et les stats se remplissent tout seuls. Bronze à Diamant : stats du jour de l\'exploit ; Commune : stats du jour. Tout reste modifiable avant l\'export.<br>' +
-      '<b>Carte</b> 63 x 88 mm à plastifier en pochette 75 x 105, recoupée en 69 x 95 (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
+      '<b>Carte</b> imprimée en 59 x 82 mm pour une pochette 65 x 95 (image, PDF taille réelle ou planche A4 de 9 cartes) · <b>Affiche MAG</b> couverture de magazine à encadrer, en A4 ou A3.</span>' +
       '</div>' +
       (cmd ? '' : '<a class="card" href="#/boutique/commandes" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;color:inherit;text-decoration:none"><span><b>Commandes des familles</b><br><span class="small mut" id="cmd-n">Rangées dans Boutique et ardoise</span></span><b aria-hidden="true">→</b></a>') +
       '<div class="card stack" id="cmd-z" style="margin-bottom:12px"' + (cmd ? '' : ' hidden') + '><div class="chips" style="margin:0">' + CMD_ETATS.map(function (x, i) { return '<button type="button" class="chip' + (i === 1 ? ' on' : '') + '" data-cmdf="' + x[0] + '">' + x[1] + '<span data-cmdn="' + x[0] + '"></span></button>'; }).join('') + '</div><input type="hidden" id="cmd-f" value="nouvelle"><div id="cmd-a" class="stack" style="gap:8px" hidden></div><b class="small" id="cmd-t2" hidden>Cartes CLOC\'ARENA</b>' +
