@@ -654,3 +654,7 @@ where not exists (select 1 from public.defi_catalogue);
 insert into public.defi_baremes (nom, bareme)
 select 'Barème Tweener (formats)', '{"defaut": [2, 1], "formats": {}, "participation": false}'::jsonb
 where not exists (select 1 from public.defi_baremes);
+
+-- 11/12/2026 : règle de balle (un match se joue avec la balle du joueur le moins avancé, proposition automatique seulement)
+alter table public.defi_catalogue add column if not exists balle text check (balle is null or balle in ('Rouge', 'Orange', 'Vert', 'Jaune'));
+comment on column public.defi_catalogue.balle is 'Configurations : balle utilisée. Le tirage automatique ne propose cette configuration que si c''est la balle du joueur le moins avancé.';

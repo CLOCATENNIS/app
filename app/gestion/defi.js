@@ -639,6 +639,7 @@ function editerItem(x) {
     '<label class="k">Nom<input class="i" id="it-n" maxlength="80" value="' + esc(x.nom) + '"></label>' +
     '<label class="k">Description (affichée aux joueurs)<textarea class="i" id="it-d" maxlength="400" rows="2">' + esc(x.description || '') + '</textarea></label>' +
     '<span class="k">' + (ty === 'config' ? 'Niveaux compatibles' : 'Réservé à certains niveaux (rien = tous)') + '</span><div class="rw">' + M().NIVEAUX.map(function (n) { return '<label class="c"><input type="checkbox" data-niv="' + n + '"' + ((x.niveaux || []).indexOf(n) >= 0 ? ' checked' : '') + '> ' + n + '</label>'; }).join('') + '</div>' +
+    (ty === 'config' ? '<label class="k">Balle utilisée (rien = pas de règle de balle, ex. touch tennis)<select class="i" id="it-b"><option value="">—</option>' + ['Rouge', 'Orange', 'Vert', 'Jaune'].map(function (n) { return '<option' + (x.balle === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select><span class="mut xs">Tirage automatique : un match se joue avec la balle du joueur le moins avancé.</span></label>' : '') +
     (ty === 'format' ? '<div class="rw"><label class="k grow">Durée indicative (min)<input class="i" type="number" min="1" max="240" id="it-du" value="' + esc(x.duree || '') + '"></label><label class="k grow">Points victoire<input class="i" type="number" min="0" step="0.5" id="it-v" value="' + esc(x.points_v != null ? x.points_v : '') + '"></label><label class="k grow">Points défaite<input class="i" type="number" min="0" step="0.5" id="it-df" value="' + esc(x.points_d != null ? x.points_d : '') + '"></label></div>' : '') +
     (['bonus', 'malus', 'contrainte'].indexOf(ty) >= 0 ? '<label class="c"><input type="checkbox" id="it-e"' + (x.effet_score ? ' checked' : '') + '> Touche le score (affiché comme consigne)</label><label class="c"><input type="checkbox" id="it-c"' + (x.cumulable ? ' checked' : '') + '> Peut être donné deux fois au même joueur</label>' : '') +
     '<label class="c"><input type="checkbox" id="it-a"' + (x.actif !== false ? ' checked' : '') + '> Actif (proposé dans les tirages)</label>' +
@@ -648,6 +649,7 @@ function editerItem(x) {
       var n = dlg.querySelector('#it-n').value.trim(); if (!n) { toast('Nom manquant'); return; }
       var num = function (id) { var e = dlg.querySelector(id); return e && e.value !== '' ? +e.value : null; }, chk = function (id) { var e = dlg.querySelector(id); return !!(e && e.checked); };
       var champs = { type: ty, nom: n, description: dlg.querySelector('#it-d').value.trim() || null, niveaux: all('[data-niv]', dlg).filter(function (i) { return i.checked; }).map(function (i) { return i.dataset.niv; }), actif: chk('#it-a') };
+      if (ty === 'config') champs.balle = dlg.querySelector('#it-b').value || null;
       if (ty === 'format') { champs.duree = num('#it-du'); champs.points_v = num('#it-v'); champs.points_d = num('#it-df'); }
       if (['bonus', 'malus', 'contrainte'].indexOf(ty) >= 0) { champs.effet_score = chk('#it-e'); champs.cumulable = chk('#it-c'); }
       if (nouv) champs.ordre = D.cat.filter(function (y) { return y.type === ty; }).length + 1;
