@@ -875,8 +875,8 @@ function arCartesPage(box, cmd) {
       voir('cmd-ok', D.preparer && f === 'nouvelle');
       voir('cmd-ann', D.preparer && (f === 'nouvelle' || f === 'attente')); voir('cmd-rem', D.remettre && f === 'imprimee');
       $('cmd-aide').textContent = vide ? '' : f === 'attente' ? 'Pas encore payées : rien à imprimer pour l\'instant. Un paiement en ligne est reconnu tout seul. Si la famille paie au club, coche sa commande, choisis comment, puis « Payé au club » : elle passe dans « À préparer ».'
-        : f === 'nouvelle' && D.preparer ? 'Toutes payées. Coche les commandes à imprimer : 9 cartes par feuille, en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Une fois « C\'est imprimé », les photos des familles sont supprimées, la famille est prévenue et la commande passe dans « À remettre ».'
-        : f === 'imprimee' ? (D.remettre ? 'Coche ce que tu viens de donner, puis « C\'est remis ». ' : '') + (D.preparer ? 'Besoin de réimprimer ? Coche les commandes puis « Planche recto verso » : rien ne change dans la commande. Les photos des familles ont déjà été supprimées, ces cartes ressortent sans photo.' : '') : '';
+        : f === 'nouvelle' && D.preparer ? 'Toutes payées. Coche les commandes à imprimer : 9 cartes par feuille, en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Une fois « C\'est imprimé », la famille est prévenue et la commande passe dans « À remettre ». Les photos des familles sont gardées jusqu\'à « C\'est remis ».'
+        : f === 'imprimee' ? (D.remettre ? 'Coche ce que tu viens de donner, puis « C\'est remis ». ' : '') + (D.preparer ? 'Besoin de réimprimer ? Coche les commandes puis « Planche recto verso » : rien ne change dans la commande. Les photos sont supprimées seulement à « C\'est remis ».' : '') : '';
     };
     // ---------- mot du coach : écrit dans la commande, avec le verso en direct (demande de Dorian, 07/12, 23h20) ----------
     // enregistré dans la ligne de la commande : items[k].mot_txt et items[k].mot_sig
@@ -1030,14 +1030,11 @@ function arCartesPage(box, cmd) {
     };
     all('[data-cmdf]', box).forEach(function (b) { b.onclick = function () { $('cmd-f').value = b.dataset.cmdf; all('[data-cmdf]', box).forEach(function (x) { x.classList.toggle('on', x === b); }); chargerCmd(); }; });
     $('cmd-rec').onclick = function () {
-      // réimpression : les photos des familles sont supprimées à « C'est imprimé », on prévient avant
-      var sp = $('cmd-f').value === 'imprimee' ? choisies().filter(function (c) { return c.items.some(function (it) { return it.photo_path; }); }) : [];
-      if (sp.length && !confirm('Réimpression : la photo choisie par la famille a déjà été supprimée pour ' + sp.map(function (c) { return nomJ(c.personne_id); }).join(', ') + '.\nCes cartes sortiront sans photo (fond et réglages de la carte conservés).\n\nContinuer ?')) return;
       this.disabled = true; motsPrets().then(function (ok) { if (ok) planche(); else majBoutonsCmd(); });
     };
     var planche = function () {
       toast('Préparation de la planche…');
-      var urls = [], suite = Promise.resolve(), vBase = {};
+      var urls = [], suite = Promise.resolve(), vBase = {}, sansPhoto = 0; // sansPhoto : photo de la famille introuvable (commandes imprimées avant le 11/12)
       // verso normal (un par contour), ou verso avec le mot du coach enregistré dans la commande
       var pousser = function (u, it, pal) {
         return (it.mot && it.mot_txt ? versoItem(it, pal) : vBase[pal] || (vBase[pal] = versoItem(null, pal))).then(function (v) {
@@ -1058,12 +1055,12 @@ function arCartesPage(box, cmd) {
             var k = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
             if (it.carte !== 'palier' && k < 0) return;
             var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: k };
-            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, carte.type === 'palier' ? (d.palier || 'commune') : 'evenement'); });
+            s2 = s2.then(function () { return imageCarte(it.photo_path); }).then(function (ph) { if (it.photo_path && !ph) sansPhoto++; return rendreCarte(d, carte, it, ph, true); }).then(function (u) { return pousser(u, it, carte.type === 'palier' ? (d.palier || 'commune') : 'evenement'); });
           });
           return s2;
         });
       });
-      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)'); })
+      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)' + (sansPhoto ? ' · ' + sansPhoto + ' sans photo : photo de la famille déjà supprimée' : '')); })
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     // mêmes cartes et même ordre que la planche, avec les mots du coach ; colonnes inversées pour le recto verso
@@ -1096,10 +1093,11 @@ function arCartesPage(box, cmd) {
       }) : Promise.resolve();
       avant.then(function () {
         return q(sb.from('arena_cartes_commandes').update({ statut: statut, traitee_le: new Date().toISOString() }).in('id', l.map(function (c) { return c.id; })));
-      }).then(function () { toast(effacer ? 'Commandes validées : photos supprimées' : 'Commandes mises à jour'); return chargerCmd(); })
+      }).then(function () { toast(effacer ? 'Remis : photos des familles supprimées' : statut === 'imprimee' ? 'Imprimé : la famille est prévenue' : 'Commandes mises à jour'); return chargerCmd(); })
         .catch(koCmd);
     };
-    $('cmd-ok').onclick = function () { if (confirm('Valider ces commandes comme imprimées ? Les photos des familles seront supprimées et les familles prévenues que c\'est prêt.')) changerStatut('imprimee', true); };
+    // décision de Dorian (11/12, 14h08) : les photos des familles sont effacées à la remise, plus à l'impression (réimpression possible avec photo)
+    $('cmd-ok').onclick = function () { if (confirm('Valider ces commandes comme imprimées ? Les familles seront prévenues que c\'est prêt.')) changerStatut('imprimee', false); };
     $('cmd-pay').onclick = function () {
       var l = choisies(), bt = this, t = l.reduce(function (n, c) { return n + (+c.total || 0); }, 0); if (!l.length) return;
       if (!confirm('Noter ' + String(t.toFixed(2)).replace('.', ',') + ' € payés au club (' + CMD_MODES[$('cmd-pm').value].toLowerCase() + ') ?')) return;
@@ -1111,7 +1109,7 @@ function arCartesPage(box, cmd) {
         return reste.length ? q(sb.from('arena_cartes_commandes').update({ paye: true, paye_mode: $('cmd-pm').value }).in('id', reste.map(function (c) { return c.id; })).eq('paye', false).select('id')).then(function (r) { toast((r || []).length ? 'Paiement noté : à préparer maintenant' : 'Déjà payé'); }) : null;
       }).then(chargerCmd).catch(function (e) { koCmd(e); majBoutonsCmd(); });
     };
-    $('cmd-rem').onclick = function () { changerStatut('remise', false); };
+    $('cmd-rem').onclick = function () { if (confirm('Valider la remise ? Les photos des familles seront supprimées : plus de réimpression avec photo ensuite.')) changerStatut('remise', true); };
     $('cmd-ann').onclick = function () { if (confirm(choisies().some(function (c) { return c.paye; }) ? 'Attention : commande déjà payée. Si tu l\'annules, pense à rembourser la famille.\n\nAnnuler quand même ?' : 'Annuler ces commandes ?')) changerStatut('annulee', false); };
     purger().then(cmd ? chargerCmd : compter);
 
