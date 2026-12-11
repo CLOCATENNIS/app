@@ -16,8 +16,8 @@ function alea(n) { return Math.floor(Math.random() * n); }
 function melange(l) { l = l.slice(); for (var i = l.length - 1; i > 0; i--) { var j = alea(i + 1), t = l[i]; l[i] = l[j]; l[j] = t; } return l; }
 function nomCourt(p) { return p ? (p.prenom + (p.initiale ? ' ' + p.initiale + '.' : p.nom ? ' ' + String(p.nom).charAt(0).toUpperCase() + '.' : '')) : '?'; }
 function codeTerrain(t) { var m = String(t || '').match(/^\s*(\S)\S*\s*(\d+)?/); return m ? m[1].toUpperCase() + (m[2] || '') : t; }
-function libelleEspace(e) { return e ? (e.numero ? e.terrain + ' · espace ' + e.numero : e.terrain) : '—'; }
-function codeEspace(e) { return e ? codeTerrain(e.terrain) + (e.numero ? '-' + e.numero : '') : '—'; }
+function libelleEspace(e) { return e ? (e.numero ? e.terrain + '.' + e.numero : e.terrain) : '—'; }       // « Terrain 1.1 »
+function codeEspace(e) { return e ? codeTerrain(e.terrain) + (e.numero ? '.' + e.numero : '') : '—'; }   // « T1.1 »
 
 // Réglages avec valeurs par défaut (décisions du 02/12/2026)
 function reglages(r) {
@@ -43,6 +43,32 @@ function catalogue(ctx, type) {
 }
 function pourNiveau(c, n) { return !c.niveaux || !c.niveaux.length || c.niveaux.indexOf(n) >= 0; }
 function configsPossibles(ctx, na, nb) { return catalogue(ctx, 'config').filter(function (c) { return pourNiveau(c, na) && pourNiveau(c, nb); }); }
+// Règle de balle (11/12/2026) : une configuration « balle » (champ balle renseigné) ne se joue qu'avec la balle du joueur
+// le moins avancé (Rouge + Jaune = balle rouge). Les configurations sans balle (touch tennis…) restent ouvertes à tous.
+// Ne s'applique qu'aux propositions automatiques : l'enseignant peut toujours choisir une autre balle à la main.
+function plusFaible(na, nb) { return rang(na) <= rang(nb) ? na : nb; }
+function balleOk(c, na, nb) { return !c.balle || c.balle === plusFaible(na, nb); }
+function typeConfig(c) { return c ? (c.balle ? 'balle' : c.id) : null; }   // toutes les balles = un même type de terrain
+
+// Historique de chaque joueur dans l'ordre (type de terrain, niveau de l'adversaire, espace) pour varier les rotations
+function historiques(ctx) {
+  var H = {}, cat = {}, niv = {};
+  (ctx.catalogue || []).forEach(function (c) { cat[c.id] = c; });
+  (ctx.participants || []).forEach(function (p) { H[p.id] = []; niv[p.id] = p.niveau; });
+  (ctx.rencontres || []).filter(function (r) { return r.statut !== 'annulee'; })
+    .sort(function (x, y) { return String(x.debut || '').localeCompare(String(y.debut || '')); })
+    .forEach(function (r) {
+      var cid = r.config || (r.regles && r.regles.config && r.regles.config.id), ty = typeConfig(cat[cid]);
+      [[r.a, r.b], [r.b, r.a]].forEach(function (x) {
+        if (!H[x[0]]) return;
+        H[x[0]].push({ type: ty, rel: Math.sign(rang(niv[x[1]]) - rang(niv[x[0]])), espace: r.espace_id });
+      });
+    });
+  return H;
+}
+// 1 si les deux derniers matchs du joueur ont déjà la même valeur (max 2 d'affilée), sinon 0
+function deuxDeSuite(h, cle, v) { var n = h ? h.length : 0; return n >= 2 && h[n - 1][cle] === v && h[n - 2][cle] === v ? 1 : 0; }
+function dernierEspace(h) { return h && h.length ? h[h.length - 1].espace : null; }
 
 // ----- Occupation -----
 function actives(ctx) { return (ctx.rencontres || []).filter(function (r) { return ACTIFS.indexOf(r.statut) >= 0; }); }
@@ -112,35 +138,60 @@ function handicaps(ctx, pa, pb, mode) {
 // verrous : éléments gardés ({ a, b, espace, format, config, ha, hb, regles }) ; seuls les autres sont tirés.
 function proposer(ctx, verrous, opts) {
   verrous = verrous || {}; opts = opts || {};
-  var R = reglages(ctx.tournoi.reglages), S = stats(ctx), hasard = (opts.tirage || R.tirage) === 'hasard';
+  var R = reglages(ctx.tournoi.reglages), S = stats(ctx), H = historiques(ctx), hasard = (opts.tirage || R.tirage) === 'hasard';
   var dispo = disponibles(ctx).filter(function (p) { return !opts.exclus || opts.exclus.indexOf(p.id) < 0; });
-  var ordre = function (l, ref) {
+  var ordre = function (l) {
     l = melange(l);
     if (hasard) return l;
-    return l.sort(function (x, y) {
+    return l.sort(function (x, y) {                                                                       // 1. équité : moins de matchs, attente la plus longue
       var sx = S[x.id] || {}, sy = S[y.id] || {};
-      if (ref) { var rx = (S[ref.id].adv[x.id] || 0), ry = (S[ref.id].adv[y.id] || 0); if (rx !== ry) return rx - ry; } // nouveaux adversaires d'abord
-      return (sx.matchs || 0) - (sy.matchs || 0) || (sx.fin || 0) - (sy.fin || 0);                                 // moins de matchs, attente la plus longue
+      return (sx.matchs || 0) - (sy.matchs || 0) || (sx.fin || 0) - (sy.fin || 0);
     });
   };
+  var espOk = function (e, c) { return !e.configs || !e.configs.length || e.configs.indexOf(c.id) >= 0; };
   var cfgOk = function (pa, pb) {
-    var l = verrous.config ? catalogue(ctx, 'config').filter(function (c) { return c.id === verrous.config; }) : configsPossibles(ctx, pa.niveau, pb.niveau);
-    return l.filter(function (c) { return pourNiveau(c, pa.niveau) && pourNiveau(c, pb.niveau) && (verrous.espace ? (espaceLibre(ctx, espace(ctx, verrous.espace)) && (function (e) { return !e.configs || !e.configs.length || e.configs.indexOf(c.id) >= 0; })(espace(ctx, verrous.espace))) : espacesLibres(ctx, c.id).length > 0); });
+    var l = verrous.config ? catalogue(ctx, 'config').filter(function (c) { return c.id === verrous.config; })
+      : configsPossibles(ctx, pa.niveau, pb.niveau).filter(function (c) { return balleOk(c, pa.niveau, pb.niveau); });
+    return l.filter(function (c) { return pourNiveau(c, pa.niveau) && pourNiveau(c, pb.niveau) && (verrous.espace ? (espaceLibre(ctx, espace(ctx, verrous.espace)) && espOk(espace(ctx, verrous.espace), c)) : espacesLibres(ctx, c.id).length > 0); });
   };
   var compatibles = function (pa, pb) { return pa.id !== pb.id && ecart(pa.niveau, pb.niveau) <= R.ecart_max && cfgOk(pa, pb).length > 0; };
+  // Meilleure configuration et meilleur espace pour une paire : 3. varier les terrains, 5. éviter le même espace
+  var choix = function (pa, pb) {
+    var cfgs = cfgOk(pa, pb), ha = H[pa.id], hb = H[pb.id];
+    if (!cfgs.length) return null;
+    var pT = function (c) { var ty = typeConfig(c); return deuxDeSuite(ha, 'type', ty) + deuxDeSuite(hb, 'type', ty); };
+    var c = verrous.config ? cfgs[0] : hasard ? cfgs[alea(cfgs.length)] : melange(cfgs).sort(function (x, y) { return pT(x) - pT(y); })[0];
+    var libres = verrous.espace ? [espace(ctx, verrous.espace)] : espacesLibres(ctx, c.id);
+    var pE = function (e) { return (dernierEspace(ha) === e.id ? 1 : 0) + (dernierEspace(hb) === e.id ? 1 : 0); };
+    var e = verrous.espace ? libres[0] : hasard ? libres[alea(libres.length)] : libres.slice().sort(function (x, y) { return pE(x) - pE(y) || (x.ordre || 0) - (y.ordre || 0); })[0];
+    var relA = Math.sign(rang(pb.niveau) - rang(pa.niveau));
+    return { config: c.id, espace: e.id, pT: pT(c), pL: deuxDeSuite(ha, 'rel', relA) + deuxDeSuite(hb, 'rel', -relA), pE: pE(e) };   // 4. varier les niveaux d'adversaire
+  };
   var lesA = verrous.a ? [participant(ctx, verrous.a)].filter(Boolean) : ordre(dispo);
   if (verrous.a && (!lesA.length || occupe(ctx, verrous.a))) return { erreur: 'Ce joueur est déjà sur un match' };
   if (!espacesLibres(ctx).length) return { erreur: 'Aucun espace de jeu libre pour le moment' };
-  var pa = null, pb = null;
-  for (var i = 0; i < lesA.length && !pb; i++) {
+  var pa = null, pb = null, ch = null, best = null;
+  // Équité « à un match près » : un joueur qui a 2 matchs de plus que le moins servi des disponibles ne passe qu'en dernier recours
+  var mini = Math.min.apply(null, dispo.map(function (p) { return (S[p.id] || {}).matchs || 0; }).concat([Infinity]));
+  var retard = function (p) { return ((S[p.id] || {}).matchs || 0) > mini + 1 ? 1 : 0; };
+  for (var i = 0; i < lesA.length; i++) {
     var A = lesA[i];
-    var lesB = verrous.b ? [participant(ctx, verrous.b)].filter(Boolean) : ordre(dispo.filter(function (p) { return p.id !== A.id; }), A);
-    for (var j = 0; j < lesB.length; j++) if (!occupe(ctx, lesB[j].id) && compatibles(A, lesB[j])) { pa = A; pb = lesB[j]; break; }
+    var lesB = verrous.b ? [participant(ctx, verrous.b)].filter(Boolean) : ordre(dispo.filter(function (p) { return p.id !== A.id; }));
+    for (var j = 0; j < lesB.length; j++) {
+      var B = lesB[j];
+      if (occupe(ctx, B.id) || !compatibles(A, B)) continue;
+      var c = choix(A, B);
+      if (hasard) { best = { a: A, b: B, ch: c }; break; }
+      var sa = S[A.id] || {}, sb = S[B.id] || {};
+      // priorités du 11/12/2026 : nouvel adversaire, équité à un match près (l'adversaire évité passe avant : simulations 26 joueurs, revanches 6 -> 0,4 par séance), terrains, niveaux d'adversaire, espace ; puis matchs joués et attente
+      var cle = [(sa.adv[B.id] || 0), retard(A) + retard(B), c.pT, c.pL, c.pE, (sa.matchs || 0) + (sb.matchs || 0), Math.max(sa.fin || 0, sb.fin || 0)];
+      if (!best || compare(cle, best.cle) < 0) best = { a: A, b: B, ch: c, cle: cle };
+    }
+    if (best && (hasard || verrous.a)) break;
   }
+  if (best) { pa = best.a; pb = best.b; ch = best.ch; }
   if (!pb) return { erreur: verrous.a ? 'Aucun adversaire compatible disponible pour ' + nomCourt(participant(ctx, verrous.a)) + ' (niveau, écart ou terrain)' : dispo.length < 2 ? 'Pas assez de joueurs disponibles' : 'Aucune rencontre possible : écart de niveau ou configurations incompatibles' };
-  var cfgs = cfgOk(pa, pb), config = verrous.config || cfgs[alea(cfgs.length)].id;
-  var libres = verrous.espace ? [espace(ctx, verrous.espace)] : espacesLibres(ctx, config);
-  var esp = verrous.espace || (hasard ? libres[alea(libres.length)] : libres[0]).id;
+  var config = ch.config, esp = ch.espace;
   var fmts = catalogue(ctx, 'format');
   if (!fmts.length) return { erreur: 'Aucun format de score retenu pour ce tournoi' };
   var format = verrous.format || fmts[alea(fmts.length)].id;
@@ -148,6 +199,7 @@ function proposer(ctx, verrous, opts) {
   if (!h) return { erreur: 'Pas assez de bonus ou de malus dans le catalogue pour cet écart' };
   return { a: pa.id, b: pb.id, espace: esp, format: format, config: config, ha: h.ha, hb: h.hb, regles: verrous.regles || [], mode: opts.mode || 'auto', alerteFin: alerteFin(ctx, format) };
 }
+function compare(x, y) { for (var i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
 function alerteFin(ctx, format) {
   var f = (ctx.catalogue || []).filter(function (c) { return c.id === format; })[0], fin = ctx.tournoi.fin_prevue;
   if (!fin || !f || !f.duree) return false;
@@ -160,7 +212,7 @@ function tour(ctx, opts) {
     var p = proposer(virtuel, {}, opts);
     if (p.erreur) break;
     out.push(p);
-    virtuel.rencontres.push({ a: p.a, b: p.b, espace_id: p.espace, statut: 'en_cours', debut: new Date().toISOString() });
+    virtuel.rencontres.push({ a: p.a, b: p.b, espace_id: p.espace, config: p.config, statut: 'en_cours', debut: new Date(Date.now() + n).toISOString() });
   }
   return out;
 }
@@ -217,7 +269,7 @@ function classement(ctx, bareme) {
 
 var M = { NIVEAUX: NIVEAUX, COULEURS: COULEURS, REPARTITIONS: REPARTITIONS, TYPES: TYPES, ACTIFS: ACTIFS, rang: rang, ecart: ecart, nomCourt: nomCourt, libelleEspace: libelleEspace, codeEspace: codeEspace,
   reglages: reglages, permission: permission, catalogue: catalogue, pourNiveau: pourNiveau, configsPossibles: configsPossibles, actives: actives, occupe: occupe, espaceLibre: espaceLibre, espacesLibres: espacesLibres,
-  participant: participant, disponibles: disponibles, stats: stats, repartition: repartition, handicaps: handicaps, proposer: proposer, tour: tour, verifier: verifier, alerteFin: alerteFin,
+  participant: participant, disponibles: disponibles, stats: stats, historiques: historiques, balleOk: balleOk, plusFaible: plusFaible, typeConfig: typeConfig, repartition: repartition, handicaps: handicaps, proposer: proposer, tour: tour, verifier: verifier, alerteFin: alerteFin,
   points: points, pointsRencontre: pointsRencontre, classement: classement, melange: melange };
 if (typeof module !== 'undefined' && module.exports) module.exports = M; else G.DefiMoteur = M;
 })(typeof window !== 'undefined' ? window : this);

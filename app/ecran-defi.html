@@ -85,7 +85,7 @@ table{width:100%;border-collapse:collapse;font-size:16px}td{padding:5px 4px;bord
 </div>
 <div id="ov" class="ov" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="defi-moteur.js?v=202612021200"></script>
+<script src="defi-moteur.js?v=202612111800"></script>
 <script>
 (function () {
 'use strict';
@@ -152,7 +152,7 @@ function dessiner() {
     return '<div class="esp' + (r.statut === 'a_valider' ? ' att' : '') + '">' + h +
       '<div class="joueur">' + pill(g.niveaux.a) + nom(part(r.a)) + '</div>' + (g.ha.length ? '<div class="h-l">' + tags(g.ha) + '</div>' : '') +
       '<span class="vs">CONTRE</span><div class="joueur">' + pill(g.niveaux.b) + nom(part(r.b)) + '</div>' + (g.hb.length ? '<div class="h-l">' + tags(g.hb) + '</div>' : '') +
-      '<div class="fmt"><b>' + esc(g.format.nom) + '</b> · ' + esc(g.config.nom) + ((g.regles || []).length ? ' · ' + g.regles.map(function (x) { return esc(x.nom); }).join(', ') : '') + '</div>' +
+      '<div class="fmt"><b>' + esc(g.config.nom) + '</b> · ' + esc(g.format.nom) + ((g.regles || []).length ? ' · ' + g.regles.map(function (x) { return esc(x.nom); }).join(', ') : '') + '</div>' +
       (r.statut === 'a_valider' ? '<div class="alerte">En attente de l\'enseignant</div>' + (ens() ? '<div class="row"><button data-val="' + r.id + '">Valider</button><button data-ann="' + r.id + '">Refuser</button></div>' : '') :
         '<div class="row"><span class="chrono" data-depuis="' + (+new Date(r.debut || Date.now())) + '">0:00</span><span class="row"><button data-res="' + r.id + '">Résultat</button>' + (ens() ? '<button data-ann="' + r.id + '">Annuler</button>' : '') + '</span></div>') + '</div>';
   }).join('') || '<div class="esp libre"><span class="mute">Aucun espace de jeu dans ce tournoi.</span></div>';
