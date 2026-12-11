@@ -1060,8 +1060,38 @@ function arCartesPage(box, cmd) {
           return s2;
         });
       });
-      suite.then(function () { if (!urls.length) throw new Error('vide'); return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)' + (sansPhoto ? ' · ' + sansPhoto + ' sans photo : photo de la famille déjà supprimée' : '')); })
+      suite.then(function () { if (!urls.length) throw new Error('vide'); return completer(urls, pousser); }).then(function () { return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)' + (sansPhoto ? ' · ' + sansPhoto + ' sans photo : photo de la famille déjà supprimée' : '')); })
         .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
+    };
+    // places vides de la dernière feuille : on peut les remplir avec des cartes enseignant (demande de Dorian, 11/12, 14h23)
+    var completer = function (urls, pousser) {
+      var libres = (9 - urls.length % 9) % 9; if (!libres) return Promise.resolve();
+      return coachsVente().then(function (lc) {
+        if (!lc.length) return;
+        return new Promise(function (fin) {
+          var d = document.createElement('dialog');
+          d.setAttribute('aria-label', 'Compléter la planche');
+          d.style.cssText = 'max-width:420px;width:calc(100vw - 32px);border:0;border-radius:16px;padding:18px;background:var(--bg,#fff);color:var(--tx,#111)';
+          d.innerHTML = '<div class="stack" style="gap:10px"><b>Il reste ' + libres + ' place' + (libres > 1 ? 's' : '') + ' sur la dernière feuille</b>' +
+            '<span class="mut small">Compléter avec des cartes enseignant ? Coche celles à ajouter : elles remplissent les places libres, chacune à son tour.</span>' +
+            '<div class="stack" style="gap:4px">' + lc.map(function (x, i) { return '<label class="check"><input type="checkbox" data-cpl="' + i + '"><span class="small">' + esc(joliPrenom(x.prenom) + ' ' + String(x.nom || '').toUpperCase()) + (x.fonction ? ' <span class="mut xs">· ' + esc(x.fonction) + '</span>' : '') + '</span></label>'; }).join('') + '</div>' +
+            '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" class="btn sm ghost" data-cplno>Laisser vide</button><button type="button" class="btn sm" data-cplok>Compléter</button></div></div>';
+          var choix = null;
+          d.querySelector('[data-cplno]').onclick = function () { d.close(); };
+          d.querySelector('[data-cplok]').onclick = function () { choix = all('[data-cpl]', d).filter(function (b) { return b.checked; }).map(function (b) { return lc[+b.dataset.cpl]; }); d.close(); };
+          d.onclose = function () { d.remove(); fin(choix); };
+          document.body.appendChild(d); d.showModal();
+        }).then(function (choix) {
+          if (!choix || !choix.length) return;
+          toast('Ajout des cartes enseignant…');
+          var faits = {}, s3 = Promise.resolve();
+          for (var k = 0; k < libres; k++) (function (r) {
+            s3 = s3.then(function () { return faits[r.personne_id] || (faits[r.personne_id] = imageCarte(r.photo_path).then(function (ph) { return rendreCoach(r, ph, true); })); })
+              .then(function (u) { return pousser(u, { qte: 1 }, r.palier || 'or'); });
+          })(choix[k % choix.length]);
+          return s3;
+        });
+      });
     };
     // mêmes cartes et même ordre que la planche, avec les mots du coach ; colonnes inversées pour le recto verso
     $('cmd-imp').onclick = ouvrirReglagesImp;
