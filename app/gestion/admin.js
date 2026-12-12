@@ -33,6 +33,7 @@ var MODULES = [
   ['double', 'Double interne', ['direction']],
   ['defi', 'Tournoi Défi', ['direction']],
   ['reseaux', 'Réseaux sociaux', ['direction', 'bureau', 'accueil']],
+  ['souvenirs', 'Souvenirs', ['direction', 'enseignant', 'coach']],
   ['presence', 'Présence au club', ['direction', 'bureau', 'accueil', 'cordeur']],
   ['equipe', 'Équipe du club', ['direction']],
   ['acces', 'Accès particuliers', ['direction']],
@@ -44,7 +45,7 @@ var MODULES = [
 // Rubriques : le menu principal. Chaque rubrique a sa page d'accueil et ses pages en onglets.
 var RUBRIQUES = [
   ['', ['accueil']],
-  ['Communication', ['messages', 'discussions', 'questionnaires', 'actus', 'accueilapp', 'reseaux'], 'comm', 'megaphone', 'Messages aux familles, discussions de groupe, questionnaires, actus et réseaux sociaux.'],
+  ['Communication', ['messages', 'discussions', 'questionnaires', 'actus', 'accueilapp', 'reseaux', 'souvenirs'], 'comm', 'megaphone', 'Messages aux familles, discussions de groupe, questionnaires, actus, réseaux sociaux et souvenirs (photos et vidéos).'],
   ['Agenda et activités', ['fetes', 'alaune', 'inscriptions'], 'agenda', 'cal', 'Événements (fête de Noël, tombola, stages, animations…), cartes à la une de l\'accueil et inscriptions à tout ce qui arrive.'],
   ['Adhérents', ['adherents', 'niveaux', 'groupes', 'adoc'], 'adherents', 'users', 'Fiches des adhérents, niveaux des joueurs, groupes et cours, mise à jour depuis ADOC.'],
   ['Compétitions', ['arena', 'double'], 'competitions', 'trophy', 'CLOC\'ARENA (Tweener, Masters, Versus : séances, inscriptions, résultats) et tournoi interne de double.'],
@@ -56,7 +57,7 @@ var RUBRIQUES = [
 var DESC_MOD = {
   niveaux: 'Niveau club et classement FFT de chaque joueur, demandes de changement de niveau envoyées par les familles.',
   accueil: 'Ce qui demande ton attention aujourd\'hui.', alaune: 'Les cartes mises en avant sur l\'accueil de l\'appli : ordre, visibles ou non, pour qui, dates.', discussions: 'Les fils de groupe de l\'appli (annonces, CLOC\'ARENA, poules, équipes…) qui remplacent les groupes WhatsApp.', questionnaires: 'Formulaires maison : engagements, tailles de vêtements, disponibilités… les réponses arrivent ici.', messages: 'Écrire aux familles, à des groupes, aux inscrits d\'une séance ou aux coachs.', actus: 'Publier les actus du club dans l\'appli et sur le site.',
-  reseaux: 'Mettre en avant des publications Instagram et Facebook.', accueilapp: 'Mot du club, ordre des blocs, raccourcis, partenaires et questions fréquentes de l\'appli.', annonces: 'Valider, créer et retrouver les petites annonces.', evenements: 'Organiser les séances CLOC\'ARENA : dates, groupes, places.',
+  reseaux: 'Mettre en avant des publications Instagram et Facebook.', souvenirs: 'Photos et vidéos des événements, rangées en dossiers et montrées seulement aux groupes concernés.', accueilapp: 'Mot du club, ordre des blocs, raccourcis, partenaires et questions fréquentes de l\'appli.', annonces: 'Valider, créer et retrouver les petites annonces.', evenements: 'Organiser les séances CLOC\'ARENA : dates, groupes, places.',
   inscriptions: 'Voir les inscrits, les listes d\'attente et les paiements.', fetes: 'Fête de Noël, tombola, stages, animations et tournois : chaque catégorie a sa page.', presence: 'Indiquer si le club house est ouvert ou fermé.', adherents: 'Fiches des adhérents, familles, cotisations.',
   groupes: 'Groupes, niveaux CLOC\'ARENA et créneaux de cours.', adoc: 'Mettre à jour les adhérents depuis l\'export ADOC.', arena: 'Saisie des résultats, historique des matchs par jour et niveaux des joueurs.',
   double: 'Équipes et poules du tournoi interne de double.', defi: 'Préparer et piloter les Tournois Défi, gérer le catalogue de bonus, malus et formats, exporter les points.', nextgen: 'Mini-coachs, coachs juniors et Next Gen : encadrements et absences.', missions: 'Confier des missions aux coachs et suivre ce qui est fait.',
@@ -4644,7 +4645,7 @@ function nouvellePageFete() {
 }
 // ---------- Accueil de l'appli des familles : tout se règle ici, sans toucher au code ----------
 var ACC_BLOCS_G = [['presence', 'Présence au club', 'La pastille rouge / orange / vert'], ['une', 'Annonces à la une', 'Les cartes que tu crées en haut de cette page (fête, tombola, apéro…)'], ['rdv', 'Prochain rendez-vous', 'La prochaine séance ou le prochain événement'], ['arena', 'Mon CLOC\'ARENA', 'Classement et prochaine séance, seulement pour les familles dont un joueur est classé'], ['fete', 'Fête à la une', 'La carte Fête de Noël (quand une fête est en ligne)'], ['actu', 'Dernière actu', 'La dernière actu publiée'], ['tiles', 'Raccourcis', 'Les cases Double interne, Inscriptions…'], ['boutique', 'Boutique', 'La bannière de la boutique (à régler dans Services du club › Boutique et ardoise › Apparence)'], ['reseaux', 'Réseaux sociaux', 'Publications mises en avant, Instagram, Facebook'], ['partners', 'Partenaires', 'Les liens en bas de page']];
-var ACC_TUILES_G = { double: 'Double interne', inscriptions: 'Inscriptions', reserver: 'Réserver un court (Ten\'Up)', cordage: 'Cordage', arena: 'CLOC\'ARENA', agenda: 'Mon agenda', annonces: 'Petites annonces', club: 'Infos du club', fete: 'Fête de Noël', aide: 'Aide' };
+var ACC_TUILES_G = { double: 'Double interne', inscriptions: 'Inscriptions', reserver: 'Réserver un court (Ten\'Up)', cordage: 'Cordage', arena: 'CLOC\'ARENA', agenda: 'Mon agenda', annonces: 'Petites annonces', club: 'Infos du club', fete: 'Fête de Noël', aide: 'Aide', souvenirs: 'Souvenirs (photos et vidéos)' };
 var ACC_ICONES_G = [['pin', 'Repère'], ['trophy', 'Trophée'], ['cal', 'Calendrier'], ['check', 'Coche'], ['racket', 'Raquette'], ['people', 'Personnes'], ['chat', 'Bulle'], ['mail', 'Mail'], ['bell', 'Cloche'], ['club', 'Club'], ['user', 'Personne'], ['tool', 'Outil']];
 var ACC_DEF_G = {
   mot: { actif: false, titre: '', texte: '', lien: '', lien_txt: '', couleur: 'ac', fin: '' },
@@ -4833,7 +4834,12 @@ function vueDefi(m, id) {
   if (!window.gsDefi || !window.DefiMoteur) { $('dfi-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
   window.gsDefi($('dfi-box'), { sb: sb, q: q, esc: esc, toast: toast, $: $, direction: aRole('direction'), id: id || null });
 }
-var VUES = { defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
+function vueSouvenirs(m, id) {
+  m.innerHTML = entete('Souvenirs', 'Photos et vidéos des événements du club, en dossiers et sous-dossiers. Chaque dossier n\'est visible que par les groupes choisis.') + '<div id="souv-box"></div>';
+  if (!window.SOUVG) { $('souv-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
+  window.SOUVG($('souv-box'), { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, choixGroupes: choixGroupes, chargerGroupes: chargerGroupes, lus: lus, groupes: function () { return A.groupes; }, direction: aRole('direction') || aRole(['bureau', 'accueil']), id: id || null });
+}
+var VUES = { souvenirs: vueSouvenirs, defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
 function router() {
   if (!A.user) return;
   fermer();
