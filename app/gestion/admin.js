@@ -1995,7 +1995,7 @@ function arSans(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,
 function arSaisirMulti(box) {
   var simples = AR.formats.filter(function (x) { return !x.double; });
   var M = AR.multi || (AR.multi = { date: isoJour(new Date()), niv: [], lignes: [] });
-  var nouvelle = function (prec) { return { format: prec ? prec.format : (simples[0] || AR.formats[0] || {}).code, sous: prec ? prec.sous : (simples[0] || {}).code, j: ['', '', '', ''], t: ['', '', '', ''], sets: [['', ''], ['', ''], ['', '']], err: '' }; };
+  var nouvelle = function (prec) { return { format: prec ? prec.format : (simples[0] || AR.formats[0] || {}).code, sous: prec ? prec.sous : (simples[0] || {}).code, j: ['', '', '', ''], t: ['', '', '', ''], inv: [false, false, false, false], sets: [['', ''], ['', ''], ['', '']], err: '' }; };
   if (!M.lignes.length) M.lignes.push(nouvelle());
   var liste = AR.joueurs.filter(function (j) { return !M.niv.length || M.niv.indexOf(j.niveau_arena) >= 0; });
   var joueur = function (id) { return AR.joueurs.filter(function (x) { return x.id === id; })[0]; };
@@ -2025,7 +2025,8 @@ function arSaisirMulti(box) {
   var caseJoueur = function (L, i, k) {
     var j = joueur(L.j[k]);
     return '<div style="position:relative;flex:1 1 150px;min-width:130px;max-width:230px"><input class="f" data-mf data-mj="' + i + '-' + k + '" autocomplete="off" placeholder="' + (dbl(L) ? (k < 2 ? 'Équipe 1' : 'Équipe 2') : (k < 2 ? 'Joueur 1' : 'Joueur 2')) + '" value="' + esc(j ? court(j) : L.t[k]) + '"' + (j ? ' style="border-color:var(--ok,#2e7d32);font-weight:600"' : '') + '>' +
-      '<div data-msug="' + i + '-' + k + '" class="card" style="position:absolute;z-index:20;left:0;right:0;top:100%;padding:4px;display:none"></div></div>';
+      '<label class="c xs" style="margin-top:2px" title="Un invité ne compte pas au classement"><input type="checkbox" data-minv="' + i + '-' + k + '"' + (L.inv[k] ? ' checked' : '') + '> invité</label>' +
+      '<div data-msug="' + i + '-' + k + '" class="card" style="position:absolute;z-index:20;left:0;right:0;top:38px;padding:4px;display:none"></div></div>';
   };
   var ligneHtml = function (L, i) {
     var n = forme(L), pl = places(L);
@@ -2047,7 +2048,7 @@ function arSaisirMulti(box) {
     box.innerHTML = '<div class="card stack" style="margin-bottom:12px">' +
       '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end"><label class="l" style="margin:0">Date des matchs<input class="f" type="date" id="mt-date" value="' + esc(M.date) + '"></label>' +
       '<div class="stack" style="gap:4px"><span class="small mut">Filtrer les joueurs par niveau</span><div class="chips"><button class="chip' + (!M.niv.length ? ' on' : '') + '" data-mniv="">Tous</button>' + AR_NIVEAUX.map(function (x) { return '<button class="chip' + (M.niv.indexOf(x) >= 0 ? ' on' : '') + '" data-mniv="' + x + '">' + x + '</button>'; }).join('') + '</div></div></div>' +
-      '<span class="mut xs">Tape les premières lettres du prénom (ex. « MAT » pour Matteo) puis Entrée. Entrée sur un score complet ajoute la ligne suivante. Barème : ' + AR.formats.map(function (x) { return esc(x.libelle) + ' ' + (+x.points_victoire) + '/' + (+x.points_defaite); }).join(' · ') + '. Pour un invité, utilise « Un match ».</span></div>' +
+      '<span class="mut xs">Tape les premières lettres du prénom (ex. « MAT » pour Matteo) puis Entrée. Entrée sur un score complet ajoute la ligne suivante. Barème : ' + AR.formats.map(function (x) { return esc(x.libelle) + ' ' + (+x.points_victoire) + '/' + (+x.points_defaite); }).join(' · ') + '. Coche « invité » sous le nom d\'un joueur qui ne compte pas au classement.</span></div>' +
       M.lignes.map(ligneHtml).join('') +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><button class="btn line" id="mt-add">+ Ajouter un match</button><button class="btn" id="mt-save"' + (prets ? '' : ' disabled') + '>Enregistrer ' + (prets > 1 ? 'les ' + prets + ' matchs' : prets === 1 ? 'le match' : 'les matchs') + '</button></div>' +
       '<p class="mut xs" style="margin-top:6px">Rien n\'est compté avant « Enregistrer ». Ensuite, les résultats comptent tout de suite dans le classement. En cas d\'erreur : Historique des saisies → Annuler.</p>';
@@ -2092,6 +2093,7 @@ function arSaisirMulti(box) {
         e.preventDefault(); choisir(inp, l[0].id);
       };
     });
+    all('[data-minv]', box).forEach(function (c) { c.onchange = function () { var x = c.dataset.minv.split('-'); M.lignes[+x[0]].inv[+x[1]] = c.checked; }; });
     all('[data-mset]', box).forEach(function (inp) {
       var x = inp.dataset.mset.split('-'), i = +x[0], s = +x[1], c = +x[2], L = M.lignes[i];
       inp.oninput = function () { L.sets[s][c] = inp.value; majApercu(i); };
@@ -2112,7 +2114,7 @@ function arSaisirMulti(box) {
         var lu = arLireScore(scoreTxt(L)), match;
         return q(sb.from('arena_matchs').insert({ date_match: M.date, format: L.format, score: lu.score, vainqueur: lu.vainqueur, statut: 'propose', propose_par: A.user.id, circuit: AR.circuit }).select().single()).then(function (mm) {
           match = mm;
-          return q(sb.from('arena_match_joueurs').insert(places(L).map(function (k) { return { match_id: mm.id, personne_id: L.j[k], equipe: k < 2 ? 1 : 2, invite: false }; })));
+          return q(sb.from('arena_match_joueurs').insert(places(L).map(function (k) { return { match_id: mm.id, personne_id: L.j[k], equipe: k < 2 ? 1 : 2, invite: !!L.inv[k] }; })));
         }).then(function () { return q(sb.from('arena_matchs').update({ statut: 'valide', valide_par: A.user.id }).eq('id', match.id)); })
           .then(function () { L.fait = true; faits++; })
           .catch(function (e) { if (match) sb.from('arena_matchs').delete().eq('id', match.id); L.err = 'Enregistrement impossible pour ce match'; throw e; });
