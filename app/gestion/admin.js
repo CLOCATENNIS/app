@@ -1979,7 +1979,160 @@ function vueArena(m, arg, suite) {
     if (AR.tab === 'historique') arHistorique(box); else if (AR.tab === 'niveaux') arNiveaux(box); else arSaisir(box);
   }).catch(function () { box.innerHTML = '<div class="card empty">Impossible de charger CLOC\'ARENA.</div>'; });
 }
+// Choix « Un match » / « Plusieurs matchs » au-dessus de la saisie (Tweener)
+function arSaisirModes(box, suite) {
+  box.innerHTML = '<div class="chips" style="margin-bottom:12px"><button class="chip' + (AR.saisie !== 'multi' ? ' on' : '') + '" data-armode="un">Un match</button><button class="chip' + (AR.saisie === 'multi' ? ' on' : '') + '" data-armode="multi">Plusieurs matchs</button></div><div id="ar-mode-box"></div>';
+  all('[data-armode]', box).forEach(function (b) { b.onclick = function () { AR.saisie = b.dataset.armode; arSaisir(box); }; });
+  suite();
+}
+// ---------- Saisie de plusieurs matchs à la suite (demande de Dorian, 12/12/2026) ----------
+// Une ligne par match : joueur 1, joueur 2, score. On tape les premières lettres (« MAT » → Matteo), Entrée choisit et passe à la case suivante ;
+// Entrée sur un score complet ajoute la ligne suivante. Cases de score selon le format : 2 cases (tie-break, super tie-break, flash match)
+// ou 2 à 3 manches (match court, match libre). Double : on choisit le format du double, les cases suivent. Rien n'est compté avant « Enregistrer ».
+function arFmt(code) { return AR.formats.filter(function (x) { return x.code === code; })[0] || null; }
+function arCasesUniques(f) { return !!f && /tie|flash/i.test(f.code + ' ' + f.libelle); } // un seul score à 2 cases
+function arSans(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+function arSaisirMulti(box) {
+  var simples = AR.formats.filter(function (x) { return !x.double; });
+  var M = AR.multi || (AR.multi = { date: isoJour(new Date()), niv: [], lignes: [] });
+  var nouvelle = function (prec) { return { format: prec ? prec.format : (simples[0] || AR.formats[0] || {}).code, sous: prec ? prec.sous : (simples[0] || {}).code, j: ['', '', '', ''], t: ['', '', '', ''], inv: [false, false, false, false], sets: [['', ''], ['', ''], ['', '']], err: '' }; };
+  if (!M.lignes.length) M.lignes.push(nouvelle());
+  var liste = AR.joueurs.filter(function (j) { return !M.niv.length || M.niv.indexOf(j.niveau_arena) >= 0; });
+  var joueur = function (id) { return AR.joueurs.filter(function (x) { return x.id === id; })[0]; };
+  var court = function (j) { return j ? j.prenom + ' ' + String(j.nom || '').charAt(0) + '.' : ''; };
+  var chercher = function (txt) {
+    var t = arSans(txt).trim(); if (!t) return [];
+    return liste.filter(function (j) { var p = arSans(j.prenom), n = arSans(j.nom); return p.indexOf(t) === 0 || n.indexOf(t) === 0 || (p + ' ' + n).indexOf(t) === 0; }).slice(0, 6);
+  };
+  var dbl = function (L) { var f = arFmt(L.format); return !!(f && f.double); };
+  var forme = function (L) { return arCasesUniques(arFmt(dbl(L) ? L.sous : L.format)) ? 1 : 3; };
+  var places = function (L) { return dbl(L) ? [0, 1, 2, 3] : [0, 2]; };
+  var scoreTxt = function (L) { return L.sets.slice(0, forme(L)).filter(function (x) { return x[0] !== '' && x[1] !== ''; }).map(function (x) { return (+x[0]) + '-' + (+x[1]); }).join(' '); };
+  var vide = function (L) { return !L.j.some(Boolean) && !L.t.some(function (x) { return String(x).trim(); }) && !L.sets.some(function (x) { return x[0] !== '' || x[1] !== ''; }); };
+  var probleme = function (L) {
+    var ids = places(L).map(function (k) { return L.j[k]; });
+    if (ids.some(function (x) { return !x; })) return 'choisis tous les joueurs';
+    if (ids.filter(function (x, i) { return ids.indexOf(x) !== i; }).length) return 'un joueur apparaît deux fois';
+    if (!arLireScore(scoreTxt(L))) return 'score incomplet ou invalide';
+    return '';
+  };
+  var apercu = function (L) {
+    var lu = probleme(L) ? null : arLireScore(scoreTxt(L)); if (!lu) return '';
+    var f = arFmt(L.format) || {}, eq = function (n) { return (dbl(L) ? [n === 1 ? 0 : 2, n === 1 ? 1 : 3] : [n === 1 ? 0 : 2]).map(function (k) { return court(joueur(L.j[k])); }).join(' / '); };
+    return '🏆 <b>' + esc(eq(lu.vainqueur)) + '</b> +' + (+f.points_victoire) + ' · ' + esc(eq(lu.vainqueur === 1 ? 2 : 1)) + ' +' + (+f.points_defaite);
+  };
+  var optsFmt = function (val, l) { return l.map(function (x) { return '<option value="' + esc(x.code) + '"' + (x.code === val ? ' selected' : '') + '>' + esc(x.libelle) + '</option>'; }).join(''); };
+  var caseJoueur = function (L, i, k) {
+    var j = joueur(L.j[k]);
+    return '<div style="position:relative;flex:1 1 150px;min-width:130px;max-width:230px"><input class="f" data-mf data-mj="' + i + '-' + k + '" autocomplete="off" placeholder="' + (dbl(L) ? (k < 2 ? 'Équipe 1' : 'Équipe 2') : (k < 2 ? 'Joueur 1' : 'Joueur 2')) + '" value="' + esc(j ? court(j) : L.t[k]) + '"' + (j ? ' style="border-color:var(--ok,#2e7d32);font-weight:600"' : '') + '>' +
+      '<label class="c xs" style="margin-top:2px" title="Un invité ne compte pas au classement"><input type="checkbox" data-minv="' + i + '-' + k + '"' + (L.inv[k] ? ' checked' : '') + '> invité</label>' +
+      '<div data-msug="' + i + '-' + k + '" class="card" style="position:absolute;z-index:20;left:0;right:0;top:38px;padding:4px;display:none"></div></div>';
+  };
+  var ligneHtml = function (L, i) {
+    var n = forme(L), pl = places(L);
+    return '<div class="card" data-ml="' + i + '" style="padding:10px 12px;margin-bottom:8px">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+      '<b class="small mut" style="width:22px">' + (i + 1) + '.</b>' +
+      '<select class="f" data-mfmt="' + i + '" style="width:auto">' + optsFmt(L.format, AR.formats) + '</select>' +
+      (dbl(L) ? '<select class="f" data-msous="' + i + '" style="width:auto" title="Format du double">' + optsFmt(L.sous, simples) + '</select>' : '') +
+      '<div style="display:flex;gap:6px;flex:2 1 300px;flex-wrap:wrap">' + pl.filter(function (k) { return k < 2; }).map(function (k) { return caseJoueur(L, i, k); }).join('') + '<b style="align-self:center">vs</b>' + pl.filter(function (k) { return k >= 2; }).map(function (k) { return caseJoueur(L, i, k); }).join('') + '</div>' +
+      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + [0, 1, 2].slice(0, n).map(function (s) {
+        var v = L.sets[s];
+        return '<span style="display:inline-flex;gap:2px;align-items:center"' + (n > 1 ? ' title="' + (s === 2 ? 'Manche 3 / super tie-break (facultatif)' : 'Manche ' + (s + 1)) + '"' : '') + '><input class="f" data-mf data-mset="' + i + '-' + s + '-0" type="number" inputmode="numeric" min="0" max="99" value="' + esc(v[0]) + '" style="width:52px;text-align:center' + (s === 2 ? ';opacity:.8' : '') + '"><b>-</b><input class="f" data-mf data-mset="' + i + '-' + s + '-1" type="number" inputmode="numeric" min="0" max="99" value="' + esc(v[1]) + '" style="width:52px;text-align:center' + (s === 2 ? ';opacity:.8' : '') + '"></span>';
+      }).join('') + '</div>' +
+      '<button class="btn sm ghost" data-mdel="' + i + '" title="Retirer la ligne">✕</button></div>' +
+      '<div class="small" data-mp="' + i + '" style="margin-top:6px;min-height:18px">' + (L.err ? '<span style="color:var(--ko,#c62828)">' + esc(L.err) + '</span>' : apercu(L)) + '</div></div>';
+  };
+  var rendre = function (focus) {
+    var prets = M.lignes.filter(function (L) { return !vide(L) && !probleme(L); }).length;
+    box.innerHTML = '<div class="card stack" style="margin-bottom:12px">' +
+      '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:end"><label class="l" style="margin:0">Date des matchs<input class="f" type="date" id="mt-date" value="' + esc(M.date) + '"></label>' +
+      '<div class="stack" style="gap:4px"><span class="small mut">Filtrer les joueurs par niveau</span><div class="chips"><button class="chip' + (!M.niv.length ? ' on' : '') + '" data-mniv="">Tous</button>' + AR_NIVEAUX.map(function (x) { return '<button class="chip' + (M.niv.indexOf(x) >= 0 ? ' on' : '') + '" data-mniv="' + x + '">' + x + '</button>'; }).join('') + '</div></div></div>' +
+      '<span class="mut xs">Tape les premières lettres du prénom (ex. « MAT » pour Matteo) puis Entrée. Entrée sur un score complet ajoute la ligne suivante. Barème : ' + AR.formats.map(function (x) { return esc(x.libelle) + ' ' + (+x.points_victoire) + '/' + (+x.points_defaite); }).join(' · ') + '. Coche « invité » sous le nom d\'un joueur qui ne compte pas au classement.</span></div>' +
+      M.lignes.map(ligneHtml).join('') +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><button class="btn line" id="mt-add">+ Ajouter un match</button><button class="btn" id="mt-save"' + (prets ? '' : ' disabled') + '>Enregistrer ' + (prets > 1 ? 'les ' + prets + ' matchs' : prets === 1 ? 'le match' : 'les matchs') + '</button></div>' +
+      '<p class="mut xs" style="margin-top:6px">Rien n\'est compté avant « Enregistrer ». Ensuite, les résultats comptent tout de suite dans le classement. En cas d\'erreur : Historique des saisies → Annuler.</p>';
+    brancher();
+    if (focus) { var el = box.querySelector(focus); if (el) el.focus(); }
+  };
+  var majBouton = function () {
+    var prets = M.lignes.filter(function (L) { return !vide(L) && !probleme(L); }).length, b = $('mt-save');
+    if (b) { b.disabled = !prets; b.textContent = 'Enregistrer ' + (prets > 1 ? 'les ' + prets + ' matchs' : prets === 1 ? 'le match' : 'les matchs'); }
+  };
+  var majApercu = function (i) { var L = M.lignes[i], p = box.querySelector('[data-mp="' + i + '"]'); L.err = ''; if (p) p.innerHTML = apercu(L); majBouton(); };
+  var suivant = function (el) { var l = all('[data-mf]', box), k = l.indexOf(el); if (k >= 0 && l[k + 1]) l[k + 1].focus(); };
+  var ajouter = function () { var prec = M.lignes[M.lignes.length - 1]; M.lignes.push(nouvelle(prec)); var i = M.lignes.length - 1; rendre('[data-mj="' + i + '-0"]'); };
+  var choisir = function (inp, id) {
+    var x = inp.dataset.mj.split('-'), L = M.lignes[+x[0]], k = +x[1], j = joueur(id);
+    L.j[k] = id; L.t[k] = ''; inp.value = court(j); inp.style.borderColor = 'var(--ok,#2e7d32)'; inp.style.fontWeight = '600';
+    var s = box.querySelector('[data-msug="' + inp.dataset.mj + '"]'); if (s) s.style.display = 'none';
+    majApercu(+x[0]); suivant(inp);
+  };
+  function brancher() {
+    $('mt-date').onchange = function () { M.date = this.value; };
+    all('[data-mniv]', box).forEach(function (b) { b.onclick = function () { var n = b.dataset.mniv, k = M.niv.indexOf(n); if (!n) M.niv = []; else if (k >= 0) M.niv.splice(k, 1); else M.niv.push(n); arSaisirMulti(box); }; });
+    all('[data-mfmt]', box).forEach(function (s) { s.onchange = function () { var i = +s.dataset.mfmt; M.lignes[i].format = s.value; M.lignes[i].err = ''; rendre('[data-mfmt="' + i + '"]'); }; });
+    all('[data-msous]', box).forEach(function (s) { s.onchange = function () { var i = +s.dataset.msous; M.lignes[i].sous = s.value; rendre('[data-msous="' + i + '"]'); }; });
+    all('[data-mdel]', box).forEach(function (b) { b.onclick = function () { M.lignes.splice(+b.dataset.mdel, 1); rendre(); }; });
+    $('mt-add').onclick = ajouter;
+    all('[data-mj]', box).forEach(function (inp) {
+      var x = inp.dataset.mj.split('-'), i = +x[0], k = +x[1], L = M.lignes[i], sug = box.querySelector('[data-msug="' + inp.dataset.mj + '"]');
+      var montrer = function () {
+        var l = L.j[k] ? [] : chercher(inp.value);
+        sug.innerHTML = l.map(function (j, n) { return '<button type="button" class="btn sm ghost" data-mpick="' + j.id + '" style="display:flex;width:100%;justify-content:space-between' + (n ? '' : ';font-weight:700') + '"><span>' + esc(j.prenom + ' ' + j.nom) + '</span><span class="mut xs">' + esc(j.niveau_arena || '') + '</span></button>'; }).join('') || (inp.value.trim() && !L.j[k] ? '<span class="mut xs" style="padding:4px">Aucun joueur' + (M.niv.length ? ' dans ce niveau' : '') + '</span>' : '');
+        sug.style.display = sug.innerHTML ? 'block' : 'none';
+        all('[data-mpick]', sug).forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); choisir(inp, b.dataset.mpick); }; });
+      };
+      inp.oninput = function () { L.t[k] = inp.value; L.j[k] = ''; inp.style.borderColor = ''; inp.style.fontWeight = ''; majApercu(i); montrer(); };
+      inp.onfocus = function () { if (!L.j[k]) montrer(); };
+      inp.onblur = function () { setTimeout(function () { sug.style.display = 'none'; }, 150); };
+      inp.onkeydown = function (e) {
+        if (e.key !== 'Enter' && e.key !== 'Tab') return;
+        if (L.j[k]) { if (e.key === 'Enter') { e.preventDefault(); suivant(inp); } return; }
+        var l = chercher(inp.value); if (!l.length) { if (e.key === 'Enter') e.preventDefault(); return; }
+        e.preventDefault(); choisir(inp, l[0].id);
+      };
+    });
+    all('[data-minv]', box).forEach(function (c) { c.onchange = function () { var x = c.dataset.minv.split('-'); M.lignes[+x[0]].inv[+x[1]] = c.checked; }; });
+    all('[data-mset]', box).forEach(function (inp) {
+      var x = inp.dataset.mset.split('-'), i = +x[0], s = +x[1], c = +x[2], L = M.lignes[i];
+      inp.oninput = function () { L.sets[s][c] = inp.value; majApercu(i); };
+      inp.onkeydown = function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (!probleme(L)) { if (i === M.lignes.length - 1) ajouter(); else { var n = box.querySelector('[data-mj="' + (i + 1) + '-0"]'); if (n) n.focus(); } }
+        else suivant(inp);
+      };
+    });
+    $('mt-save').onclick = function () {
+      var b = this, mauvaise = -1;
+      M.lignes.forEach(function (L, i) { L.err = ''; if (!vide(L) && probleme(L) && mauvaise < 0) mauvaise = i; });
+      if (mauvaise >= 0) { M.lignes[mauvaise].err = 'Ligne ' + (mauvaise + 1) + ' : ' + probleme(M.lignes[mauvaise]); rendre(); return toast('Ligne ' + (mauvaise + 1) + ' à compléter'); }
+      var aFaire = M.lignes.filter(function (L) { return !vide(L); }); if (!aFaire.length) return;
+      b.disabled = true; var faits = 0;
+      var un = function (L) {
+        var lu = arLireScore(scoreTxt(L)), match;
+        return q(sb.from('arena_matchs').insert({ date_match: M.date, format: L.format, score: lu.score, vainqueur: lu.vainqueur, statut: 'propose', propose_par: A.user.id, circuit: AR.circuit }).select().single()).then(function (mm) {
+          match = mm;
+          return q(sb.from('arena_match_joueurs').insert(places(L).map(function (k) { return { match_id: mm.id, personne_id: L.j[k], equipe: k < 2 ? 1 : 2, invite: !!L.inv[k] }; })));
+        }).then(function () { return q(sb.from('arena_matchs').update({ statut: 'valide', valide_par: A.user.id }).eq('id', match.id)); })
+          .then(function () { L.fait = true; faits++; })
+          .catch(function (e) { if (match) sb.from('arena_matchs').delete().eq('id', match.id); L.err = 'Enregistrement impossible pour ce match'; throw e; });
+      };
+      aFaire.reduce(function (p, L) { return p.then(function () { return un(L); }); }, Promise.resolve()).then(function () {
+        toast(faits + ' résultat' + (faits > 1 ? 's' : '') + ' enregistré' + (faits > 1 ? 's' : '') + ', classement à jour');
+      }).catch(function () { toast(faits ? faits + ' enregistré' + (faits > 1 ? 's' : '') + ', les autres sont restés à l\'écran' : 'Enregistrement impossible'); }).then(function () {
+        var der = M.lignes[M.lignes.length - 1];
+        M.lignes = M.lignes.filter(function (L) { return !L.fait && !vide(L); });
+        if (!M.lignes.length) M.lignes.push(nouvelle(der));
+        rendre('[data-mj="0-0"]');
+      });
+    };
+  }
+  rendre('[data-mj="' + (M.lignes.length - 1) + '-0"]');
+}
 function arSaisir(box) {
+  if (AR.circuit === 'tweener' && box.id !== 'ar-mode-box') return arSaisirModes(box, function () { var b = $('ar-mode-box'); if (AR.saisie === 'multi') arSaisirMulti(b); else arSaisir(b); });
   if (!AR.form) AR.form = { date: isoJour(new Date()), format: (AR.formats[0] || {}).code || '', niv: [], e1: ['', ''], e2: ['', ''], inv: {}, sets: [] };
   var F = AR.form, fmt = AR.formats.filter(function (x) { return x.code === F.format; })[0] || AR.formats[0], dbl = fmt && fmt.double;
   var liste = AR.joueurs.filter(function (j) { return !F.niv.length || F.niv.indexOf(j.niveau_arena) >= 0; });
