@@ -3707,11 +3707,21 @@ function blocPush(compact) {
 function localStorageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
 function b64u(s) { var p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+// Promesse qui échoue au lieu d'attendre sans fin (service worker qui ne démarre pas, réseau coupé…)
+function pushDelai(p, ms, motif) { return Promise.race([p, new Promise(function (_, ko) { setTimeout(function () { ko(new Error(motif)); }, ms); })]); }
+// Pendant que le navigateur attend la réponse à sa demande d'autorisation (sur ordinateur, elle s'affiche près de la barre d'adresse, parfois juste une cloche)
+function aideAutorisation() { return estIos() ? 'Touche <b>« Autoriser »</b> dans la fenêtre qui vient de s\'ouvrir.' : 'Regarde <b>en haut à gauche</b> de ton navigateur, à côté de l\'adresse : une petite fenêtre (ou une <b>cloche</b>) te demande l\'autorisation. Clique sur <b>« Autoriser »</b>.'; }
+function messageEchecPush(e) {
+  var m = e && e.message;
+  if (m === 'refus') return 'Tu n\'as pas autorisé les notifications. Pour changer d\'avis : clique sur le <b>cadenas</b> à gauche de l\'adresse → <b>Notifications</b> → <b>Autoriser</b>, puis réessaie.';
+  if (m === 'sw') return 'L\'appli n\'a pas pu se préparer sur cet appareil. Recharge la page, puis réessaie.';
+  return 'Activation impossible sur cet appareil (navigation privée ou navigateur trop ancien ?). Essaie avec Chrome, Edge ou l\'appli installée.';
+}
 function swEnregistrer() { return navigator.serviceWorker.register('sw.js', { scope: './' }); }
 function activerPush() {
   return Notification.requestPermission().then(function (perm) {
     if (perm !== 'granted') throw new Error('refus');
-    return swEnregistrer().then(function () { return navigator.serviceWorker.ready; });
+    return swEnregistrer().then(function () { return pushDelai(navigator.serviceWorker.ready, 15000, 'sw'); });
   }).then(function (reg) {
     return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUBLIC) }); });
   }).then(function (sub) {
@@ -3729,9 +3739,12 @@ function oublierPush() {
 function lierPush() {
   var b = $('push-on'); if (!b) return;
   b.onclick = function () {
+    var fini = false, info = document.createElement('span'); info.className = 'small'; info.style.display = 'none'; b.parentNode.insertBefore(info, b.nextSibling);
+    var dire = function (h) { info.innerHTML = h; info.style.display = ''; };
     b.disabled = true;
-    activerPush().then(function () { toast('Notifications activées'); b.parentNode.innerHTML = '<span class="small" style="color:var(--ok)">✓ Les notifications sont activées sur cet appareil.</span>'; })
-      .catch(function (e) { b.disabled = false; toast(e && e.message === 'refus' ? 'Notifications refusées' : 'Activation impossible sur cet appareil'); });
+    setTimeout(function () { if (!fini && Notification.permission === 'default') dire(aideAutorisation()); }, 1200);
+    activerPush().then(function () { fini = true; toast('Notifications activées'); b.parentNode.innerHTML = '<span class="small" style="color:var(--ok)">✓ Les notifications sont activées sur cet appareil.</span>'; })
+      .catch(function (e) { fini = true; b.disabled = false; dire(messageEchecPush(e)); });
   };
 }
 
@@ -4396,12 +4409,15 @@ function popupNotifs() {
     '<div class="small" style="background:var(--soft);border-radius:12px;padding:10px 12px;text-align:left">Les notifications sont <b>bloquées</b> sur ce téléphone. Pour les débloquer :<br>' +
     (estIos() ? '<b>Réglages</b> → <b>Notifications</b> → <b>CLOCA Tennis</b> → <b>Autoriser les notifications</b>.' : estSamsung() ? 'touche le <b>cadenas</b> à gauche de l\'adresse → <b>Autorisations</b> → <b>Notifications</b> → <b>Autoriser</b> (ou menu ≡ → <b>Paramètres</b> → <b>Sites et téléchargements</b> → <b>Notifications</b>). Si l\'appli est installée : appui long sur son icône → <b>Infos sur l\'appli</b> → <b>Notifications</b>.' : 'dans Chrome, touche le <b>cadenas</b> (ou ⋮ → <b>Infos sur le site</b>) → <b>Notifications</b> → <b>Autoriser</b>. Si l\'appli est installée : appui long sur son icône → <b>Infos sur l\'appli</b> → <b>Notifications</b>.') + '</div>' +
     '<button class="btn" id="pn-ok">C\'est fait</button>' + plusTard, function () { non(); $('pn-ok').onclick = function () { fermerModale(); if (Notification.permission === 'granted') activerPush().then(function () { toast('Notifications activées'); }).catch(function () { }); }; });
-  return montrer(tete + '<button class="btn" id="pn-go">' + ic('bell', 18, '#fff') + 'Activer les notifications</button>' + plusTard, function () {
+  return montrer(tete + '<div class="small" id="pn-info" style="display:none;background:var(--soft);border-radius:12px;padding:10px 12px;text-align:left"></div>' +
+    '<button class="btn" id="pn-go">' + ic('bell', 18, '#fff') + 'Activer les notifications</button>' + plusTard, function () {
     non();
     $('pn-go').onclick = function () {
-      var b = this; b.disabled = true;
-      activerPush().then(function () { fermerModale(); toast('Notifications activées 🎾'); })
-        .catch(function (e) { b.disabled = false; if (e && e.message === 'refus') { fermerModale(); toast('Notifications refusées : tu pourras les activer dans Profil'); } else toast('Activation impossible sur cet appareil'); });
+      var b = this, info = $('pn-info'), fini = false; b.disabled = true;
+      var dire = function (h) { if ($('pn-info')) { info.innerHTML = h; info.style.display = ''; } };
+      setTimeout(function () { if (!fini && Notification.permission === 'default') dire(aideAutorisation()); }, 1200);
+      activerPush().then(function () { fini = true; fermerModale(); toast('Notifications activées 🎾'); })
+        .catch(function (e) { fini = true; b.disabled = false; dire(messageEchecPush(e)); });
     };
   });
 }
