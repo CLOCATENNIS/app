@@ -364,7 +364,8 @@ var ACC_BLOCS = [['presence', 'Présence au club'], ['une', 'Annonces à la une'
 var ACC_TUILES = {
   double: ['Double interne', 'trophy', '#/double'], inscriptions: ['Inscriptions', 'check', '#/inscriptions'], reserver: ['Réserver un court', 'cal', ''],
   cordage: ['Cordage', 'racket', '#/cordage'], arena: ['CLOC\'ARENA', 'trophy', '#/arena'], agenda: ['Mon agenda', 'cal', '#/agenda'],
-  annonces: ['Petites annonces', 'chat', '#/club/annonces'], club: ['Infos du club', 'club', '#/club/infos'], fete: ['Fête de Noël', 'people', '#/noel'], aide: ['Aide', 'user', '#/aide']
+  annonces: ['Petites annonces', 'chat', '#/club/annonces'], club: ['Infos du club', 'club', '#/club/infos'], fete: ['Fête de Noël', 'people', '#/noel'], aide: ['Aide', 'user', '#/aide'],
+  souvenirs: ['Souvenirs', 'cam', '#/souvenirs']
 };
 var ACC_DEF = {
   mot: { actif: false, titre: '', texte: '', lien: '', lien_txt: '', couleur: 'ac', fin: '' },
@@ -390,7 +391,7 @@ function accueilCfg() {
 // Accueil personnalisé : chaque compte choisit ses raccourcis, directement sur l'accueil (crayon ✏️) ou dans Profil → Mon accueil.
 // Les deux écrans lisent et écrivent la même ligne compte_accueil (une par compte, protégée par la base).
 // Blocs fixes (club house, prochain RDV, fête, dernière actu, réseaux, partenaires) : jamais réglables par l'adhérent.
-var ACC_PERSO = ['double', 'inscriptions', 'reserver', 'cordage', 'arena', 'annonces'];
+var ACC_PERSO = ['double', 'inscriptions', 'reserver', 'cordage', 'arena', 'annonces', 'souvenirs'];
 var ACC_BLOCS_PERSO = []; // aucun bloc masquable par l'adhérent (Mon CLOC'ARENA s'affiche tout seul pour les familles qui participent)
 function cleTuile(x) { return x.type === 'lien' ? 'lien:' + x.titre : x.type; }
 // Raccourcis proposés : les 6 du club + ceux ajoutés par le club dans la gestion (sauf la fête, qui a son propre bloc)
@@ -403,6 +404,7 @@ function participeArena() { return !!(S.user && S.pers.some(function (p) { retur
 function tuilesParDefaut(club) {
   var l = club.tuiles.slice();
   if (participeArena() && !l.some(function (t) { return t.type === 'arena'; })) l.push({ type: 'arena' });
+  if (Sv && Sv.nb() && !l.some(function (t) { return t.type === 'souvenirs'; })) l.push({ type: 'souvenirs' }); // apparaît tout seul dès qu'un dossier concerne la famille
   return l;
 }
 function accueilPerso(cfg) {
@@ -435,7 +437,7 @@ function infoTuile(t) {
   if (t.type === 'lien') return { titre: t.titre, icone: IC[t.icone] ? t.icone : 'pin', aide: t.sous || 'Lien du club' };
   var d = ACC_TUILES[t.type]; return { titre: t.titre || d[0], icone: d[1], aide: ACC_AIDE[t.type] || '' };
 }
-var ACC_AIDE = { double: 'Poules, dispos, scores', inscriptions: 'Stages et événements', reserver: 'Ten\'Up', cordage: 'Déposer une raquette', arena: 'Tweener, Masters, Versus', agenda: 'Mon planning', annonces: 'Vendre, chercher un partenaire', club: 'Horaires, adresse', fete: 'Fête du club', aide: 'Installer, se connecter' };
+var ACC_AIDE = { souvenirs: 'Photos et vidéos du club', double: 'Poules, dispos, scores', inscriptions: 'Stages et événements', reserver: 'Ten\'Up', cordage: 'Déposer une raquette', arena: 'Tweener, Masters, Versus', agenda: 'Mon planning', annonces: 'Vendre, chercher un partenaire', club: 'Horaires, adresse', fete: 'Fête du club', aide: 'Installer, se connecter' };
 function pageMonAccueil() {
   var club = accueilCfg(), cat = catalogueTuiles(club);
   var E = S.monAccEd || (S.monAccEd = monAccueilBrouillon());
@@ -467,7 +469,7 @@ function dynRaccourcis() {
     }).filter(Boolean);
     if (rangs.length) arenaTxt = rangs.join(' · ');
   }
-  return { double: 'Poules, dispos, scores', inscriptions: ouverts ? ouverts + ' ouverte' + (ouverts > 1 ? 's' : '') : 'Stages et événements', reserver: 'Sur Ten\'Up', cordage: resumeCordage(), arena: arenaTxt, agenda: 'Mon planning de la semaine', annonces: 'Vendre, acheter, échanger', club: 'Horaires, adresse, contacts', fete: 'Toutes les infos', aide: 'Installer, se connecter' };
+  return { double: 'Poules, dispos, scores', inscriptions: ouverts ? ouverts + ' ouverte' + (ouverts > 1 ? 's' : '') : 'Stages et événements', reserver: 'Sur Ten\'Up', cordage: resumeCordage(), arena: arenaTxt, agenda: 'Mon planning de la semaine', annonces: 'Vendre, acheter, échanger', club: 'Horaires, adresse, contacts', fete: 'Toutes les infos', aide: 'Installer, se connecter', souvenirs: Sv ? Sv.sousTitre() : 'Photos et vidéos du club' };
 }
 // Zone « Mes raccourcis » de l'accueil : affichage normal, ou mode modification (crayon) pour déplacer, retirer, réajouter
 function zoneRaccourcis(cfg, dyn) {
@@ -5967,6 +5969,7 @@ function render() {
   else if (p === 'boutique' && Btq) { html = Btq.page(arg, parts[2]); actif = 'accueil'; }
   else if (p === 'panier' && Pan) { html = Pan.page(); actif = 'accueil'; }
   else if (p === 'double') { html = pageDouble(); actif = 'accueil'; }
+  else if (p === 'souvenirs' && Sv) { html = Sv.page(arg); actif = 'accueil'; }
   else if (p === 'groupe') { html = pageGroupe(arg); actif = enModeCoach() ? 'coach' : aDesEspaces() ? 'gestion' : 'agenda'; }
   else if (p === 'coach') {
     if (peutModeCoach() && !enModeCoach()) { S.mode = 'coach'; localStorageSet('cloca-mode', S.user.id); } // entrer dans l'espace coach = passer en mode coach
@@ -6011,6 +6014,20 @@ setInterval(function () { if (S.user && document.visibilityState === 'visible') 
 // Boutique (boutique.js) : vitrine de l'accueil, catalogue et fiches
 var Pan = window.PANIER && sb ? window.PANIER({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, modale: modale, fermerModale: fermerModale, go: go, payer: payerEnLigne }) : null;
 var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink, panier: Pan }) : null;
+// Souvenirs du club (souvenirs.js) : dossiers de photos et vidéos, visibles seulement par les personnes concernées
+var Sv = window.SOUV && sb ? window.SOUV({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, render: render, peutGerer: function () { return !S.apercu && aAcces('souvenirs'); } }) : null;
+function chargerSouvenirs() {
+  if (!Sv) return Promise.resolve();
+  return Sv.charger().then(function () {
+    // Accueil personnalisé : le raccourci Souvenirs est ajouté une seule fois, au premier dossier ; s'il est retiré ensuite, il ne revient pas
+    var m = S.monAccueil, cle = S.user && 'cloca-souv-auto-' + S.user.id;
+    if (!cle || S.apercu || !Sv.nb() || localStorageGet(cle)) return;
+    localStorageSet(cle, '1');
+    if (!m || !Array.isArray(m.tuiles) || m.tuiles.indexOf('souvenirs') >= 0) return;
+    m.tuiles.push('souvenirs');
+    sb.from('compte_accueil').upsert({ user_id: S.user.id, tuiles: m.tuiles, blocs_masques: m.blocs_masques || [], maj_le: new Date().toISOString() }).then(function () { }, function () { });
+  }).catch(function () { });
+}
 function panierOuvert() { return !!(Pan && Pan.ouvert()); }
 function chargerBoutique() { return Btq ? Btq.charger() : Promise.resolve(); }
 // Pochettes CLOC'ARENA pas encore ouvertes par les joueurs du compte
@@ -6026,11 +6043,11 @@ function demarrer() {
     S.user = r.data && r.data.session ? r.data.session.user : null;
     return Promise.all([chargerPublic(), chargerUtilisateur()]);
   }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
-    .then(render).catch(render);
+    .then(function () { return chargerSouvenirs(); }).then(render).catch(render);
   sb.auth.onAuthStateChange(function (ev, session) {
     if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) {
       S.user = session.user;
-      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
+      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(chargerSouvenirs).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
     }
   });
 }
