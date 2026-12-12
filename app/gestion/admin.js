@@ -1066,8 +1066,8 @@ function vueGroupes(m) {
     all('[data-g]').forEach(function (tr) { tr.onclick = function () { fiche(A.groupes.filter(function (g) { return g.id === tr.dataset.g; })[0]); }; });
     all('#g-l details').forEach(function (d) { d.ontoggle = function () { OUVERTS[d.querySelector('summary b').textContent] = d.open; }; });
   };
-  var fiche = function (g) {
-    var nouveau = !g; g = g || { type: 'activite', couleur: '#1f5a85', actif: true };
+  var fiche = function (g, modele) {
+    var nouveau = !g; g = g || modele || { type: 'activite', couleur: '#1f5a85', actif: true };
     var membres = nouveau ? [] : A.pers.filter(function (p) { return (p.groupe_membres || []).some(function (x) { return x.groupe_id === g.id; }); });
     var c = String(g.cle || ''), sys = c.indexOf('arena:') === 0 || c.indexOf('profil:') === 0, adoc = c.indexOf('adoc:') === 0;
     var sousCats = A.groupes.map(function (x) { return x.sous_categorie; }).filter(function (x, k, t) { return x && t.indexOf(x) === k; }).sort();
@@ -1081,8 +1081,15 @@ function vueGroupes(m) {
       '<span class="mut xs" style="margin-top:-6px">Les groupes d\'une même sous-catégorie sont réunis sous une petite flèche dans les listes. Les créneaux sont déjà rangés par jour.</span>' +
       '<label class="l">Description (facultatif)<input class="f" id="gr-d" maxlength="200" value="' + esc(g.description) + '"></label>' +
       '<div class="row2"><label class="l">Couleur<input class="f" type="color" id="gr-c" value="' + esc(g.couleur || '#1f5a85') + '"></label><label class="c" style="margin-top:18px"><input type="checkbox" id="gr-a"' + (g.actif !== false ? ' checked' : '') + '>Actif (décoché = archivé, n\'apparaît plus dans les listes)</label></div>' +
-      '<div class="chips"><button class="btn" id="gr-ok">Enregistrer</button>' + (nouveau || sys ? '' : '<button class="btn ko" id="gr-x">Supprimer le groupe</button>') + '</div>' +
+      paletteGroupes() +
+      '<div class="chips"><button class="btn" id="gr-ok">Enregistrer</button>' + (nouveau ? '' : '<button class="btn line" id="gr-dup">Dupliquer</button>') + (nouveau || sys ? '' : '<button class="btn ko" id="gr-x">Supprimer le groupe</button>') + '</div>' +
       (nouveau ? '' : '<div class="sect">Membres (' + membres.length + ')</div>' + CHERCHEUR + '<div class="card list">' + (membres.length ? membres.map(function (p) { return '<div class="it"><span>' + esc(p.prenom + ' ' + p.nom) + ' <span class="mut xs">' + age(p.date_naissance) + ' ans</span></span><button class="btn sm ko" data-grm="' + p.id + '">Retirer</button></div>'; }).join('') : '<div class="it mut">Aucun membre.</div>') + '</div>') + '</div>', function (root) {
+      all('[data-gcoul]').forEach(function (b) { b.onclick = function () { $('gr-c').value = b.dataset.gcoul; all('[data-gcoul]').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
+      if ($('gr-dup')) $('gr-dup').onclick = function () {
+        // Copie des réglages (sans les membres ni le lien automatique ADOC / niveau) : il ne reste qu'à changer le nom
+        fiche(null, { nom: g.nom + ' (copie)', type: g.type, couleur: g.couleur, actif: true, sous_categorie: g.sous_categorie, description: g.description });
+        setTimeout(function () { var n = $('gr-n'); if (n) { n.focus(); n.select(); } });
+      };
       $('gr-ok').onclick = function () {
         var row = { nom: $('gr-n').value.trim(), couleur: $('gr-c').value, actif: $('gr-a').checked, sous_categorie: $('gr-s').value.trim() || null, description: $('gr-d').value.trim() || null }; if (!row.nom) return toast('Il faut un nom');
         if (!sys) row.type = $('gr-t').value;
@@ -1101,6 +1108,17 @@ function vueGroupes(m) {
       all('[data-grm]').forEach(function (b) { b.onclick = function () { q(sb.from('groupe_membres').delete().eq('groupe_id', g.id).eq('personne_id', b.dataset.grm)).then(function () { toast('Retiré du groupe'); recharger(); }); }; });
       if (g.type === 'creneau') horaireCreneau(root, g);
     });
+  };
+  // Couleurs proposées sous le sélecteur : celles déjà utilisées par les groupes (plus besoin de retaper le code)
+  var paletteGroupes = function () {
+    var vu = {}, l = [];
+    A.groupes.map(function (x) { return x.couleur; }).forEach(function (h) {
+      h = String(h || '').toLowerCase(); if (/^#[0-9a-f]{6}$/.test(h) && !vu[h]) { vu[h] = 1; l.push(h); }
+    });
+    if (!l.length) return '';
+    return '<div class="l">Couleurs déjà utilisées<div class="chips" style="margin-top:4px">' + l.slice(0, 24).map(function (h) {
+      return '<button type="button" class="chip" data-gcoul="' + h + '" title="' + h + '" aria-label="Couleur ' + h + '" style="min-width:34px;padding:4px"><span style="display:inline-block;width:22px;height:22px;border-radius:50%;background:' + h + ';box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)"></span></button>';
+    }).join('') + '</div></div>';
   };
   // Créneau de cours : jour, horaires, lieu, profs, et joueurs du planning en attente d'inscription ADOC
   var horaireCreneau = function (root, g) {
