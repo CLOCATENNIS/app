@@ -31,6 +31,7 @@ var MODULES = [
   ['nextgen', 'Next Gen', ['direction']],
   ['missions', 'Missions coachs', ['direction']],
   ['double', 'Double interne', ['direction']],
+  ['interclubs', 'Interclubs', ['direction']],
   ['defi', 'Tournoi Défi', ['direction']],
   ['reseaux', 'Réseaux sociaux', ['direction', 'bureau', 'accueil']],
   ['souvenirs', 'Souvenirs', ['direction', 'enseignant', 'coach']],
@@ -48,7 +49,7 @@ var RUBRIQUES = [
   ['Communication', ['messages', 'discussions', 'questionnaires', 'actus', 'accueilapp', 'reseaux', 'souvenirs'], 'comm', 'megaphone', 'Messages aux familles, discussions de groupe, questionnaires, actus, réseaux sociaux et souvenirs (photos et vidéos).'],
   ['Agenda et activités', ['fetes', 'alaune', 'inscriptions'], 'agenda', 'cal', 'Événements (fête de Noël, tombola, stages, animations…), cartes à la une de l\'accueil et inscriptions à tout ce qui arrive.'],
   ['Adhérents', ['adherents', 'niveaux', 'groupes', 'adoc'], 'adherents', 'users', 'Fiches des adhérents, niveaux des joueurs, groupes et cours, mise à jour depuis ADOC.'],
-  ['Compétitions', ['arena', 'double'], 'competitions', 'trophy', 'CLOC\'ARENA (Tweener, Masters, Versus : séances, inscriptions, résultats) et tournoi interne de double.'],
+  ['Compétitions', ['arena', 'double', 'interclubs'], 'competitions', 'trophy', 'CLOC\'ARENA (Tweener, Masters, Versus : séances, inscriptions, résultats), tournoi interne de double et interclubs.'],
   ['Tournoi Défi', ['defi'], 'defi', 'trophy', 'Rencontres entre niveaux différents, équilibrées par des bonus et des malus : joueurs, espaces de jeu, tirage, écran du club, points et export.'],
   ['Équipe pédagogique', ['nextgen', 'missions'], 'equipe', 'cap', 'Jeunes Next Gen et missions des coachs.'],
   ['Services du club', ['cordage', 'boutique', 'annonces', 'presence'], 'services', 'bag', 'Atelier cordage, boutique, stock et ardoise, petites annonces, présence au club.'],
@@ -60,7 +61,7 @@ var DESC_MOD = {
   reseaux: 'Mettre en avant des publications Instagram et Facebook.', souvenirs: 'Photos et vidéos des événements, rangées en dossiers et montrées seulement aux groupes concernés.', accueilapp: 'Mot du club, ordre des blocs, raccourcis, partenaires et questions fréquentes de l\'appli.', annonces: 'Valider, créer et retrouver les petites annonces.', evenements: 'Organiser les séances CLOC\'ARENA : dates, groupes, places.',
   inscriptions: 'Voir les inscrits, les listes d\'attente et les paiements.', fetes: 'Fête de Noël, tombola, stages, animations et tournois : chaque catégorie a sa page.', presence: 'Indiquer si le club house est ouvert ou fermé.', adherents: 'Fiches des adhérents, familles, cotisations.',
   groupes: 'Groupes, niveaux CLOC\'ARENA et créneaux de cours.', adoc: 'Mettre à jour les adhérents depuis l\'export ADOC.', arena: 'Saisie des résultats, historique des matchs par jour et niveaux des joueurs.',
-  double: 'Équipes et poules du tournoi interne de double.', defi: 'Préparer et piloter les Tournois Défi, gérer le catalogue de bonus, malus et formats, exporter les points.', nextgen: 'Mini-coachs, coachs juniors et Next Gen : encadrements et absences.', missions: 'Confier des missions aux coachs et suivre ce qui est fait.',
+  double: 'Équipes et poules du tournoi interne de double.', interclubs: 'Équipes engagées en championnat FFT : joueurs, capitaines, rencontres, poule Ten\'Up, discussion de l\'équipe.', defi: 'Préparer et piloter les Tournois Défi, gérer le catalogue de bonus, malus et formats, exporter les points.', nextgen: 'Mini-coachs, coachs juniors et Next Gen : encadrements et absences.', missions: 'Confier des missions aux coachs et suivre ce qui est fait.',
   cordage: 'Raquettes à corder, prêtes et à encaisser ; historique ; tarifs et cordages proposés.', boutique: 'Commandes des familles, ventes et ardoise, articles et stock, apparence de la boutique.', equipe: 'L\'organigramme : coachs, bureau, accueil. Les fonctions donnent automatiquement les bons accès.', acces: 'Cas particuliers : coach d\'un groupe CLOC\'ARENA, responsable d\'une animation…', retours: 'La boîte à idées et les bugs signalés par les adhérents depuis l\'appli.', historique: 'Tout ce qui a été ajouté, modifié ou supprimé.', reglages: 'Infos pratiques, horaires, textes du cordage, durée des annonces, terrains : tout ce que voient les familles.'
 };
 var ICG = {
@@ -783,7 +784,7 @@ function vueAdherents(m, arg) {
         '<div class="sect">Fiche joueur</div><div class="row3"><label class="l">Niveau club' + selectBareme('f-nc', p.niveau_club, !aRole('direction')) + '</label><label class="l">Classement FFT<input class="f" id="f-fft" maxlength="8" placeholder="Ex. 30/2" value="' + esc(p.classement_fft || '') + '"' + (aRole('direction') ? '' : ' disabled') + '></label><label class="l">Meilleur classement<input class="f" id="f-fftm" maxlength="8" placeholder="Ex. 30/1" value="' + esc(p.meilleur_classement_fft || '') + '"' + (aRole('direction') ? '' : ' disabled') + '></label></div>' +
         '<span class="mut xs">Visible sur la fiche joueur par les adhérents connectés (« Prénom N. », âge, niveau club, classement FFT, CLOC\'ARENA).</span>' +
         (p.photo_path && aRole('direction') ? '<div class="toolbar"><span class="small">Photo de profil ajoutée par la famille</span><button class="btn sm ko" id="f-phx">Retirer la photo</button></div>' : '') +
-        '<div class="sect">Groupes</div><span class="mut xs">Le groupe CLOC\'ARENA suit automatiquement le niveau choisi au-dessus.</span>' + choixGroupes(gsel, 'fg', 'niveau') + '<button class="btn" id="f-ok">Enregistrer</button>' +
+        '<div class="sect">Groupes</div><span class="mut xs">Le groupe CLOC\'ARENA suit automatiquement le niveau choisi au-dessus.</span>' + choixGroupes(gsel, 'fg', 'niveau') + '<button class="btn" id="f-ok">Enregistrer</button>' + '<div id="f-ic"></div>' +
         '<div class="sect">Famille</div><div class="card list">' + r[0].map(function (x) { return '<div class="it"><span>' + esc(x.prenom + ' ' + x.nom) + '</span><span class="mut xs">' + age(x.date_naissance) + ' ans</span></div>'; }).join('') + '</div>' +
         '<div class="sect">Adresses qui ouvrent l\'espace famille</div><div class="card list">' + (r[1].length ? r[1].map(function (a) {
           var c = r[2].filter(function (x) { return x.email === a.email; })[0];
@@ -792,6 +793,7 @@ function vueAdherents(m, arg) {
         '<div class="toolbar"><input class="f grow" id="f-mail" type="email" placeholder="Ajouter une adresse (parent, joueur)"><button class="btn line" id="f-add">Ajouter</button></div>' +
         '<span class="mut xs">La personne se connecte ensuite à l\'appli avec cette adresse et voit toute la famille.</span></div>', function (root) {
         lierChips(root);
+        if (peut('interclubs') && window.ICG_FICHE) window.ICG_FICHE($('f-ic'), p.id, { sb: sb, q: q, esc: esc, toast: toast });
         $('f-ok').onclick = function () {
           var gs = lus(root, 'fg'), avant = gsel;
           var ajout = gs.filter(function (g) { return avant.indexOf(g) < 0; }), retrait = avant.filter(function (g) { return gs.indexOf(g) < 0; });
@@ -1305,6 +1307,7 @@ function vueDiscussions(m) {
     (r[2] || []).forEach(function (x) { if (!der[x.discussion_id]) der[x.discussion_id] = x.created_at; });
     var srcTxt = function (d) {
       if (d.source === 'groupe') return d.groupes.map(nomGroupe).join(', ') || 'Aucun groupe choisi';
+      if (d.source === 'interclub') return 'Équipe interclub (suit les joueurs de l\'équipe)';
       if (d.source === 'double') return 'Double ' + (d.double_categorie || '?') + (d.double_poule ? ' · poule ' + d.double_poule : ' · toutes les poules');
       return SRC_DISC[d.source];
     };
@@ -1353,7 +1356,7 @@ function discForm(d, apres, eph) {
         '<label class="l">Description (facultatif)<input class="f" id="dgf-desc" maxlength="200" value="' + esc(F.description || '') + '" placeholder="Ex. Organisation des rencontres, covoiturage…"></label>' +
         '<label class="l">Catégorie (dossier dans l\'appli)<input class="f" id="dgf-cat2" list="dgf-cats" maxlength="40" value="' + esc(F.categorie || '') + '" placeholder="Ex. Interclub"><datalist id="dgf-cats">' + catsDisc.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></label>' +
         '<span class="mut xs" style="margin-top:-6px">Les fils d\'une même catégorie sont rangés dans un dossier repliable. Choisis-en une dans la liste ou tape un nouveau nom.</span>' +
-        '<label class="l">Qui est dedans ?<select class="f" id="dgf-src">' + Object.keys(SRC_DISC).map(function (k) { return '<option value="' + k + '"' + (src === k ? ' selected' : '') + '>' + SRC_DISC[k] + '</option>'; }).join('') + '</select></label>' +
+        (src === 'interclub' ? '<div class="l">Qui est dedans ?<span class="small" style="font-weight:400">Les joueurs de l\'équipe interclub (parents pour les jeunes), ses capitaines et la direction. Se règle dans Compétitions › Interclubs.</span></div>' : '<label class="l">Qui est dedans ?<select class="f" id="dgf-src">' + Object.keys(SRC_DISC).map(function (k) { return '<option value="' + k + '"' + (src === k ? ' selected' : '') + '>' + SRC_DISC[k] + '</option>'; }).join('') + '</select></label>') +
         (src === 'groupe' ? '<div><span class="mut xs">Coche un ou plusieurs groupes. Les familles des joueurs et les coachs responsables du groupe sont ajoutés.</span>' + choixGroupes(F.groupes || [], 'dgf-g') + '</div>' : '') +
         (src === 'double' ? '<div class="row2"><label class="l">Catégorie<select class="f" id="dgf-cat"><option value="">Choisir…</option>' + cats.map(function (c) { return '<option' + (F.double_categorie === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
           '<label class="l">Poule<select class="f" id="dgf-poule"><option value="">Toutes les poules</option>' + (poules[F.double_categorie] || []).map(function (p) { return '<option value="' + p + '"' + (F.double_poule === p ? ' selected' : '') + '>Poule ' + p + '</option>'; }).join('') + '</select></label></div>' : '') +
@@ -1379,7 +1382,7 @@ function discForm(d, apres, eph) {
           if (F.source === 'groupe') F.groupes = lus(root, 'dgf-g');
           if ($('dgf-cat')) { F.double_categorie = $('dgf-cat').value; F.double_poule = $('dgf-poule') && $('dgf-poule').value ? +$('dgf-poule').value : null; }
         };
-        $('dgf-src').onchange = function () { lire(); F.source = this.value; dessiner(); };
+        if ($('dgf-src')) $('dgf-src').onchange = function () { lire(); F.source = this.value; dessiner(); };
         $('dgf-eph').onchange = function () { lire(); F.expire_le = this.checked ? ephFinDans(7) : null; dessiner(); };
         all('[data-dur]', root).forEach(function (b) { b.onclick = function () { lire(); F.expire_le = ephFinDans(+b.dataset.dur); dessiner(); }; });
         all('[data-fin]', root).forEach(function (b) { b.onclick = function () { lire(); F.fin_action = b.dataset.fin; dessiner(); }; });
@@ -3445,6 +3448,7 @@ var JCAT = {
   personnes: ['Adhérents', 'adhérent', 'adhérents'], foyers: ['Adhérents', 'famille', 'familles', 1], groupe_membres: ['Adhérents', 'joueur dans un groupe', 'joueurs dans des groupes'], creneaux_en_attente: ['Adhérents', 'élève à placer', 'élèves à placer'],
   groupes: ['Groupes', 'groupe', 'groupes'],
   arena_matchs: ['Scores CLOC\'ARENA', 'match', 'matchs'], arena_match_joueurs: ['Scores CLOC\'ARENA', 'joueur de match', 'joueurs de matchs'], arena_points: ['Scores CLOC\'ARENA', 'ligne de points', 'lignes de points', 1], arena_participations: ['Scores CLOC\'ARENA', 'participation', 'participations', 1], arena_formats: ['Scores CLOC\'ARENA', 'format', 'formats'],
+  interclub_equipes: ['Interclubs', 'équipe', 'équipes', 1], interclub_joueurs: ['Interclubs', 'joueur d\'équipe', 'joueurs d\'équipes'], interclub_rencontres: ['Interclubs', 'rencontre', 'rencontres', 1],
   double_resultats: ['Double interne', 'score', 'scores'], double_equipes: ['Double interne', 'équipe', 'équipes', 1], double_dispos: ['Double interne', 'disponibilité', 'disponibilités', 1],
   publications: ['Actus', 'actu', 'actus', 1], publication_groupes: ['Actus', 'destinataire d\'actu', 'destinataires d\'actus'], mises_en_avant: ['Réseaux sociaux', 'publication mise en avant', 'publications mises en avant', 1],
   annonces: ['Petites annonces', 'annonce', 'annonces', 1],
@@ -4645,7 +4649,7 @@ function nouvellePageFete() {
 }
 // ---------- Accueil de l'appli des familles : tout se règle ici, sans toucher au code ----------
 var ACC_BLOCS_G = [['presence', 'Présence au club', 'La pastille rouge / orange / vert'], ['une', 'Annonces à la une', 'Les cartes que tu crées en haut de cette page (fête, tombola, apéro…)'], ['rdv', 'Prochain rendez-vous', 'La prochaine séance ou le prochain événement'], ['arena', 'Mon CLOC\'ARENA', 'Classement et prochaine séance, seulement pour les familles dont un joueur est classé'], ['fete', 'Fête à la une', 'La carte Fête de Noël (quand une fête est en ligne)'], ['actu', 'Dernière actu', 'La dernière actu publiée'], ['tiles', 'Raccourcis', 'Les cases Double interne, Inscriptions…'], ['boutique', 'Boutique', 'La bannière de la boutique (à régler dans Services du club › Boutique et ardoise › Apparence)'], ['reseaux', 'Réseaux sociaux', 'Publications mises en avant, Instagram, Facebook'], ['partners', 'Partenaires', 'Les liens en bas de page']];
-var ACC_TUILES_G = { double: 'Double interne', inscriptions: 'Inscriptions', reserver: 'Réserver un court (Ten\'Up)', cordage: 'Cordage', arena: 'CLOC\'ARENA', agenda: 'Mon agenda', annonces: 'Petites annonces', club: 'Infos du club', fete: 'Fête de Noël', aide: 'Aide', souvenirs: 'Souvenirs (photos et vidéos)' };
+var ACC_TUILES_G = { double: 'Double interne', inscriptions: 'Inscriptions', reserver: 'Réserver un court (Ten\'Up)', cordage: 'Cordage', arena: 'CLOC\'ARENA', agenda: 'Mon agenda', annonces: 'Petites annonces', club: 'Infos du club', fete: 'Fête de Noël', aide: 'Aide', souvenirs: 'Souvenirs (photos et vidéos)', interclubs: 'Interclubs' };
 var ACC_ICONES_G = [['pin', 'Repère'], ['trophy', 'Trophée'], ['cal', 'Calendrier'], ['check', 'Coche'], ['racket', 'Raquette'], ['people', 'Personnes'], ['chat', 'Bulle'], ['mail', 'Mail'], ['bell', 'Cloche'], ['club', 'Club'], ['user', 'Personne'], ['tool', 'Outil']];
 var ACC_DEF_G = {
   mot: { actif: false, titre: '', texte: '', lien: '', lien_txt: '', couleur: 'ac', fin: '' },
@@ -4834,12 +4838,17 @@ function vueDefi(m, id) {
   if (!window.gsDefi || !window.DefiMoteur) { $('dfi-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
   window.gsDefi($('dfi-box'), { sb: sb, q: q, esc: esc, toast: toast, $: $, direction: aRole('direction'), id: id || null });
 }
+function vueInterclubs(m, id) {
+  m.innerHTML = entete('Interclubs', 'Les équipes du club engagées en championnat FFT. Les joueurs suivent tout dans l\'appli (dispos, compo, rendez-vous, classement) ; les capitaines gèrent leur équipe depuis l\'appli.') + '<div id="ic-box"></div>';
+  if (!window.ICG) { $('ic-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
+  window.ICG($('ic-box'), { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, chargerPers: chargerPers, pers: function () { return A.pers; }, id: id || null });
+}
 function vueSouvenirs(m, id) {
   m.innerHTML = entete('Souvenirs', 'Photos et vidéos des événements du club, en dossiers et sous-dossiers. Chaque dossier n\'est visible que par les groupes choisis.') + '<div id="souv-box"></div>';
   if (!window.SOUVG) { $('souv-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
   window.SOUVG($('souv-box'), { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, choixGroupes: choixGroupes, chargerGroupes: chargerGroupes, lus: lus, groupes: function () { return A.groupes; }, direction: aRole('direction') || aRole(['bureau', 'accueil']), id: id || null });
 }
-var VUES = { souvenirs: vueSouvenirs, defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
+var VUES = { interclubs: vueInterclubs, souvenirs: vueSouvenirs, defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
 function router() {
   if (!A.user) return;
   fermer();
