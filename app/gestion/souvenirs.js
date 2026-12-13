@@ -34,6 +34,16 @@ window.SOUVG = function (zone, o) {
   function enfants(id) { return DOS.filter(function (d) { return (d.parent_id || null) === (id || null); }); }
   function descendants(id) { var l = []; enfants(id).forEach(function (d) { l.push(d.id); l = l.concat(descendants(d.id)); }); return l; }
   function arbre(id, prof) { var l = []; enfants(id).forEach(function (d) { l.push({ d: d, p: prof || 0 }); l = l.concat(arbre(d.id, (prof || 0) + 1)); }); return l; }
+  // Dossiers repliables dans la liste : seuls les dossiers principaux sont visibles, un appui déplie les sous-dossiers.
+  // Les dossiers ouverts sont retenus sur cet appareil.
+  var OUV = (function () { try { return JSON.parse(localStorage.getItem('souvg-ouverts') || '[]') || []; } catch (e) { return []; } })();
+  function estOuvert(id) { return OUV.indexOf(id) >= 0; }
+  function ouvrirDos(ids, ouvrir) {
+    ids.forEach(function (id) { var i = OUV.indexOf(id); if (ouvrir && i < 0) OUV.push(id); if (!ouvrir && i >= 0) OUV.splice(i, 1); });
+    try { localStorage.setItem('souvg-ouverts', JSON.stringify(OUV)); } catch (e) { }
+  }
+  function arbreOuvert(id, prof) { var l = []; enfants(id).forEach(function (d) { l.push({ d: d, p: prof }); if (estOuvert(d.id)) l = l.concat(arbreOuvert(d.id, prof + 1)); }); return l; }
+  function aValiderSous(id) { return descendants(id).reduce(function (s, k) { return s + ((RES[k] || {}).a_valider || 0); }, 0); }
   function chemin(d) { var l = [], x = d, n = 0; while (x && x.parent_id && n++ < 20) { x = dos(x.parent_id); if (x) l.unshift(x); } return l; }
   function nomG(id) { var g = (o.groupes() || []).filter(function (x) { return x.id === id; })[0]; return g ? String(g.nom).replace("CLOC'ARENA ", '') : '?'; }
   function cibleTxt(d) {
@@ -66,18 +76,25 @@ window.SOUVG = function (zone, o) {
       (o.direction ? '<button class="chip' + (onglet === 'reglages' ? ' on' : '') + '" data-ong="reglages">Réglages</button>' : '') + '</div>';
     if (onglet === 'reglages') return tabs + '<div id="sg-c"></div>';
     if (onglet === 'valider') return tabs + '<div id="sg-c"><div class="skel"></div></div>';
-    var l = arbre(null);
-    return tabs + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><button class="btn" id="sg-new">' + ico('<path d="M12 5v14M5 12h14"/>') + ' Nouveau dossier</button></div>' +
+    var l = arbreOuvert(null, 0), plis = DOS.filter(function (d) { return enfants(d.id).length; }), toutOuvert = plis.length && plis.every(function (d) { return estOuvert(d.id); });
+    return tabs + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><button class="btn" id="sg-new">' + ico('<path d="M12 5v14M5 12h14"/>') + ' Nouveau dossier</button>' +
+      (plis.length ? '<button class="btn ghost" id="sg-tout">' + (toutOuvert ? 'Tout replier' : 'Tout déplier') + '</button>' : '') + '</div>' +
       (l.length ? '<div class="stack" style="gap:8px">' + l.map(function (x) {
-        var d = x.d;
-        return '<div class="card" style="display:flex;gap:12px;align-items:center;padding:10px 12px;margin-left:' + Math.min(x.p, 4) * 24 + 'px' + (x.p ? ';border-left:3px solid var(--ac)' : '') + '">' + vignetteDossier(d, 60) +
-          '<div style="flex:1;min-width:0" class="stack"><a href="#/souvenirs/' + d.id + '" style="color:inherit;text-decoration:none"><b>' + esc(d.titre) + '</b> <span class="mut xs">' + compte(d) + '</span></a><div style="display:flex;flex-wrap:wrap;gap:4px">' + badges(d) + '</div></div>' +
-          '<div class="chips" style="flex:none"><a class="btn sm" href="#/souvenirs/' + d.id + '">Ouvrir</a><button class="btn sm ghost" data-sous="' + d.id + '" title="Créer un sous-dossier">+ Sous-dossier</button><button class="btn sm ghost" data-mod="' + d.id + '" aria-label="Modifier">✏️</button></div></div>';
+        var d = x.d, n = enfants(d.id).length, ouvert = estOuvert(d.id), sousVal = n && !ouvert ? aValiderSous(d.id) : 0;
+        var pli = n ? '<button class="sg-pli" data-pli="' + d.id + '" aria-expanded="' + ouvert + '" aria-label="' + (ouvert ? 'Replier' : 'Déplier') + ' « ' + esc(d.titre) + ' »" style="flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--bd);background:' + (ouvert ? 'var(--soft)' : 'none') + ';color:inherit;cursor:pointer;display:grid;place-items:center;padding:0">' + ico('<path d="M9 6l6 6-6 6"/>', 18).replace('<svg ', '<svg style="transition:transform .15s;transform:rotate(' + (ouvert ? 90 : 0) + 'deg)" ') + '</button>' : '<span style="flex:none;width:34px"></span>';
+        var titre = '<b>' + esc(d.titre) + '</b> <span class="mut xs">' + (n ? n + ' sous-dossier' + (n > 1 ? 's' : '') + ' · ' : '') + compte(d) + '</span>';
+        return '<div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;margin-left:' + Math.min(x.p, 4) * 18 + 'px' + (x.p ? ';border-left:3px solid var(--ac)' : '') + '">' + pli + vignetteDossier(d, x.p ? 48 : 60) +
+          '<div style="flex:1 1 160px;min-width:0" class="stack">' + (n ? '<button type="button" data-pli="' + d.id + '" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer">' + titre + '</button>' : '<a href="#/souvenirs/' + d.id + '" style="color:inherit;text-decoration:none">' + titre + '</a>') +
+          '<div style="display:flex;flex-wrap:wrap;gap:4px">' + badges(d) + (sousVal ? '<span class="badge b-ac">' + sousVal + ' à valider dans les sous-dossiers</span>' : '') + '</div></div>' +
+          '<div class="chips" style="flex:none;margin-left:auto"><a class="btn sm" href="#/souvenirs/' + d.id + '">Ouvrir</a><button class="btn sm ghost" data-sous="' + d.id + '" title="Créer un sous-dossier">+ Sous-dossier</button><button class="btn sm ghost" data-mod="' + d.id + '" aria-label="Modifier">✏️</button></div></div>';
       }).join('') + '</div>' : '<div class="card empty stack" style="gap:6px;text-align:center"><b>Aucun dossier pour l\'instant</b><span class="mut small">Crée un dossier par événement (Fête de Noël, Stage d\'hiver…), puis des sous-dossiers si besoin (Jeux, Tombola, Photos, Vidéos…).</span></div>');
   }
   function lierListe() {
     all('[data-ong]', zone).forEach(function (b) { b.onclick = function () { onglet = b.dataset.ong; dessiner(); }; });
     if ($('sg-new')) $('sg-new').onclick = function () { formulaire(null, null); };
+    if ($('sg-tout')) $('sg-tout').onclick = function () { var l = DOS.filter(function (d) { return enfants(d.id).length; }).map(function (d) { return d.id; }); ouvrirDos(l, !l.every(estOuvert)); dessiner(); };
+    // Replier un dossier replie aussi ses sous-dossiers : à la réouverture, on repart d'un niveau propre
+    all('[data-pli]', zone).forEach(function (b) { b.onclick = function () { var id = b.dataset.pli; if (estOuvert(id)) ouvrirDos([id].concat(descendants(id)), false); else ouvrirDos([id], true); dessiner(); }; });
     all('[data-sous]', zone).forEach(function (b) { b.onclick = function () { formulaire(null, b.dataset.sous); }; });
     all('[data-mod]', zone).forEach(function (b) { b.onclick = function () { formulaire(dos(b.dataset.mod)); }; });
     if (onglet === 'reglages') vueReglages($('sg-c'));
@@ -150,6 +167,7 @@ window.SOUVG = function (zone, o) {
           }).then(function (r) {
             o.fermer();
             toast(neuf ? 'Dossier créé' + (publier ? (prevenir ? ' et publié : ' + (r.n || 0) + ' compte' + (r.n > 1 ? 's' : '') + ' prévenu' + (r.n > 1 ? 's' : '') : ' et publié') : ' (brouillon)') : 'Dossier enregistré');
+            if (r.row.parent_id) ouvrirDos(chemin(r.row).map(function (x) { return x.id; }), true); // on retrouve le nouveau sous-dossier en revenant à la liste
             if (neuf) location.hash = '#/souvenirs/' + r.row.id; else tout();
           }).catch(function (e) { b.disabled = false; ko(e); });
       };
@@ -330,7 +348,7 @@ window.SOUVG = function (zone, o) {
 
   // ---------- Affichage ----------
   function dessiner() {
-    if (o.id) { zone.innerHTML = vueDossier(o.id); lierDossier(o.id); return; }
+    if (o.id) { if (dos(o.id)) ouvrirDos(chemin(dos(o.id)).map(function (x) { return x.id; }), true); zone.innerHTML = vueDossier(o.id); lierDossier(o.id); return; }
     zone.innerHTML = vueListe(); O.remplirImages(sb, zone); lierListe();
   }
   function tout() {
