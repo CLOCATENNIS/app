@@ -28,7 +28,9 @@ window.ICG = function (zone, o) {
   }
   function eq(id) { return EQ.filter(function (e) { return e.id === id; })[0] || null; }
   function rencDe(id) { return RENC.filter(function (r) { return r.equipe_id === id; }).sort(function (a, b) { return String(a.jour || '9999').localeCompare(String(b.jour || '9999')); }); }
-  function jouDe(id) { return JOU.filter(function (j) { return j.equipe_id === id; }).sort(function (a, b) { return ((a.capitaine ? 0 : 1) - (b.capitaine ? 0 : 1)) || nomP(a.personne_id).localeCompare(nomP(b.personne_id), 'fr'); }); }
+  // Joueurs triés par classement FFT, le mieux classé en premier (sans classement : à la fin)
+  function rang(pid) { var p = pers(pid); return O.rangClass(p && p.classement_fft); }
+  function jouDe(id) { return JOU.filter(function (j) { return j.equipe_id === id; }).sort(function (a, b) { return (rang(b.personne_id) - rang(a.personne_id)) || nomP(a.personne_id).localeCompare(nomP(b.personne_id), 'fr'); }); }
 
   function dessiner() {
     if (o.id && eq(o.id)) return ficheEquipe(eq(o.id));
@@ -61,9 +63,9 @@ window.ICG = function (zone, o) {
       '<span class="mut xs">Sur Ten\'Up, ouvre la poule de l\'équipe et copie l\'adresse de la page. Elle sert au bouton « Voir sur Ten\'Up » et vérifie que le fichier importé est le bon.</span>' +
       '<div class="sect">Organisation</div>' +
       '<label class="c"><input type="checkbox" id="ice-r"' + (x.rappel ? ' checked' : '') + '> Rappel à l\'équipe 2 jours avant chaque rencontre</label>' +
-      '<label class="c"><input type="checkbox" id="ice-cv"' + (x.covoiturage ? ' checked' : '') + '> Covoiturage pour les rencontres à l\'extérieur</label>' +
-      '<label class="l">Qui ramène quoi (une ligne par objet)<textarea class="f" id="ice-a" style="min-height:80px">' + esc((x.apports || []).join('\n')) + '</textarea></label>' +
-      '<label class="l">Le club fournit<textarea class="f" id="ice-cf" maxlength="300" style="min-height:60px">' + esc(x.club_fournit || '') + '</textarea></label>' +
+      '<label class="c"><input type="checkbox" id="ice-cv"' + (x.covoiturage ? ' checked' : '') + '> Covoiturage (rencontres à l\'extérieur)</label>' +
+      '<label class="l">Qui ramène quoi, rencontres à domicile (une ligne par objet)<textarea class="f" id="ice-a" style="min-height:80px">' + esc((x.apports || []).join('\n')) + '</textarea></label>' +
+      '<label class="l">Le club fournit, rencontres à domicile<textarea class="f" id="ice-cf" maxlength="300" style="min-height:60px">' + esc(x.club_fournit || '') + '</textarea></label>' +
       (e ? '' : '<label class="c"><input type="checkbox" id="ice-fil" checked> Créer la discussion de l\'équipe (joueurs, parents des jeunes, capitaines, direction)</label>') +
       '<button class="btn" id="ice-ok">' + (e ? 'Enregistrer' : 'Créer l\'équipe') + '</button></div>', function () {
       $('ice-ok').onclick = function () {
