@@ -499,7 +499,7 @@ end $$;
 -- Retour : { nouvelles, resultats, dates: [{id, adversaire, avant, apres}] }
 create or replace function public.ic_import_tenup(p_equipe uuid, p jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare e public.interclub_equipes; nom text; x jsonb; adv text; dom boolean; d date; rid uuid; ancien date; res text; sc int; sa int;
+declare e public.interclub_equipes; v_nom text; x jsonb; adv text; dom boolean; d date; rid uuid; ancien date; res text; sc int; sa int;
   nouvelles int := 0; nres int := 0; dates jsonb := '[]'::jsonb; ancien_score text;
 begin
   select * into e from public.interclub_equipes where id = p_equipe;
@@ -511,15 +511,15 @@ begin
   if coalesce(p ->> 'poule', '') <> '' and coalesce(e.tenup_poule, '') <> '' and p ->> 'poule' <> e.tenup_poule then
     raise exception 'Ce fichier est celui d''une autre poule que celle de l''équipe';
   end if;
-  nom := coalesce(nullif(trim(p ->> 'equipe'), ''), e.tenup_nom);
-  if nom is null then raise exception 'Choisis d''abord l''équipe du club dans la poule'; end if;
+  v_nom := coalesce(nullif(trim(p ->> 'equipe'), ''), e.tenup_nom);
+  if v_nom is null then raise exception 'Choisis d''abord l''équipe du club dans la poule'; end if;
   if jsonb_typeof(p -> 'calendrier') <> 'array' or jsonb_typeof(p -> 'classement') <> 'array' then raise exception 'Fichier illisible'; end if;
-  if not exists (select 1 from jsonb_array_elements(p -> 'classement') c where c ->> 'equipe' = nom)
-     and not exists (select 1 from jsonb_array_elements(p -> 'calendrier') c where c ->> 'domicile' = nom or c ->> 'exterieur' = nom) then
-    raise exception 'L''équipe « % » n''est pas dans ce fichier', nom;
+  if not exists (select 1 from jsonb_array_elements(p -> 'classement') c where c ->> 'equipe' = v_nom)
+     and not exists (select 1 from jsonb_array_elements(p -> 'calendrier') c where c ->> 'domicile' = v_nom or c ->> 'exterieur' = v_nom) then
+    raise exception 'L''équipe « % » n''est pas dans ce fichier', v_nom;
   end if;
   update public.interclub_equipes set
-    tenup_nom = nom,
+    tenup_nom = v_nom,
     tenup_championnat = coalesce(nullif(p ->> 'championnat', ''), tenup_championnat),
     tenup_poule = coalesce(nullif(p ->> 'poule', ''), tenup_poule),
     tenup_titre = coalesce(nullif(left(p ->> 'titre', 120), ''), tenup_titre),
@@ -528,8 +528,8 @@ begin
     maj_tenup_le = now(), maj_tenup_par = prive.nom_compte(auth.uid())
   where id = e.id;
   for x in select * from jsonb_array_elements(p -> 'calendrier') loop
-    if x ->> 'domicile' = nom then dom := true; adv := x ->> 'exterieur';
-    elsif x ->> 'exterieur' = nom then dom := false; adv := x ->> 'domicile';
+    if x ->> 'domicile' = v_nom then dom := true; adv := x ->> 'exterieur';
+    elsif x ->> 'exterieur' = v_nom then dom := false; adv := x ->> 'domicile';
     else continue; end if;
     adv := left(coalesce(adv, ''), 80);
     d := nullif(x ->> 'date', '')::date;
@@ -580,12 +580,12 @@ end $$;
 -- ---------- Rappel 2 jours avant ----------
 create or replace function prive.ic_rappels() returns integer
 language plpgsql security definer set search_path = '' as $$
-declare r public.interclub_rencontres; nom text; n int := 0;
+declare r public.interclub_rencontres; v_nom text; n int := 0;
 begin
   for r in select x.* from public.interclub_rencontres x join public.interclub_equipes e on e.id = x.equipe_id
     where x.jour = current_date + 2 and x.statut = 'prevue' and e.rappel and not e.archive and x.rappel_envoye_le is null loop
-    select e.nom into nom from public.interclub_equipes e where e.id = r.equipe_id;
-    perform prive.prevenir(prive.ic_comptes(r.equipe_id), 'Interclub dans 2 jours · ' || nom,
+    select e.nom into v_nom from public.interclub_equipes e where e.id = r.equipe_id;
+    perform prive.prevenir(prive.ic_comptes(r.equipe_id), 'Interclub dans 2 jours · ' || v_nom,
       prive.ic_quand(r) || coalesce('. RDV ' || to_char(r.rdv_heure, 'HH24"h"MI'), '') || coalesce(' ' || r.rdv_lieu, '') || '. Pense à donner ta dispo si ce n''est pas fait.',
       '/app/#/interclubs/' || r.equipe_id, 'ic-rap-' || r.id);
     update public.interclub_rencontres set rappel_envoye_le = now() where id = r.id;
