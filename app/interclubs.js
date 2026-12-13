@@ -86,6 +86,13 @@ function lireTenup(fichier) {
     '.ic-pill.ok{background:#dff3e7;color:#145c34}.ic-pill.ko{background:#f8dcd8;color:#8a1f16}.ic-pill.warn{background:#fbe9cc;color:#7a4a09}.ic-pill.cap{background:#12304a;color:#fff}' +
     '.ic-jr{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.ic-jr button{flex:none;min-height:40px;padding:0 12px;border-radius:12px;border:1px solid var(--bd,#d6dee5);background:var(--card,#fff);color:inherit;font:inherit;font-size:13px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}' +
     '.ic-jr button.on{background:var(--navy,#0B3547);border-color:var(--navy,#0B3547);color:#fff}.ic-jr button small{font-size:11px;opacity:.8}' +
+    '.ic-cl-w{overflow-x:auto;margin:0 -4px;-webkit-overflow-scrolling:touch}.ic-cl{border-collapse:collapse;width:100%;min-width:560px;font-size:13px}' +
+    '.ic-cl th{font-size:11px;font-weight:600;color:var(--mut,#6b7c8a);text-align:center;padding:6px 4px;white-space:nowrap}.ic-cl td{text-align:center;padding:8px 4px;border-top:1px solid var(--line,#e7ecf0);white-space:nowrap;vertical-align:top}' +
+    '.ic-cl td small{display:block;font-size:11px;color:var(--mut,#6b7c8a);font-weight:400}.ic-cl .eq{text-align:left;position:sticky;left:0;background:var(--card,#fff);max-width:120px;overflow:hidden;text-overflow:ellipsis;padding-left:6px}' +
+    '.ic-cl tr.me td{background:var(--sun,#fff3c4);color:#12304a;font-weight:700}.ic-cl tr.me td small{color:#5a4a12}' +
+    '.ic-fm{display:flex;gap:8px;flex-wrap:wrap}.ic-fm a{position:relative;width:84px;height:110px;border-radius:10px;overflow:hidden;background:var(--soft,#eef2f5);display:block;border:1px solid var(--bd,#d6dee5)}.ic-fm img{width:100%;height:100%;object-fit:cover;display:block}' +
+    '.ic-fm button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:15px;cursor:pointer;line-height:1}' +
+    '.ic-choix{display:flex;gap:10px;align-items:center;min-height:46px;padding:0 12px;border:1px solid var(--bd,#d6dee5);border-radius:12px;font-size:15px;cursor:pointer}.ic-choix input{width:20px;height:20px}' +
     '.ic-ligne{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line,#e7ecf0);font-size:14px}.ic-ligne:first-child{border-top:0}';
   document.head.appendChild(s);
 })();
@@ -164,6 +171,38 @@ function importer(o) {
     });
   });
 }
+// Valeur Ten'Up « +5 ( +7 / -2 ) » → { v: '+5', d: '+7 / -2' } ; « 3 ( 3V / 0N / 0D ) » → { v: '3', d: '3V 0N 0D' }
+function decouper(t) {
+  var m = String(t == null ? '' : t).match(/^\s*([^()]*?)\s*(?:\((.*)\))?\s*$/);
+  return { v: m ? m[1] : String(t || ''), d: m && m[2] ? m[2].trim().replace(/\s*\/\s*/g, m[2].indexOf('V') >= 0 ? ' ' : ' / ') : '' };
+}
+// Classement complet de la poule : points, rencontres disputées (V/N/D), différences de matchs, de sets et de jeux
+function tableClassement(cl, nomClub, escF) {
+  var cel = function (t, fort) { var x = decouper(t); return '<td' + (fort ? ' style="font-weight:700"' : '') + '>' + escF(x.v) + (x.d ? '<small>' + escF(x.d) + '</small>' : '') + '</td>'; };
+  return '<div class="ic-cl-w"><table class="ic-cl"><thead><tr><th>#</th><th class="eq">Équipe</th><th>Pts</th><th>Renc.</th><th>Diff. matchs</th><th>Diff. sets</th><th>Diff. jeux</th></tr></thead><tbody>' + cl.map(function (c) {
+    return '<tr' + (c.equipe === nomClub ? ' class="me"' : '') + '><td>' + escF(c.rang || '') + '</td><td class="eq">' + escF(c.equipe) + '</td>' + cel(c.points, true) + cel(c.rencontres) + cel(c.matchs) + cel(c.sets) + cel(c.jeux) + '</tr>';
+  }).join('') + '</tbody></table></div>';
+}
+// Photo réduite en JPEG (2000 px de côté au plus) avant l'envoi
+function photoJpeg(fichier) {
+  return new Promise(function (ok, ko) {
+    var u = URL.createObjectURL(fichier), i = new Image();
+    i.onload = function () {
+      var w = i.naturalWidth, h = i.naturalHeight, k = Math.min(1, 2000 / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(function (b) { b ? ok(b) : ko(new Error('Photo illisible')); }, 'image/jpeg', 0.85);
+    };
+    i.onerror = function () { URL.revokeObjectURL(u); ko(new Error(/hei[cf]$/i.test(fichier.name || '') ? 'Photo au format HEIC non lisible ici : prends-la directement depuis l\'appli' : 'Photo illisible')); };
+    i.src = u;
+  });
+}
+var LIENS_PH = {};
+function lienPhoto(sb, chemin) {
+  if (LIENS_PH[chemin] && LIENS_PH[chemin].t > Date.now() - 50 * 60000) return Promise.resolve(LIENS_PH[chemin].u);
+  return Promise.resolve().then(function () { return sb.storage.from('interclubs').createSignedUrl(chemin, 3600); }).then(function (r) { if (r.error || !r.data) throw r.error || new Error('photo'); LIENS_PH[chemin] = { u: r.data.signedUrl, t: Date.now() }; return r.data.signedUrl; });
+}
 function jourCourt(iso) { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) : '?'; }
 function jourLong(iso) { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Date à venir'; }
 function heureTxt(h) { return h ? String(h).slice(0, 5).replace(':', 'h') : ''; }
@@ -176,7 +215,7 @@ function prochaine(l) {
   return l.slice().sort(function (x, y) { return String(y.jour || '').localeCompare(String(x.jour || '')); })[0] || null;
 }
 
-window.IC_OUTILS = { lireTenup: lireTenup, importer: importer, idsLien: idsLien, lienValide: lienValide, tuto: tuto, fenetre: fenetre, fermerFenetre: fermerFenetre, jourCourt: jourCourt, jourLong: jourLong, heureTxt: heureTxt, prochaine: prochaine, rangClass: rangClass, CLASS_ORDRE: CLASS_ORDRE };
+window.IC_OUTILS = { photoJpeg: photoJpeg, lienPhoto: lienPhoto, lireTenup: lireTenup, importer: importer, idsLien: idsLien, lienValide: lienValide, tuto: tuto, fenetre: fenetre, fermerFenetre: fermerFenetre, jourCourt: jourCourt, jourLong: jourLong, tableClassement: tableClassement, heureTxt: heureTxt, prochaine: prochaine, rangClass: rangClass, CLASS_ORDRE: CLASS_ORDRE };
 
 // ---------- Écrans de l'appli ----------
 window.IC = function (ctx) {
@@ -250,6 +289,8 @@ window.IC = function (ctx) {
       ids.length ? q(sb.from('interclub_covoit').select('rencontre_id, personne_id, type, places').in('rencontre_id', ids)) : vide
     ]).then(function (r) {
       var rr = r[1] || [];
+      // Joueurs triés par classement FFT, le mieux classé en premier (sans classement : à la fin)
+      (r[0] || []).sort(function (a, b) { return (rangClass(b.classement_fft) - rangClass(a.classement_fft)) || String(a.nom).localeCompare(String(b.nom), 'fr') || String(a.prenom).localeCompare(String(b.prenom), 'fr'); });
       D.renc = D.renc.filter(function (x) { return x.equipe_id !== id; }).concat(rr);
       D.det[id] = { joueurs: r[0] || [], renc: rr, dispos: r[2] || [], apports: r[3] || [], covoit: r[4] || [] };
     });
@@ -312,12 +353,32 @@ window.IC = function (ctx) {
       slots.map(function (x) { return '<div class="ic-slot"><b class="k">' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('') +
       (cap ? '<button class="btn' + (pub ? ' line' : '') + '" style="margin-top:10px" data-iccompo="' + r.id + '">' + (pub ? 'Modifier la compo' : (s.length || d.length ? 'Terminer et publier la compo' : 'Faire la compo')) + '</button>' : '') + '</section>';
   }
+  // Feuille de match : photos (capitaines et gestion), état Ten'Up seulement à domicile (c'est le club qui reçoit qui la saisit)
+  function blocFeuille(e, det, r) {
+    var cap = peutCap(e.id, 'cap_rencontres'), f = r.feuilles || [];
+    if (r.statut === 'annulee' || (!cap && !f.length)) return '';
+    var etat = '';
+    if (r.domicile && f.length) etat = r.feuille_tenup === 'rempli' ? '<span class="ic-pill ok">Remplie sur Ten\'Up</span>' : '<span class="ic-pill warn">À remplir sur Ten\'Up</span>';
+    setTimeout(function () {
+      Array.prototype.forEach.call(document.querySelectorAll('[data-icph]'), function (img) {
+        lienPhoto(sb, img.dataset.icph).then(function (u) { img.src = u; img.parentNode.href = u; }).catch(function () { });
+      });
+    });
+    return '<section class="card stack" style="gap:10px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="eyebrow">Feuille de match</span>' + etat + '</div>' +
+      (f.length ? '<div class="ic-fm">' + f.map(function (c, i) { return '<a href="#" target="_blank" rel="noopener" aria-label="Voir la feuille de match ' + (i + 1) + '"><img data-icph="' + esc(c) + '" alt="">' + (cap ? '<button data-icfx="' + r.id + '|' + i + '" aria-label="Retirer la photo">×</button>' : '') + '</a>'; }).join('') + '</div>' : '') +
+      (!r.domicile ? '<span class="xs mut">À l\'extérieur : c\'est le club qui reçoit qui saisit la feuille sur Ten\'Up.</span>' : '') +
+      (f.length && r.feuille_par ? '<span class="xs mut">Ajoutée par ' + esc(r.feuille_par) + '</span>' : '') +
+      (cap ? '<label class="btn' + (f.length ? ' line' : '') + '" style="cursor:pointer">' + ic('cam', 18, f.length ? undefined : '#fff') + ' ' + (f.length ? 'Ajouter une photo' : 'Prendre en photo la feuille de match') + '<input type="file" accept="image/*" data-icfeuille="' + r.id + '" hidden></label>' +
+        (r.domicile && f.length ? '<button class="btn line" data-icft="' + r.id + '|' + (r.feuille_tenup === 'rempli' ? 'a_remplir' : 'rempli') + '">' + (r.feuille_tenup === 'rempli' ? 'Remettre « À remplir sur Ten\'Up »' : 'Marquer « Remplie sur Ten\'Up »') + '</button>' : '') : '') +
+      '</section>';
+  }
   function blocOrga(e, det, r) {
     var cap = peutCap(e.id, 'cap_orga'), miens = det.joueurs.filter(function (j) { return j.moi; }), moi = miens[0];
     var pris = {}; det.apports.filter(function (a) { return a.rencontre_id === r.id; }).forEach(function (a) { pris[a.objet] = a.personne_id; });
     var objets = (e.apports || []).slice(); Object.keys(pris).forEach(function (o) { if (objets.indexOf(o) < 0) objets.push(o); });
     var h = '';
-    if ((objets.length || cap) && r.statut !== 'annulee') {
+    // Qui ramène quoi et « le club fournit » : seulement quand l'équipe reçoit ; covoiturage : seulement à l'extérieur
+    if (r.domicile && (objets.length || cap) && r.statut !== 'annulee') {
       h += '<section class="card stack" style="gap:0"><span class="eyebrow" style="margin-bottom:4px">Qui ramène quoi ?</span>' + objets.map(function (o) {
         var p = pris[o], aMoi = p && miens.some(function (j) { return j.personne_id === p; });
         var droite = p ? '<span class="small">' + esc(nomJ(det, p, true)) + '</span>' + (aMoi || cap ? ' <button class="chip" style="height:32px" data-icapp="' + r.id + '|' + esc(o) + '|">Retirer</button>' : '')
@@ -325,7 +386,7 @@ window.IC = function (ctx) {
         return '<div class="ic-ligne"><span>' + esc(o) + '</span><span style="display:flex;gap:6px;align-items:center">' + droite + '</span></div>';
       }).join('') + (cap && moi ? '<div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input class="f" id="ic-obj" maxlength="60" placeholder="Autre chose (ex. Gâteau)" style="min-height:42px;flex:1;min-width:0;width:auto"><button class="btn line" style="min-height:42px;flex:none;width:auto;padding:0 16px" data-icajout="' + r.id + '">Ajouter</button></div>' : '') + '</section>';
     }
-    if (e.club_fournit) h += '<section class="card stack" style="gap:4px"><span class="eyebrow">Le club fournit</span><span class="small" style="white-space:pre-line">' + esc(e.club_fournit) + '</span></section>';
+    if (r.domicile && e.club_fournit) h += '<section class="card stack" style="gap:4px"><span class="eyebrow">Le club fournit</span><span class="small" style="white-space:pre-line">' + esc(e.club_fournit) + '</span></section>';
     if (e.covoiturage && !r.domicile && r.statut !== 'annulee') {
       var cv = det.covoit.filter(function (x) { return x.rencontre_id === r.id; }), monCv = moi && cv.filter(function (x) { return x.personne_id === moi.personne_id; })[0];
       var cond = cv.filter(function (x) { return x.type === 'conducteur'; }), pass = cv.filter(function (x) { return x.type === 'passager'; });
@@ -347,11 +408,8 @@ window.IC = function (ctx) {
   function blocClassement(e) {
     var cl = Array.isArray(e.classement) ? e.classement : [], cap = peutCap(e.id, 'cap_tenup'), lien = lienValide(e.tenup_lien) ? e.tenup_lien : null;
     var h = '<section class="card stack" style="gap:0"><span class="eyebrow" style="margin-bottom:4px">Classement de la poule</span>';
-    if (cl.length) {
-      h += '<div class="ic-rk h"><span>#</span><span>Équipe</span><span>Pts</span><span>Renc.</span></div>' + cl.map(function (c) {
-        return '<div class="ic-rk' + (c.equipe === e.tenup_nom ? ' me' : '') + '"><span>' + esc(c.rang || '') + '</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.equipe) + '</span><span><b>' + esc(c.points) + '</b></span><span class="xs">' + esc(String(c.rencontres || '').replace(/\s*\(.*$/, '')) + '</span></div>';
-      }).join('');
-    } else h += '<span class="small mut" style="padding:6px 0">Pas encore de classement : il arrive avec la première mise à jour depuis Ten\'Up.</span>';
+    if (cl.length) h += tableClassement(cl, e.tenup_nom, escH) + '<span class="xs mut" style="margin-top:4px">Fais glisser le tableau pour voir les différences de matchs, de sets et de jeux.</span>';
+    else h += '<span class="small mut" style="padding:6px 0">Pas encore de classement : il arrive avec la première mise à jour depuis Ten\'Up.</span>';
     if (e.maj_tenup_le) h += '<span class="xs mut" style="margin-top:8px">Mis à jour le ' + esc(new Date(e.maj_tenup_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })) + (e.maj_tenup_par ? ' par ' + esc(e.maj_tenup_par) : '') + '</span>';
     h += '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
       (lien ? '<a class="btn line" href="' + esc(lien) + '" target="_blank" rel="noopener">Voir la poule sur Ten\'Up</a>' : '') +
@@ -372,7 +430,7 @@ window.IC = function (ctx) {
     var membre = !!D.mes[id], capR = peutCap(id, 'cap_rencontres');
     setTimeout(function () { lier(e, det, r); });
     return entete(e.nom, '#/interclubs', 'Interclubs', esc([e.tenup_titre, e.tenup_division].filter(Boolean).join(' · '))) + '<main class="wrap">' +
-      (r ? blocRencontre(e, det, r, liste) + blocDispos(e, det, r) + blocCompo(e, det, r) + blocOrga(e, det, r)
+      (r ? blocRencontre(e, det, r, liste) + blocDispos(e, det, r) + blocCompo(e, det, r) + blocFeuille(e, det, r) + blocOrga(e, det, r)
         : '<section class="card stack" style="gap:6px"><b>Pas encore de rencontre</b><span class="small mut">Le calendrier arrive avec la mise à jour depuis Ten\'Up' + (capR ? ', ou ajoute une rencontre à la main.' : '.') + '</span></section>') +
       (capR ? '<button class="btn line" data-icmod="">' + ic('plus', 18) + ' Ajouter une rencontre</button>' : '') +
       (membre && e.discussion_id ? '<a class="btn navy" href="#/discussion/' + e.discussion_id + '">' + ic('chat', 18, '#fff') + ' Discussion de l\'équipe</a>' : '') +
@@ -435,6 +493,43 @@ window.IC = function (ctx) {
     });
     tous('[data-icmod]').forEach(function (b) { b.onclick = function () { formRencontre(e, b.dataset.icmod ? det.renc.filter(function (x) { return x.id === b.dataset.icmod; })[0] : null); }; });
     tous('[data-iccompo]').forEach(function (b) { b.onclick = function () { formCompo(e, det, det.renc.filter(function (x) { return x.id === b.dataset.iccompo; })[0]); }; });
+    tous('[data-icfeuille]').forEach(function (inp) {
+      inp.onchange = function () {
+        var fi = this.files && this.files[0]; this.value = ''; if (!fi) return;
+        var rr = det.renc.filter(function (x) { return x.id === inp.dataset.icfeuille; })[0]; if (!rr) return;
+        var apercu = URL.createObjectURL(fi), dejaEtat = rr.feuille_tenup || 'a_remplir';
+        fenetre('Feuille de match', '<img src="' + apercu + '" alt="" style="width:100%;max-height:46vh;object-fit:contain;border-radius:12px;background:var(--soft,#eef2f5)">' +
+          (rr.domicile ? '<label class="ic-choix"><input type="radio" name="ic-ft" value="a_remplir"' + (dejaEtat !== 'rempli' ? ' checked' : '') + '> À remplir sur Ten\'Up</label><label class="ic-choix"><input type="radio" name="ic-ft" value="rempli"' + (dejaEtat === 'rempli' ? ' checked' : '') + '> Remplie sur Ten\'Up</label>'
+            : '<span class="small mut">À l\'extérieur : c\'est le club qui reçoit qui saisit la feuille sur Ten\'Up. La photo est gardée pour l\'équipe.</span>') +
+          '<button class="btn" id="ic-fok">Enregistrer la feuille</button>', function (fen) {
+          $('ic-fok').onclick = function () {
+            var b = this, c = fen.querySelector('input[name=ic-ft]:checked'), etat = c ? c.value : null;
+            b.disabled = true; b.textContent = 'Envoi de la photo…';
+            var chemin = e.id + '/' + rr.id + '/' + Date.now() + '.jpg';
+            photoJpeg(fi).then(function (blob) { return sb.storage.from('interclubs').upload(chemin, blob, { contentType: 'image/jpeg' }); })
+              .then(function (x) { if (x.error) throw x.error; return q(sb.rpc('ic_feuille', { p_rencontre: rr.id, p_feuilles: (rr.feuilles || []).concat([chemin]), p_tenup: etat })); })
+              .then(function () { URL.revokeObjectURL(apercu); fermerFenetre(); toast('Feuille de match enregistrée'); recharger(e.id); })
+              .catch(function (x) { b.disabled = false; b.textContent = 'Enregistrer la feuille'; sb.storage.from('interclubs').remove([chemin]).then(function () { }, function () { }); ko(x); });
+          };
+        });
+      };
+    });
+    tous('[data-icft]').forEach(function (b) {
+      b.onclick = function () {
+        var v = b.dataset.icft.split('|'), rr = det.renc.filter(function (x) { return x.id === v[0]; })[0]; if (!rr) return;
+        b.disabled = true;
+        q(sb.rpc('ic_feuille', { p_rencontre: rr.id, p_feuilles: rr.feuilles || [], p_tenup: v[1] })).then(function () { toast(v[1] === 'rempli' ? 'Feuille notée comme remplie sur Ten\'Up' : 'Feuille à remplir sur Ten\'Up'); recharger(e.id); }).catch(function (x) { b.disabled = false; ko(x); });
+      };
+    });
+    tous('[data-icfx]').forEach(function (b) {
+      b.onclick = function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var v = b.dataset.icfx.split('|'), rr = det.renc.filter(function (x) { return x.id === v[0]; })[0]; if (!rr) return;
+        if (!confirm('Retirer cette photo de la feuille de match ?')) return;
+        var reste = (rr.feuilles || []).slice(), chemin = reste.splice(+v[1], 1)[0];
+        q(sb.rpc('ic_feuille', { p_rencontre: rr.id, p_feuilles: reste, p_tenup: rr.feuille_tenup })).then(function () { return sb.storage.from('interclubs').remove([chemin]); }).then(function () { toast('Photo retirée'); recharger(e.id); }).catch(ko);
+      };
+    });
     if ($('ic-tuto')) $('ic-tuto').onclick = function (ev) { ev.preventDefault(); tuto(e, D.reg.tuto); };
     if ($('ic-file')) $('ic-file').onchange = function () {
       var f = this.files && this.files[0]; this.value = ''; if (!f) return;

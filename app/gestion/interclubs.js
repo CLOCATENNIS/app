@@ -28,7 +28,9 @@ window.ICG = function (zone, o) {
   }
   function eq(id) { return EQ.filter(function (e) { return e.id === id; })[0] || null; }
   function rencDe(id) { return RENC.filter(function (r) { return r.equipe_id === id; }).sort(function (a, b) { return String(a.jour || '9999').localeCompare(String(b.jour || '9999')); }); }
-  function jouDe(id) { return JOU.filter(function (j) { return j.equipe_id === id; }).sort(function (a, b) { return ((a.capitaine ? 0 : 1) - (b.capitaine ? 0 : 1)) || nomP(a.personne_id).localeCompare(nomP(b.personne_id), 'fr'); }); }
+  // Joueurs triés par classement FFT, le mieux classé en premier (sans classement : à la fin)
+  function rang(pid) { var p = pers(pid); return O.rangClass(p && p.classement_fft); }
+  function jouDe(id) { return JOU.filter(function (j) { return j.equipe_id === id; }).sort(function (a, b) { return (rang(b.personne_id) - rang(a.personne_id)) || nomP(a.personne_id).localeCompare(nomP(b.personne_id), 'fr'); }); }
 
   function dessiner() {
     if (o.id && eq(o.id)) return ficheEquipe(eq(o.id));
@@ -39,7 +41,8 @@ window.ICG = function (zone, o) {
     var actives = EQ.filter(function (e) { return !e.archive; }), arch = EQ.filter(function (e) { return e.archive; });
     var ligne = function (e) {
       var r = O.prochaine(rencDe(e.id)), js = jouDe(e.id), caps = js.filter(function (j) { return j.capitaine; });
-      return '<tr' + (e.archive ? ' style="opacity:.6"' : '') + '><td><a href="#/interclubs/' + e.id + '"><b>' + esc(e.nom) + '</b></a><div class="xs mut">' + esc([e.tenup_titre, e.tenup_division].filter(Boolean).join(' · ') || 'Poule Ten\'Up pas encore importée') + '</div></td>' +
+      var aSaisir = rencDe(e.id).filter(function (x) { return x.domicile && (x.feuilles || []).length && x.feuille_tenup !== 'rempli'; }).length;
+      return '<tr' + (e.archive ? ' style="opacity:.6"' : '') + '><td><a href="#/interclubs/' + e.id + '"><b>' + esc(e.nom) + '</b></a>' + (aSaisir ? ' <span class="badge b-warn">' + aSaisir + ' feuille' + (aSaisir > 1 ? 's' : '') + ' à remplir sur Ten\'Up</span>' : '') + '<div class="xs mut">' + esc([e.tenup_titre, e.tenup_division].filter(Boolean).join(' · ') || 'Poule Ten\'Up pas encore importée') + '</div></td>' +
         '<td class="small">' + js.length + '</td><td class="small">' + (caps.length ? caps.map(function (j) { return esc(nomP(j.personne_id)); }).join(', ') : '<span class="badge b-warn">à nommer</span>') + '</td>' +
         '<td class="small">' + (r ? esc(O.jourCourt(r.jour)) + (r.adversaire ? ' · ' + esc(r.adversaire) : '') : '—') + '</td>' +
         '<td class="small">' + (e.maj_tenup_le ? esc(new Date(e.maj_tenup_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) : '—') + '</td>' +
@@ -61,9 +64,9 @@ window.ICG = function (zone, o) {
       '<span class="mut xs">Sur Ten\'Up, ouvre la poule de l\'équipe et copie l\'adresse de la page. Elle sert au bouton « Voir sur Ten\'Up » et vérifie que le fichier importé est le bon.</span>' +
       '<div class="sect">Organisation</div>' +
       '<label class="c"><input type="checkbox" id="ice-r"' + (x.rappel ? ' checked' : '') + '> Rappel à l\'équipe 2 jours avant chaque rencontre</label>' +
-      '<label class="c"><input type="checkbox" id="ice-cv"' + (x.covoiturage ? ' checked' : '') + '> Covoiturage pour les rencontres à l\'extérieur</label>' +
-      '<label class="l">Qui ramène quoi (une ligne par objet)<textarea class="f" id="ice-a" style="min-height:80px">' + esc((x.apports || []).join('\n')) + '</textarea></label>' +
-      '<label class="l">Le club fournit<textarea class="f" id="ice-cf" maxlength="300" style="min-height:60px">' + esc(x.club_fournit || '') + '</textarea></label>' +
+      '<label class="c"><input type="checkbox" id="ice-cv"' + (x.covoiturage ? ' checked' : '') + '> Covoiturage (rencontres à l\'extérieur)</label>' +
+      '<label class="l">Qui ramène quoi, rencontres à domicile (une ligne par objet)<textarea class="f" id="ice-a" style="min-height:80px">' + esc((x.apports || []).join('\n')) + '</textarea></label>' +
+      '<label class="l">Le club fournit, rencontres à domicile<textarea class="f" id="ice-cf" maxlength="300" style="min-height:60px">' + esc(x.club_fournit || '') + '</textarea></label>' +
       (e ? '' : '<label class="c"><input type="checkbox" id="ice-fil" checked> Créer la discussion de l\'équipe (joueurs, parents des jeunes, capitaines, direction)</label>') +
       '<button class="btn" id="ice-ok">' + (e ? 'Enregistrer' : 'Créer l\'équipe') + '</button></div>', function () {
       $('ice-ok').onclick = function () {
@@ -106,7 +109,7 @@ window.ICG = function (zone, o) {
       '<span class="mut xs">Capitaine et capitaine adjoint ont les mêmes droits sur l\'équipe (réglés dans « Réglages »). Pour un jeune, ses parents reçoivent les messages et répondent aux dispos.</span></div>' +
       '<div class="card"><div class="sect" style="margin-top:0">Rencontres · ' + rs.length + '</div><div class="list">' + (rs.length ? rs.map(function (r) {
         var st = r.statut === 'annulee' ? '<span class="badge" style="background:var(--ko);color:#fff">annulée</span>' : r.statut === 'reportee' ? '<span class="badge b-warn">reportée</span>' : (r.score_club != null ? '<span class="badge' + (r.score_club > r.score_adv ? ' b-ok' : '') + '">' + r.score_club + ' – ' + r.score_adv + '</span>' : '');
-        return '<div class="it"><span class="small">' + (r.journee ? 'J' + r.journee + ' · ' : '') + '<b>' + esc(O.jourCourt(r.jour)) + '</b>' + (r.heure ? ' ' + O.heureTxt(r.heure) : '') + ' · ' + (r.domicile ? 'dom.' : 'ext.') + (r.adversaire ? ' · ' + esc(r.adversaire) : '') + (r.compo_publiee_le ? ' · <span class="mut xs">compo publiée</span>' : '') + '</span><span style="display:flex;gap:6px;align-items:center">' + st + '<button class="btn sm line" data-icren="' + r.id + '">Modifier</button></span></div>';
+        return '<div class="it"><span class="small">' + (r.journee ? 'J' + r.journee + ' · ' : '') + '<b>' + esc(O.jourCourt(r.jour)) + '</b>' + (r.heure ? ' ' + O.heureTxt(r.heure) : '') + ' · ' + (r.domicile ? 'dom.' : 'ext.') + (r.adversaire ? ' · ' + esc(r.adversaire) : '') + (r.compo_publiee_le ? ' · <span class="mut xs">compo publiée</span>' : '') + ((r.feuilles || []).length ? ' · ' + (r.domicile ? (r.feuille_tenup === 'rempli' ? '<span class="badge b-ok">feuille remplie sur Ten\'Up</span>' : '<span class="badge b-warn">feuille à remplir sur Ten\'Up</span>') : '<span class="mut xs">feuille en photo</span>') : '') + '</span><span style="display:flex;gap:6px;align-items:center">' + st + '<button class="btn sm line" data-icren="' + r.id + '">Modifier</button></span></div>';
       }).join('') : '<div class="it mut small">Le calendrier arrive avec l\'import Ten\'Up, ou ajoute les rencontres à la main.</div>') + '</div>' +
       '<div class="toolbar" style="margin-top:10px;margin-bottom:0"><button class="btn sm line" data-icren="">+ Ajouter une rencontre</button></div>' +
       '<span class="mut xs">Dispos, compo, « qui ramène quoi » et covoiturage se gèrent dans l\'appli (bouton « Voir dans l\'appli »), comme le font les capitaines.</span></div>' +
@@ -116,7 +119,7 @@ window.ICG = function (zone, o) {
       '<label class="btn" style="cursor:pointer">Importer le fichier Ten\'Up<input type="file" id="icf-file" accept=".xlsx,.xls" hidden></label>' +
       '<a href="#" id="icf-tuto" class="small">Comment faire ?</a>' +
       (e.maj_tenup_le ? '<span class="xs mut">Dernière mise à jour le ' + esc(new Date(e.maj_tenup_le).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + (e.maj_tenup_par ? ' par ' + esc(e.maj_tenup_par) : '') + (e.tenup_nom ? '<br>Équipe du club sur Ten\'Up : ' + esc(e.tenup_nom) : '') + '</span>' : '') +
-      (Array.isArray(e.classement) && e.classement.length ? '<div class="list">' + e.classement.map(function (c) { return '<div class="it small"' + (c.equipe === e.tenup_nom ? ' style="font-weight:700"' : '') + '><span>' + esc(c.rang) + '. ' + esc(c.equipe) + '</span><span>' + esc(c.points) + ' pts</span></div>'; }).join('') + '</div>' : '') + '</div>' +
+      (Array.isArray(e.classement) && e.classement.length ? O.tableClassement(e.classement, e.tenup_nom, esc) : '') + '</div>' +
       '<div class="card stack"><div class="sect" style="margin-top:0">Discussion de l\'équipe</div>' +
       (e.discussion_id ? '<span class="small">Joueurs, parents des jeunes, capitaines (animateurs) et direction. Les membres suivent l\'équipe tout seuls.</span><div class="toolbar" style="margin:0"><a class="btn sm line" href="../#/discussion/' + e.discussion_id + '" target="_blank" rel="noopener">Ouvrir</a><button class="btn sm ko" id="icf-filx">Fermer la discussion</button></div>'
         : '<span class="small mut">Pas de discussion pour cette équipe.</span><button class="btn sm" id="icf-fil">Créer la discussion</button>') + '</div>' +

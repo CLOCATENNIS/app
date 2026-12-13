@@ -615,3 +615,55 @@ on conflict (cle) do nothing;
 -- Chaque matin vers 10 h (heure de Paris) : rappel des rencontres dans 2 jours
 select cron.unschedule(jobid) from cron.job where jobname = 'interclubs-rappels';
 select cron.schedule('interclubs-rappels', '3 9 * * *', $c$ select prive.ic_rappels(); $c$);
+
+-- ---------- Feuille de match (demande de Dorian du 13/12/2026) ----------
+-- Photo(s) de la feuille de match, prises par un capitaine ou la gestion, rangées dans le seau privé « interclubs »
+-- (<équipe>/<rencontre>/<fichier>.jpg). À domicile, case « À remplir sur Ten'Up » / « Remplie sur Ten'Up »
+-- (c'est le club qui reçoit qui saisit la feuille) ; à l'extérieur, pas de case.
+alter table public.interclub_rencontres add column if not exists feuilles text[] not null default '{}';
+alter table public.interclub_rencontres add column if not exists feuille_tenup text;
+alter table public.interclub_rencontres add column if not exists feuille_le timestamptz;
+alter table public.interclub_rencontres add column if not exists feuille_par text;
+alter table public.interclub_rencontres drop constraint if exists interclub_rencontres_feuille_tenup_chk;
+alter table public.interclub_rencontres add constraint interclub_rencontres_feuille_tenup_chk check (feuille_tenup is null or feuille_tenup in ('a_remplir', 'rempli'));
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('interclubs', 'interclubs', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+-- Équipe d'un fichier du seau : premier dossier du chemin (rien si ce n'est pas un identifiant valide)
+create or replace function prive.ic_equipe_fichier(nom text) returns uuid
+language sql immutable set search_path = '' as $$
+  select case when (storage.foldername(nom))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (storage.foldername(nom))[1]::uuid end;
+$$;
+grant execute on function prive.ic_equipe_fichier(text) to authenticated;
+
+drop policy if exists interclubs_lire on storage.objects;
+create policy interclubs_lire on storage.objects for select to authenticated
+  using (bucket_id = 'interclubs' and (prive.ic_gere() or prive.ic_membre(prive.ic_equipe_fichier(name))));
+drop policy if exists interclubs_deposer on storage.objects;
+create policy interclubs_deposer on storage.objects for insert to authenticated
+  with check (bucket_id = 'interclubs' and prive.ic_peut(prive.ic_equipe_fichier(name), 'cap_rencontres'));
+drop policy if exists interclubs_effacer on storage.objects;
+create policy interclubs_effacer on storage.objects for delete to authenticated
+  using (bucket_id = 'interclubs' and prive.ic_peut(prive.ic_equipe_fichier(name), 'cap_rencontres'));
+
+-- Enregistrer la feuille (photos et état Ten'Up). p_tenup : 'a_remplir', 'rempli' ou null (ignoré à l'extérieur)
+create or replace function public.ic_feuille(p_rencontre uuid, p_feuilles text[], p_tenup text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare r public.interclub_rencontres; f text;
+begin
+  select * into r from public.interclub_rencontres where id = p_rencontre;
+  if r.id is null then raise exception 'rencontre introuvable'; end if;
+  if not prive.ic_peut(r.equipe_id, 'cap_rencontres') then raise exception 'non autorisé'; end if;
+  foreach f in array coalesce(p_feuilles, '{}') loop
+    if f not like r.equipe_id || '/' || r.id || '/%' then raise exception 'photo d''une autre rencontre'; end if;
+  end loop;
+  update public.interclub_rencontres set feuilles = coalesce(p_feuilles, '{}'),
+    feuille_tenup = case when r.domicile and cardinality(coalesce(p_feuilles, '{}')) > 0 then coalesce(p_tenup, 'a_remplir') else null end,
+    feuille_le = case when cardinality(coalesce(p_feuilles, '{}')) > 0 then coalesce(feuille_le, now()) end,
+    feuille_par = case when cardinality(coalesce(p_feuilles, '{}')) > 0 then prive.nom_compte(auth.uid()) end
+  where id = r.id;
+end $$;
+revoke execute on function public.ic_feuille(uuid, text[], text) from public, anon;
+grant execute on function public.ic_feuille(uuid, text[], text) to authenticated;
