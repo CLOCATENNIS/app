@@ -250,6 +250,8 @@ window.IC = function (ctx) {
       ids.length ? q(sb.from('interclub_covoit').select('rencontre_id, personne_id, type, places').in('rencontre_id', ids)) : vide
     ]).then(function (r) {
       var rr = r[1] || [];
+      // Joueurs triés par classement FFT, le mieux classé en premier (sans classement : à la fin)
+      (r[0] || []).sort(function (a, b) { return (rangClass(b.classement_fft) - rangClass(a.classement_fft)) || String(a.nom).localeCompare(String(b.nom), 'fr') || String(a.prenom).localeCompare(String(b.prenom), 'fr'); });
       D.renc = D.renc.filter(function (x) { return x.equipe_id !== id; }).concat(rr);
       D.det[id] = { joueurs: r[0] || [], renc: rr, dispos: r[2] || [], apports: r[3] || [], covoit: r[4] || [] };
     });
@@ -317,7 +319,8 @@ window.IC = function (ctx) {
     var pris = {}; det.apports.filter(function (a) { return a.rencontre_id === r.id; }).forEach(function (a) { pris[a.objet] = a.personne_id; });
     var objets = (e.apports || []).slice(); Object.keys(pris).forEach(function (o) { if (objets.indexOf(o) < 0) objets.push(o); });
     var h = '';
-    if ((objets.length || cap) && r.statut !== 'annulee') {
+    // Qui ramène quoi et « le club fournit » : seulement quand l'équipe reçoit ; covoiturage : seulement à l'extérieur
+    if (r.domicile && (objets.length || cap) && r.statut !== 'annulee') {
       h += '<section class="card stack" style="gap:0"><span class="eyebrow" style="margin-bottom:4px">Qui ramène quoi ?</span>' + objets.map(function (o) {
         var p = pris[o], aMoi = p && miens.some(function (j) { return j.personne_id === p; });
         var droite = p ? '<span class="small">' + esc(nomJ(det, p, true)) + '</span>' + (aMoi || cap ? ' <button class="chip" style="height:32px" data-icapp="' + r.id + '|' + esc(o) + '|">Retirer</button>' : '')
@@ -325,7 +328,7 @@ window.IC = function (ctx) {
         return '<div class="ic-ligne"><span>' + esc(o) + '</span><span style="display:flex;gap:6px;align-items:center">' + droite + '</span></div>';
       }).join('') + (cap && moi ? '<div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input class="f" id="ic-obj" maxlength="60" placeholder="Autre chose (ex. Gâteau)" style="min-height:42px;flex:1;min-width:0;width:auto"><button class="btn line" style="min-height:42px;flex:none;width:auto;padding:0 16px" data-icajout="' + r.id + '">Ajouter</button></div>' : '') + '</section>';
     }
-    if (e.club_fournit) h += '<section class="card stack" style="gap:4px"><span class="eyebrow">Le club fournit</span><span class="small" style="white-space:pre-line">' + esc(e.club_fournit) + '</span></section>';
+    if (r.domicile && e.club_fournit) h += '<section class="card stack" style="gap:4px"><span class="eyebrow">Le club fournit</span><span class="small" style="white-space:pre-line">' + esc(e.club_fournit) + '</span></section>';
     if (e.covoiturage && !r.domicile && r.statut !== 'annulee') {
       var cv = det.covoit.filter(function (x) { return x.rencontre_id === r.id; }), monCv = moi && cv.filter(function (x) { return x.personne_id === moi.personne_id; })[0];
       var cond = cv.filter(function (x) { return x.type === 'conducteur'; }), pass = cv.filter(function (x) { return x.type === 'passager'; });
