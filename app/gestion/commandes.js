@@ -24,32 +24,35 @@ window.CMDA = function (o) {
   var numero = function (id) { var c = C.filter(function (x) { return x.id === id; })[0]; return c ? c.numero : null; };
   var txt = function (l) { return (l.quantite > 1 ? '<b>' + l.quantite + ' ×</b> ' : '') + esc(l.libelle); };
   var tete = function (c) { return '<b>N° ' + c.numero + ' · ' + esc(c.nom) + '</b> · <b>' + eur(c.total) + '</b> ' + (c.statut === 'annulee' ? '<span class="badge">annulée</span>' : c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">' + (c.paye_mode === 'helloasso' ? 'payé en ligne' : 'payé au club · ' + String(MODES[c.paye_mode] || '').toLowerCase()) + '</span>' : '<span class="badge">paiera au club</span>') + '<span class="mut xs" style="display:block">' + jour(c.confirmee_le || c.created_at) + '</span>'; };
-  var afficher = function (f, zone, apres) {
-    var l = liste(f), remb = C.filter(function (c) { return +c.a_rembourser > 0 && !c.rembourse_le; }), h = ''; sel = {};
+  var afficher = function (f, zone, apres, garder) {
+    var l = liste(f), remb = C.filter(function (c) { return +c.a_rembourser > 0 && !c.rembourse_le; }), h = ''; sel = garder || {};
     if (remb.length) h += '<div class="stack" style="gap:6px;border:1px solid var(--ko);border-radius:12px;padding:10px"><b style="color:var(--ko)">À rembourser</b>' + remb.map(function (c) { return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><span class="small">N° ' + c.numero + ' · ' + esc(c.nom) + ' · <b>' + eur(c.a_rembourser) + '</b>' + (c.paye_mode === 'helloasso' ? ' dans HelloAsso' : '') + '</span>' + (dir ? '<button class="btn sm line" data-car="' + c.id + '">Remboursement fait</button>' : '') + '</div>'; }).join('') + '</div>';
     if (l.length) {
       h += '<b class="small">' + (f === 'attente' ? 'Commandes de la Boutique' : 'Articles') + '</b>' + l.map(function (c) {
         var k = cartesDe(c), li = deC(c).filter(function (x) { return f === 'attente' || x.etat === ETAT[f]; });
-        if (f === 'attente') return '<label class="check" style="align-items:flex-start"><input type="checkbox" data-cac="' + c.id + '"><span class="small">' + tete(c) + li.map(function (x) { return '<span style="display:block">' + txt(x) + '</span>'; }).join('') + k.map(function (x) { return '<span style="display:block">' + nbK(x) + ' carte' + (nbK(x) > 1 ? 's' : '') + (x.affiche ? ' + affiche ' + x.affiche : '') + ' CLOC\'ARENA</span>'; }).join('') + '</span></label>';
+        if (f === 'attente') return '<label class="check" style="align-items:flex-start"><input type="checkbox" data-cac="' + c.id + '"><span class="small">' + tete(c) + li.map(function (x) { return '<span style="display:block">' + txt(x) + '</span>'; }).join('') + k.map(function (x) { return '<span style="display:block">' + nbK(x) + ' carte' + (nbK(x) > 1 ? 's' : '') + (x.affiche ? ' + affiche ' + x.affiche : '') + ' CLOC\'ARENA' + (api.palette && api.palette.sur(x.id) ? ' <span class="badge" style="background:#2b6cb0;color:#fff">🖨️ sur la palette</span>' : '') + '</span>'; }).join('') + '</span></label>';
         var act = f === 'nouvelle' ? D.preparer || D.remettre : f === 'imprimee' ? D.remettre : false;
         return '<div class="stack" style="gap:2px;padding:6px 0;border-top:1px solid var(--bd)"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span class="small">' + tete(c) + '</span>' + (f === 'nouvelle' && D.encaisser && c.paye_mode !== 'helloasso' ? '<button class="btn sm ghost" data-can="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
           li.map(function (x) { return act ? '<label class="check"><input type="checkbox" data-cal="' + x.id + '"><span class="small">' + txt(x) + '</span></label>' : '<span class="small">' + txt(x) + (x.etat_le ? ' <span class="mut xs">le ' + jour(x.etat_le) + '</span>' : '') + '</span>'; }).join('') + (k.length && f !== 'remise' && f !== 'annulee' ? '<span class="mut xs">Dans la même commande : des cartes CLOC\'ARENA (' + k.map(function (x) { return { nouvelle: 'à imprimer', imprimee: 'prêtes', remise: 'remises' }[x.statut]; }).join(', ') + ')</span>' : '') + '</div>';
       }).join('');
       var B = [];
-      if (f === 'attente') { if (D.encaisser) B.push('<select class="f" id="ca-pm" aria-label="Payé comment ?" style="width:auto">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" data-caa="payer" disabled>Payé au club</button>'); if (D.preparer) B.push('<button class="btn sm ghost" data-caa="retirer" disabled>Annuler la commande</button>'); }
+      if (f === 'attente') { if (D.encaisser) B.push('<select class="f" id="ca-pm" aria-label="Payé comment ?" style="width:auto">' + Object.keys(MODES).map(function (k) { return '<option value="' + k + '">' + MODES[k] + '</option>'; }).join('') + '</select><button class="btn sm ok" data-caa="payer" disabled>Payé au club</button>'); if (D.preparer && api.palette && l.some(function (c) { return cartesDe(c).length; })) B.push('<button class="btn sm ghost" data-caa="palette" disabled>Ajouter à la palette</button>'); if (D.preparer) B.push('<button class="btn sm ghost" data-caa="retirer" disabled>Annuler la commande</button>'); }
       if (f === 'nouvelle') { if (D.preparer) B.push('<button class="btn sm ok" data-caa="prete" disabled>C\'est prêt, prévenir la famille</button>'); if (D.remettre) B.push('<button class="btn sm line" data-caa="remise" disabled>Déjà donné</button>'); if (D.preparer) B.push('<button class="btn sm ghost" data-caa="annulee" disabled>Annuler</button>'); }
       if (f === 'imprimee' && D.remettre) B.push('<button class="btn sm ok" data-caa="remise" disabled>C\'est remis</button>');
       if (B.length) h += '<div class="toolbar" style="margin:0;flex-wrap:wrap">' + B.join('') + '</div>';
     }
     zone.innerHTML = h; zone.hidden = !h;
     var boutons = function () { all('[data-caa]', zone).forEach(function (b) { b.disabled = !Object.keys(sel).length; }); };
-    all('[data-cac],[data-cal]', zone).forEach(function (b) { b.onchange = function () { var i = b.dataset.cac || b.dataset.cal; if (b.checked) sel[i] = 1; else delete sel[i]; boutons(); }; });
+    all('[data-cac],[data-cal]', zone).forEach(function (b) { if (sel[b.dataset.cac || b.dataset.cal]) b.checked = true; b.onchange = function () { var i = b.dataset.cac || b.dataset.cal; if (b.checked) sel[i] = 1; else delete sel[i]; boutons(); }; });
+    boutons();
     var fait = function (p, m) { return p.then(function (n) { if (m) toast(m); return n; }).catch(ko).then(apres); };
     all('[data-car]', zone).forEach(function (b) { b.onclick = function () { if (confirm('Le remboursement est fait ?')) fait(q(sb.rpc('commande_remboursee', { p_id: b.dataset.car })), 'Noté'); }; });
     all('[data-can]', zone).forEach(function (b) { b.onclick = function () { nonPayee(b.dataset.can, apres); }; });
     all('[data-caa]', zone).forEach(function (b) {
       b.onclick = function () {
         var ids = Object.keys(sel), a = b.dataset.caa; if (!ids.length) return;
+        // palette d'impression (14/12) : les cartes de ces commandes, même pas encore payées ; la sélection reste cochée
+        if (a === 'palette') { var k = K.filter(function (x) { return sel[x.commande_id] && x.statut !== 'annulee'; }); if (!k.length) { toast('Pas de cartes dans ces commandes'); return; } api.palette.ajouter(k); afficher(f, zone, apres, sel); return; }
         if (a === 'payer') {
           var cs = C.filter(function (c) { return sel[c.id]; }), mode = zone.querySelector('#ca-pm').value, t = cs.reduce(function (n, c) { return n + +c.total; }, 0);
           if (!confirm('Noter ' + eur(t) + ' payés au club (' + MODES[mode].toLowerCase() + ') ?')) return; b.disabled = true;
@@ -67,5 +70,6 @@ window.CMDA = function (o) {
     });
   };
   var nonPayee = function (id, apres) { if (confirm('Paiement noté par erreur ? Toute la commande retourne dans « À payer ».')) q(sb.rpc('commande_non_payee', { p_id: id })).then(function () { toast('Commande remise dans « À payer »'); }).catch(ko).then(apres); };
-  return { charger: charger, afficher: afficher, compte: function (f) { return liste(f).length; }, numero: numero, nonPayee: nonPayee };
+  var api = { charger: charger, afficher: afficher, compte: function (f) { return liste(f).length; }, numero: numero, nonPayee: nonPayee, palette: null }; // palette : branchée par cartes.js
+  return api;
 };
