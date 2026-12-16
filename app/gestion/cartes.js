@@ -1004,45 +1004,58 @@ function arCartesPage(box, cmd) {
       var it = c.items[k]; if (!it) return;
       toast('Ouverture de la carte…');
       Promise.all([donneesJoueur(c.personne_id), imageCarte(it.photo_path)]).then(function (r) {
-        var d = r[0], ph = r[1];
-        if (!ph) { toast('Photo de la famille introuvable : recadrage impossible'); return; }
+        var d = r[0], ph = r[1], nouvelle = null;
         var ki = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
         if (it.carte !== 'palier' && ki < 0) { toast('Événement de la carte introuvable'); return; }
         var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: ki };
-        var z = { cases: it.cases, fond: it.fond, zoom: +it.zoom || 1, dx: +it.dx || 0, dy: +it.dy || 0 };
+        var z = { cases: it.cases, fond: it.fond, zoom: ph ? +it.zoom || 1 : 1, dx: ph ? +it.dx || 0 : 0, dy: ph ? +it.dy || 0 : 0 };
         var depart = { zoom: z.zoom, dx: z.dx, dy: z.dy }, zmin = z.fond ? 0.4 : 1;
         var dl = document.createElement('dialog');
-        dl.setAttribute('aria-label', 'Recadrer la carte');
+        dl.setAttribute('aria-label', 'Photo et cadrage de la carte');
         dl.style.cssText = 'max-width:380px;width:calc(100vw - 24px);border:0;border-radius:16px;padding:16px;background:var(--bg,#fff);color:var(--tx,#111)';
         dl.innerHTML = '<div class="stack" style="gap:10px;align-items:center"><b style="align-self:flex-start">Recadrer · ' + esc(nomJ(c.personne_id)) + ' · ' + esc(it.titre || 'Carte') + '</b>' +
           '<img data-rcv alt="Aperçu de la carte" draggable="false" style="width:100%;max-width:280px;border-radius:10px;touch-action:none;cursor:grab;user-select:none;box-shadow:0 4px 18px rgba(0,0,0,.25)">' +
-          '<span class="mut xs" style="align-self:flex-start">Fais glisser la photo pour la placer, règle le zoom en dessous.</span>' +
+          '<span class="mut xs" data-rci style="align-self:flex-start">' + (ph ? 'Fais glisser la photo pour la placer, règle le zoom en dessous.' : it.photo_path ? 'La photo envoyée par la famille a été supprimée. Mets-en une autre : photo du profil ou photo de ton téléphone.' : 'Pas de photo sur cette carte. Tu peux en ajouter une.') + '</span>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;width:100%"><button type="button" class="btn sm ghost" data-rcp hidden>Photo du profil</button><label class="btn sm ghost" style="cursor:pointer">Photo du téléphone<input type="file" accept="image/*" data-rcf hidden></label></div>' +
           '<label class="l" style="width:100%">Zoom<input data-rcz type="range" min="' + zmin + '" max="3" step="0.01" value="' + Math.max(zmin, Math.min(3, z.zoom)) + '"></label>' +
-          '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;width:100%"><button type="button" class="btn sm ghost" data-rcr>Comme la famille</button><button type="button" class="btn sm ghost" data-rcx>Annuler</button><button type="button" class="btn sm ok" data-rco>Enregistrer</button></div></div>';
+          '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;width:100%"><button type="button" class="btn sm ghost" data-rcr' + (ph ? '' : ' hidden') + '>Comme la famille</button><button type="button" class="btn sm ghost" data-rcx>Annuler</button><button type="button" class="btn sm ok" data-rco>Enregistrer</button></div></div>';
         var vue = dl.querySelector('[data-rcv]'), zoom = dl.querySelector('[data-rcz]'), enCours = false, encore = false;
         z.zoom = +zoom.value;
         var dessinerVue = function () {
           if (enCours) { encore = true; return; }
           enCours = true;
-          apercuCadrage(d, carte, z, ph).then(function (r) { vue.src = r.u; z.dx = r.dx; z.dy = r.dy; }).catch(function () { }).then(function () { enCours = false; if (encore) { encore = false; dessinerVue(); } });
+          apercuCadrage(d, carte, z, nouvelle || ph).then(function (r) { vue.src = r.u; z.dx = r.dx; z.dy = r.dy; }).catch(function () { }).then(function () { enCours = false; if (encore) { encore = false; dessinerVue(); } });
         };
         var glisse = null;
-        vue.onpointerdown = function (e) { glisse = { x: e.clientX, y: e.clientY, dx: z.dx, dy: z.dy }; vue.setPointerCapture(e.pointerId); vue.style.cursor = 'grabbing'; e.preventDefault(); };
+        vue.onpointerdown = function (e) { if (!(nouvelle || ph)) return; glisse = { x: e.clientX, y: e.clientY, dx: z.dx, dy: z.dy }; vue.setPointerCapture(e.pointerId); vue.style.cursor = 'grabbing'; e.preventDefault(); };
         vue.onpointermove = function (e) { if (!glisse) return; var q2 = W / vue.getBoundingClientRect().width; z.dx = glisse.dx + (e.clientX - glisse.x) * q2; z.dy = glisse.dy + (e.clientY - glisse.y) * q2; dessinerVue(); };
         vue.onpointerup = vue.onpointercancel = function () { glisse = null; vue.style.cursor = 'grab'; };
         zoom.oninput = function () { z.zoom = +this.value; dessinerVue(); };
-        dl.querySelector('[data-rcr]').onclick = function () { z.zoom = depart.zoom; z.dx = depart.dx; z.dy = depart.dy; zoom.value = z.zoom; dessinerVue(); };
+        // changer la photo (demande de Dorian, 16/12) : profil du joueur ou fichier ; envoyée dans le dossier « cartes » à l'enregistrement
+        var prendre = function (im) { nouvelle = im; z.zoom = 1; z.dx = 0; z.dy = 0; zoom.value = Math.max(zmin, 1); dl.querySelector('[data-rcr]').hidden = !ph; dl.querySelector('[data-rci]').textContent = 'Nouvelle photo : fais-la glisser pour la placer, règle le zoom en dessous. Elle sera enregistrée dans la commande.'; dessinerVue(); };
+        var jp = J.filter(function (x) { return x.id === c.personne_id; })[0];
+        (jp && jp.photo_path ? Promise.resolve(jp.photo_path) : q(sb.from('personnes').select('photo_path').eq('id', c.personne_id).maybeSingle()).then(function (x) { return x && x.photo_path; }).catch(function () { return null; })).then(function (chemin) {
+          if (!chemin) return; var bp = dl.querySelector('[data-rcp]'); bp.hidden = false;
+          bp.onclick = function () { bp.disabled = true; sb.storage.from('photos').download(chemin).then(function (x) { if (x.error || !x.data) throw x.error; return img(URL.createObjectURL(x.data)); }).then(prendre).catch(function () { toast('Photo du profil introuvable'); }).then(function () { bp.disabled = false; }); };
+        });
+        dl.querySelector('[data-rcf]').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) img(URL.createObjectURL(f)).then(prendre).catch(function () { toast('Image illisible'); }); };
+        dl.querySelector('[data-rcr]').onclick = function () { nouvelle = null; dl.querySelector('[data-rci]').textContent = 'Fais glisser la photo pour la placer, règle le zoom en dessous.'; z.zoom = depart.zoom; z.dx = depart.dx; z.dy = depart.dy; zoom.value = z.zoom; dessinerVue(); };
         dl.querySelector('[data-rcx]').onclick = function () { dl.close(); };
         dl.querySelector('[data-rco]').onclick = function () {
           var bt = this; bt.disabled = true;
           var r2 = function (n) { return Math.round(n * 100) / 100; };
           // on relit la commande pour ne pas écraser un mot du coach enregistré entre-temps
-          q(sb.from('arena_cartes_commandes').select('items').eq('id', c.id)).then(function (rr) {
-            var items = rr[0].items; if (!items[k] || items[k].photo_path !== it.photo_path) throw new Error('changee');
-            items[k] = Object.assign({}, items[k], { zoom: r2(z.zoom), dx: r2(z.dx), dy: r2(z.dy) });
+          var envoi = nouvelle ? photoBlob(nouvelle).then(function (b) {
+            var chemin = c.personne_id + '/commande-' + Date.now() + (b.png ? '.png' : '.jpg');
+            return sb.storage.from('cartes').upload(chemin, b.blob, { contentType: b.png ? 'image/png' : 'image/jpeg' }).then(function (x) { if (x.error) throw x.error; return chemin; });
+          }) : Promise.resolve(null);
+          if (!nouvelle && !ph) { bt.disabled = false; toast('Choisis d\'abord une photo'); return; }
+          envoi.then(function (chemin) { return q(sb.from('arena_cartes_commandes').select('items').eq('id', c.id)).then(function (rr) { return { rr: rr, chemin: chemin }; }); }).then(function (o) {
+            var rr = o.rr, items = rr[0].items; if (!items[k] || items[k].photo_path !== it.photo_path) throw new Error('changee');
+            items[k] = Object.assign({}, items[k], { zoom: r2(z.zoom), dx: r2(z.dx), dy: r2(z.dy) }, o.chemin ? { photo_path: o.chemin } : {});
             return q(sb.from('arena_cartes_commandes').update({ items: items }).eq('id', c.id).select('id')).then(function (u) {
               if (!u || !u.length) throw new Error('refus');
-              c.items[k] = items[k]; dl.close(); toast('Carte recadrée : la planche utilisera ce cadrage');
+              c.items[k] = items[k]; dl.close(); toast(o.chemin ? 'Photo enregistrée dans la commande : la planche l\'utilisera' : 'Carte recadrée : la planche utilisera ce cadrage'); afficherCmd();
             });
           }).catch(function () { bt.disabled = false; toast('Enregistrement impossible'); });
         };
@@ -1057,7 +1070,7 @@ function arCartesPage(box, cmd) {
         return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b>' + (c.commande_id && A && A.numero(c.commande_id) ? ' · n° ' + A.numero(c.commande_id) : '') + (f !== 'palette' && surPal(c.id) ? ' <span class="badge" style="background:#2b6cb0;color:#fff">🖨️ sur la palette</span>' : f === 'palette' && c.statut === 'imprimee' ? ' <span class="badge">déjà imprimée</span>' : '') + ' · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
           (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">' + (c.paye_mode && c.paye_mode !== 'helloasso' ? 'payé au club · ' + CMD_MODES[c.paye_mode].toLowerCase() : 'payé en ligne') + '</span>' : '<span class="badge">' + (c.paiement === 'club' ? 'paiera au club' : c.paiement === 'en_ligne' ? 'paiement en ligne pas terminé' : 'à payer') + '</span>') : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
-          (c.affiche && D.preparer ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + (D.preparer && f !== 'remise' && f !== 'annulee' ? (function () { var ok = c.items.map(function (it, k) { return { it: it, k: k }; }).filter(function (x) { return x.it.photo_path && !/^coach:/.test(x.it.carte); }); return ok.map(function (x) { return '<button class="btn sm ghost" data-cmdrc="' + c.id + ':' + x.k + '">Recadrer' + (ok.length > 1 ? ' · ' + esc(x.it.titre || 'carte') : '') + '</button>'; }).join(''); })() : '') + (f === 'palette' ? '<button class="btn sm ghost" data-cmdpx="' + c.id + '">Retirer</button>' : '') + (c.paye && c.statut === 'nouvelle' && c.paye_mode && c.paye_mode !== 'helloasso' && D.encaisser ? '<button class="btn sm ghost" data-cmdnp="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
+          (c.affiche && D.preparer ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + (D.preparer && f !== 'remise' && f !== 'annulee' ? (function () { var ok = c.items.map(function (it, k) { return { it: it, k: k }; }).filter(function (x) { return !/^coach:/.test(x.it.carte); }); return ok.map(function (x) { return '<button class="btn sm ghost" data-cmdrc="' + c.id + ':' + x.k + '">' + (x.it.photo_path ? 'Recadrer' : 'Photo') + (ok.length > 1 ? ' · ' + esc(x.it.titre || 'carte') : '') + '</button>'; }).join(''); })() : '') + (f === 'palette' ? '<button class="btn sm ghost" data-cmdpx="' + c.id + '">Retirer</button>' : '') + (c.paye && c.statut === 'nouvelle' && c.paye_mode && c.paye_mode !== 'helloasso' && D.encaisser ? '<button class="btn sm ghost" data-cmdnp="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
           (mots.length ? '<button type="button" class="btn sm ghost" data-motb="' + c.id + '" aria-expanded="' + ouv + '" style="margin:6px 0 4px;gap:6px"><span>✍️ Mot du coach</span><span class="badge" data-mote="' + c.id + '" style="color:#fff;background:' + (reste ? '#b85c00' : '#1f7a45') + '">' + etatMots(mots.length, reste) + '</span><span data-motf style="display:inline-block;transition:transform .15s;transform:rotate(' + (ouv ? 180 : 0) + 'deg)">▾</span></button><div data-motz="' + c.id + '"' + (ouv ? '' : ' hidden') + '></div>' : '') + '</div>';
       }).join('') : '<span class="mut small">' + { palette: 'Palette vide. Coche des commandes dans « À payer », « À préparer » ou « À remettre », puis « Ajouter à la palette ».', attente: 'Aucune commande en attente de paiement.', nouvelle: 'Rien à préparer. 🎾', imprimee: 'Rien à remettre.', remise: 'Aucune commande remise.', annulee: 'Aucune commande annulée.' }[$('cmd-f').value] + '</span>';
       all('[data-motb]', box).forEach(function (b) { b.onclick = function () { ouvrirMot(b.dataset.motb, !CMD.ouv[b.dataset.motb]); }; });
@@ -1347,8 +1360,8 @@ function arCartesPage(box, cmd) {
       }).catch(function () { });
     };
     // photo de la carte coach : réduite à 2400 px ; PNG gardé s'il a de la transparence (photo détourée)
-    var photoBlob = function () {
-      var im = C.photo, w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height, k = Math.min(1, 2400 / Math.max(w0, h0));
+    var photoBlob = function (im0) {
+      var im = im0 || C.photo, w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height, k = Math.min(1, 2400 / Math.max(w0, h0));
       var cv2 = document.createElement('canvas'); cv2.width = Math.round(w0 * k); cv2.height = Math.round(h0 * k);
       var x = cv2.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(photoNette(im, cv2.width, cv2.height), 0, 0, cv2.width, cv2.height);
       var px = x.getImageData(0, 0, cv2.width, cv2.height).data, transp = false;
