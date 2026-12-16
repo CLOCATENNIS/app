@@ -997,6 +997,59 @@ function arCartesPage(box, cmd) {
         (np ? '<span class="small" style="color:#b85c00">⚠️ ' + np + ' commande' + (np > 1 ? 's' : '') + ' pas encore payée' + (np > 1 ? 's' : '') + '</span>' : '') +
         (Object.keys(af).length ? '<span class="small">Affiches MAG à faire : ' + Object.keys(af).map(function (k) { return af[k] + ' × ' + esc(k); }).join(', ') + '</span>' : '');
     };
+    // ---------- recadrer la photo d'une carte commandée (demande de Dorian, 16/12) ----------
+    // le cadrage est enregistré dans la commande (items[k].zoom / dx / dy) : planche, versos et réimpressions l'utilisent.
+    // La version de la famille (arena_cartes_perso) n'est pas touchée.
+    var recadrer = function (c, k) {
+      var it = c.items[k]; if (!it) return;
+      toast('Ouverture de la carte…');
+      Promise.all([donneesJoueur(c.personne_id), imageCarte(it.photo_path)]).then(function (r) {
+        var d = r[0], ph = r[1];
+        if (!ph) { toast('Photo de la famille introuvable : recadrage impossible'); return; }
+        var ki = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
+        if (it.carte !== 'palier' && ki < 0) { toast('Événement de la carte introuvable'); return; }
+        var carte = it.carte === 'palier' ? { type: 'palier' } : { type: 'ev', index: ki };
+        var z = { cases: it.cases, fond: it.fond, zoom: +it.zoom || 1, dx: +it.dx || 0, dy: +it.dy || 0 };
+        var depart = { zoom: z.zoom, dx: z.dx, dy: z.dy }, zmin = z.fond ? 0.4 : 1;
+        var dl = document.createElement('dialog');
+        dl.setAttribute('aria-label', 'Recadrer la carte');
+        dl.style.cssText = 'max-width:380px;width:calc(100vw - 24px);border:0;border-radius:16px;padding:16px;background:var(--bg,#fff);color:var(--tx,#111)';
+        dl.innerHTML = '<div class="stack" style="gap:10px;align-items:center"><b style="align-self:flex-start">Recadrer · ' + esc(nomJ(c.personne_id)) + ' · ' + esc(it.titre || 'Carte') + '</b>' +
+          '<img data-rcv alt="Aperçu de la carte" draggable="false" style="width:100%;max-width:280px;border-radius:10px;touch-action:none;cursor:grab;user-select:none;box-shadow:0 4px 18px rgba(0,0,0,.25)">' +
+          '<span class="mut xs" style="align-self:flex-start">Fais glisser la photo pour la placer, règle le zoom en dessous.</span>' +
+          '<label class="l" style="width:100%">Zoom<input data-rcz type="range" min="' + zmin + '" max="3" step="0.01" value="' + Math.max(zmin, Math.min(3, z.zoom)) + '"></label>' +
+          '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;width:100%"><button type="button" class="btn sm ghost" data-rcr>Comme la famille</button><button type="button" class="btn sm ghost" data-rcx>Annuler</button><button type="button" class="btn sm ok" data-rco>Enregistrer</button></div></div>';
+        var vue = dl.querySelector('[data-rcv]'), zoom = dl.querySelector('[data-rcz]'), enCours = false, encore = false;
+        z.zoom = +zoom.value;
+        var dessinerVue = function () {
+          if (enCours) { encore = true; return; }
+          enCours = true;
+          apercuCadrage(d, carte, z, ph).then(function (r) { vue.src = r.u; z.dx = r.dx; z.dy = r.dy; }).catch(function () { }).then(function () { enCours = false; if (encore) { encore = false; dessinerVue(); } });
+        };
+        var glisse = null;
+        vue.onpointerdown = function (e) { glisse = { x: e.clientX, y: e.clientY, dx: z.dx, dy: z.dy }; vue.setPointerCapture(e.pointerId); vue.style.cursor = 'grabbing'; e.preventDefault(); };
+        vue.onpointermove = function (e) { if (!glisse) return; var q2 = W / vue.getBoundingClientRect().width; z.dx = glisse.dx + (e.clientX - glisse.x) * q2; z.dy = glisse.dy + (e.clientY - glisse.y) * q2; dessinerVue(); };
+        vue.onpointerup = vue.onpointercancel = function () { glisse = null; vue.style.cursor = 'grab'; };
+        zoom.oninput = function () { z.zoom = +this.value; dessinerVue(); };
+        dl.querySelector('[data-rcr]').onclick = function () { z.zoom = depart.zoom; z.dx = depart.dx; z.dy = depart.dy; zoom.value = z.zoom; dessinerVue(); };
+        dl.querySelector('[data-rcx]').onclick = function () { dl.close(); };
+        dl.querySelector('[data-rco]').onclick = function () {
+          var bt = this; bt.disabled = true;
+          var r2 = function (n) { return Math.round(n * 100) / 100; };
+          // on relit la commande pour ne pas écraser un mot du coach enregistré entre-temps
+          q(sb.from('arena_cartes_commandes').select('items').eq('id', c.id)).then(function (rr) {
+            var items = rr[0].items; if (!items[k] || items[k].photo_path !== it.photo_path) throw new Error('changee');
+            items[k] = Object.assign({}, items[k], { zoom: r2(z.zoom), dx: r2(z.dx), dy: r2(z.dy) });
+            return q(sb.from('arena_cartes_commandes').update({ items: items }).eq('id', c.id).select('id')).then(function (u) {
+              if (!u || !u.length) throw new Error('refus');
+              c.items[k] = items[k]; dl.close(); toast('Carte recadrée : la planche utilisera ce cadrage');
+            });
+          }).catch(function () { bt.disabled = false; toast('Enregistrement impossible'); });
+        };
+        dl.onclose = function () { dl.remove(); };
+        document.body.appendChild(dl); dl.showModal(); dessinerVue();
+      }).catch(function () { toast('Carte impossible à ouvrir'); });
+    };
     var afficherCmd = function () {
       var f = $('cmd-f').value, l = CMD.liste, autre = A && !$('cmd-a').hidden; $('cmd-t2').hidden = !(autre && l.length); $('cmd-l').hidden = !!(autre && !l.length);
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
@@ -1004,7 +1057,7 @@ function arCartesPage(box, cmd) {
         return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b>' + (c.commande_id && A && A.numero(c.commande_id) ? ' · n° ' + A.numero(c.commande_id) : '') + (f !== 'palette' && surPal(c.id) ? ' <span class="badge" style="background:#2b6cb0;color:#fff">🖨️ sur la palette</span>' : f === 'palette' && c.statut === 'imprimee' ? ' <span class="badge">déjà imprimée</span>' : '') + ' · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
           (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">' + (c.paye_mode && c.paye_mode !== 'helloasso' ? 'payé au club · ' + CMD_MODES[c.paye_mode].toLowerCase() : 'payé en ligne') + '</span>' : '<span class="badge">' + (c.paiement === 'club' ? 'paiera au club' : c.paiement === 'en_ligne' ? 'paiement en ligne pas terminé' : 'à payer') + '</span>') : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
-          (c.affiche && D.preparer ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + (f === 'palette' ? '<button class="btn sm ghost" data-cmdpx="' + c.id + '">Retirer</button>' : '') + (c.paye && c.statut === 'nouvelle' && c.paye_mode && c.paye_mode !== 'helloasso' && D.encaisser ? '<button class="btn sm ghost" data-cmdnp="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
+          (c.affiche && D.preparer ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + (D.preparer && f !== 'remise' && f !== 'annulee' ? (function () { var ok = c.items.map(function (it, k) { return { it: it, k: k }; }).filter(function (x) { return x.it.photo_path && !/^coach:/.test(x.it.carte); }); return ok.map(function (x) { return '<button class="btn sm ghost" data-cmdrc="' + c.id + ':' + x.k + '">Recadrer' + (ok.length > 1 ? ' · ' + esc(x.it.titre || 'carte') : '') + '</button>'; }).join(''); })() : '') + (f === 'palette' ? '<button class="btn sm ghost" data-cmdpx="' + c.id + '">Retirer</button>' : '') + (c.paye && c.statut === 'nouvelle' && c.paye_mode && c.paye_mode !== 'helloasso' && D.encaisser ? '<button class="btn sm ghost" data-cmdnp="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
           (mots.length ? '<button type="button" class="btn sm ghost" data-motb="' + c.id + '" aria-expanded="' + ouv + '" style="margin:6px 0 4px;gap:6px"><span>✍️ Mot du coach</span><span class="badge" data-mote="' + c.id + '" style="color:#fff;background:' + (reste ? '#b85c00' : '#1f7a45') + '">' + etatMots(mots.length, reste) + '</span><span data-motf style="display:inline-block;transition:transform .15s;transform:rotate(' + (ouv ? 180 : 0) + 'deg)">▾</span></button><div data-motz="' + c.id + '"' + (ouv ? '' : ' hidden') + '></div>' : '') + '</div>';
       }).join('') : '<span class="mut small">' + { palette: 'Palette vide. Coche des commandes dans « À payer », « À préparer » ou « À remettre », puis « Ajouter à la palette ».', attente: 'Aucune commande en attente de paiement.', nouvelle: 'Rien à préparer. 🎾', imprimee: 'Rien à remettre.', remise: 'Aucune commande remise.', annulee: 'Aucune commande annulée.' }[$('cmd-f').value] + '</span>';
       all('[data-motb]', box).forEach(function (b) { b.onclick = function () { ouvrirMot(b.dataset.motb, !CMD.ouv[b.dataset.motb]); }; });
@@ -1013,6 +1066,7 @@ function arCartesPage(box, cmd) {
       all('[data-cmdpx]', box).forEach(function (b) { b.onclick = function () { retirerPal([b.dataset.cmdpx]); compter(); listerCmd(); }; });
       recapPal();
       all('[data-cmdnp]', box).forEach(function (b) { b.onclick = function () { var g = CMD.liste.filter(function (c) { return c.id === b.dataset.cmdnp; })[0]; if (g && g.commande_id && A) return A.nonPayee(g.commande_id, chargerCmd); if (confirm('Paiement noté par erreur ? La commande retourne dans « À payer » et la vente est retirée.')) q(sb.from('arena_cartes_commandes').update({ paye: false }).eq('id', b.dataset.cmdnp)).then(function () { toast('Commande remise dans « À payer »'); chargerCmd(); }).catch(koCmd); }; });
+      all('[data-cmdrc]', box).forEach(function (b) { b.onclick = function () { var x = b.dataset.cmdrc.split(':'), c = CMD.liste.filter(function (y) { return y.id === x[0]; })[0]; if (c) recadrer(c, +x[1]); }; });
       all('[data-cmdaff]', box).forEach(function (b) { b.onclick = function () { $('ca-studio').hidden = false; $('ca-j').value = b.dataset.cmdaff; var o = $('ca-j').selectedOptions[0]; if (o) $('ca-jq').value = o.textContent.replace(/ · .*/, ''); $('ca-j').onchange(); $('ca-studio').scrollIntoView({ behavior: 'smooth' }); toast('Joueur ouvert : passe sur « Affiche MAG » pour l\'exporter'); }; });
       majBoutonsCmd();
     };
@@ -1544,6 +1598,21 @@ function casesValides(cases, s) {
 }
 window.cartesCasesPossibles = function (d, carte) { var s = sDepuis(d, carte); return CFG.stats.filter(function (x) { return !((x.id === 'prog' && !(parseInt(s.prog, 10) > 0)) || (x.id === 'mois' && !(parseInt(s.mois, 10) > 0))); }).map(function (x) { return x.id; }); };
 var fileApercu = Promise.resolve();
+// recadrage d'une carte commandée (demande de Dorian, 16/12) : petit aperçu + cadrage réellement appliqué
+function apercuCadrage(d, carte, perso, photo) {
+  fileApercu = fileApercu.catch(function () { }).then(function () {
+    var sauveS = S, sauveC = { photo: C.photo, fond: C.fond, teinte: C.teinte, zoom: C.zoom, dx: C.dx, dy: C.dy };
+    S = sDepuis(d, carte); S.cases = casesValides(perso.cases, S);
+    C.fond = perso.fond === undefined ? 'arene' : perso.fond; C.teinte = true;
+    C.photo = photo; C.zoom = +perso.zoom || 1; C.dx = +perso.dx || 0; C.dy = +perso.dy || 0;
+    var t = document.createElement('canvas');
+    return dessiner(t, 0.4).then(function (t) {
+      var r = { u: t.toDataURL('image/jpeg', 0.85), dx: C.dx, dy: C.dy };
+      S = sauveS; Object.assign(C, sauveC); return r;
+    }, function (e) { S = sauveS; Object.assign(C, sauveC); throw e; });
+  });
+  return fileApercu;
+}
 // perso : réglages de la famille (zoom, dx, dy, fond, cases) ; photo : image déjà chargée (ou null)
 // rendu d'une carte avec les réglages d'une famille : hd = true pour l'impression (gestion), sinon aperçu filigrané
 function rendreCarte(d, carte, perso, photo, hd) {
