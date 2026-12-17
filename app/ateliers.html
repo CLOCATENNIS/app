@@ -25,6 +25,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px max(2vw,14px)}
 .top h1{font-size:28px;font-weight:700}.top h1 span{color:var(--ball)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fs{width:44px;height:44px;min-height:44px;display:grid;place-items:center;padding:0;border-radius:10px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;cursor:pointer;flex-shrink:0}
+.fs svg{width:60%;height:60%}
 .etat{font-size:13px;color:var(--mute)}.etat.ko{color:#ff9a7a;font-weight:600}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .half{padding:clamp(14px,1.8vw,28px);display:flex;flex-direction:column;gap:14px}
@@ -142,6 +144,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
     <button id="bTickets">Tickets</button>
     <button id="bFinal">Tirage tombola</button>
     <button id="bSettings">Réglages</button>
+    <button class="fs" id="bFs" type="button"></button>
   </div>
 </header>
 
@@ -537,6 +540,15 @@ if (cle) charger(true); else oublier();
 setInterval(function () { charger(false); }, 3000);
 setInterval(tick, 1000);
 try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); }); } catch (x) {}
+// Bouton carré plein écran (pas de clavier sur les mini PC du sas)
+(function () {
+  var b = document.getElementById('bFs'); if (!b) return;
+  var ouvrir = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var fermer = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var maj = function () { var on = !!document.fullscreenElement; b.innerHTML = on ? fermer : ouvrir; b.setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran'); b.title = b.getAttribute('aria-label'); };
+  b.onclick = function (ev) { ev.stopPropagation(); try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} };
+  document.addEventListener('fullscreenchange', maj); maj();
+})();
 })();
 </script>
 </body>

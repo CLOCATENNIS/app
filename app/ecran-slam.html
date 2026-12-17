@@ -75,9 +75,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:2vw}
 .palm span{background:rgba(255,255,255,.12);border-radius:1.4vh;padding:1vh 1.4vw;font-size:clamp(14px,1.8vw,34px)}
 .palm span b{font-family:var(--disp);color:var(--or);margin-right:.4em}
 /* Pied */
-footer{display:flex;justify-content:space-between;align-items:center;gap:2vw;color:var(--mut);font-size:clamp(12px,1.2vw,22px)}
-footer .vamos{font-family:var(--disp);font-weight:900;letter-spacing:.08em;color:#fff;font-size:1.3em}
-footer .palmar{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:2vw;color:var(--mut);font-size:clamp(12px,1.2vw,22px)}
+footer .vamos{font-family:var(--disp);font-weight:900;letter-spacing:.1em;color:#fff;font-size:clamp(22px,2.6vw,50px);text-align:center}
+footer .fg{display:flex;align-items:center;gap:1vw;min-width:0}
+footer .fd{display:flex;align-items:center;justify-content:flex-end;gap:1vw}
+footer .palmar{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fs{width:clamp(40px,3.2vw,60px);height:clamp(40px,3.2vw,60px);display:grid;place-items:center;padding:0;border-radius:10px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;cursor:pointer;flex-shrink:0}
+.fs svg{width:60%;height:60%}
+
 footer .palmar b{color:var(--or)}
 .flash{animation:flash .9s ease-out}
 @keyframes flash{0%{transform:scale(1.025);filter:brightness(1.35)}100%{transform:none;filter:none}}
@@ -88,14 +93,14 @@ footer .palmar b{color:var(--or)}
 body.pilote .cote[data-qui]{cursor:pointer;border-radius:2vh;transition:background .15s}
 body.pilote .cote[data-qui]:hover{background:rgba(255,255,255,.08)}
 body.pilote .cote[data-qui]:active{background:rgba(245,196,78,.25)}
-.pil{position:fixed;left:2.6vw;bottom:1.2vh;display:none;gap:.8vw;z-index:5}
+.pil{display:none;gap:.8vw;flex-shrink:0}
 body.pilote .pil{display:flex}
 .pil button,.plein button.pb{font:700 clamp(13px,1.3vw,22px)/1 var(--font);border-radius:999px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;padding:.9vh 1.4vw;cursor:pointer}
 .plein button.pb{background:var(--or);color:var(--encre);border:0;font-size:clamp(18px,2vw,36px);padding:1.4vh 2.4vw}
 .pil button:disabled{opacity:.4;cursor:wait}
 .astuce{display:none}
 body.pilote .astuce{display:block;grid-column:1/-1;text-align:center;font-size:clamp(12px,1.2vw,20px);color:var(--mut);opacity:.8}
-body.pilote footer{padding-left:16vw}
+
 @media (max-aspect-ratio:1/1){.suite{grid-template-columns:1fr 1fr}.ensuite{grid-column:1/-1}.ecran{grid-template-rows:auto auto auto auto;overflow:auto}body{overflow:auto}}
 </style>
 </head>
@@ -107,8 +112,7 @@ body.pilote footer{padding-left:16vw}
   </header>
   <section class="duel" id="duel" aria-live="polite"><div class="info">Chargement…</div></section>
   <section class="suite" id="suite"></section>
-  <div class="pil" id="pil"><button id="bUndo" title="Annuler le dernier point">↶ Annuler le dernier point</button></div>
-  <footer><span class="vamos">VAMOS HR!</span><span class="palmar" id="palmar"></span><span id="maj"></span></footer>
+  <footer><div class="fg"><div class="pil" id="pil"><button id="bUndo" title="Annuler le dernier point">↶ Annuler le dernier point</button></div><span class="palmar" id="palmar"></span></div><span class="vamos">VAMOS HR!</span><div class="fd"><span id="maj"></span><button class="fs" id="bFs" type="button"></button></div></footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="jeux-moteur.js?v=202612180010"></script>
@@ -294,6 +298,15 @@ try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(functio
 // Double-clic n'importe où = plein écran (pratique avec la souris sans fil)
 document.addEventListener('keydown', function (ev) { if (ev.key === 'f' || ev.key === 'F') try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
 document.addEventListener('dblclick', function () { if (PIL) return; try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
+// Bouton carré plein écran (pas de clavier sur les mini PC du sas)
+(function () {
+  var b = document.getElementById('bFs'); if (!b) return;
+  var ouvrir = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var fermer = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var maj = function () { var on = !!document.fullscreenElement; b.innerHTML = on ? fermer : ouvrir; b.setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran'); b.title = b.getAttribute('aria-label'); };
+  b.onclick = function (ev) { ev.stopPropagation(); try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} };
+  document.addEventListener('fullscreenchange', maj); maj();
+})();
 })();
 </script>
 </body>
