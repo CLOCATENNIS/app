@@ -421,7 +421,10 @@ function render() {
   $('winners').textContent = T.winners.length ? 'Gagnants dans l’ordre : ' + T.winners.map(function (k, i) { return (i + 1) + '. ' + nm(k) + (lotDe(i) ? ' (' + lotDe(i) + ')' : ''); }).join(' · ') : '';
   // Lot en jeu avant le tirage ; juste après, le lot qui vient d'être gagné reste affiché jusqu'au tirage suivant
   var il = montre >= 0 ? montre : T.winners.length, lj = lotDe(il), nl = lotsListe().length;
-  $('lotJeu').innerHTML = nl ? (lj ? 'Lot ' + (il + 1) + ' sur ' + nl + ' : <b>' + esc(lj) + '</b>' : 'Tous les lots ont été tirés') : '';
+  // Sans liste de lots affichée : chaque gagnant vient choisir son paquet, on tire tant qu'il reste des cadeaux
+  $('lotJeu').innerHTML = nl ? (lj ? 'Lot ' + (il + 1) + ' sur ' + nl + ' : <b>' + esc(lj) + '</b>' : 'Tous les lots ont été tirés')
+    : montre >= 0 ? '🎁 <b>' + esc(nm(T.winners[montre])) + '</b>, viens choisir ton paquet cadeau !' : 'Lot n° ' + (il + 1) + ' : le gagnant choisit son paquet cadeau';
+  if (!$('bWin').disabled) $('bWin').textContent = nl ? 'Tirer un ticket' : T.winners.length ? 'Lot suivant 🎁' : 'Tirer le premier lot 🎁';
   tick();
 }
 function tick() {
