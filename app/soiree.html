@@ -165,7 +165,7 @@ function alerter(S, nom, L) {
   var moi = nouveaux.filter(function (k) { return mes.indexOf(k) >= 0; })[0];
   if (!moi) return;
   var i = W.indexOf(moi);
-  $('gT').textContent = nom(moi); $('gL').textContent = L[i] ? 'Tu gagnes : ' + L[i] : 'Ton ticket est sorti !';
+  $('gT').textContent = nom(moi); $('gL').textContent = L[i] ? 'Tu gagnes : ' + L[i] : 'Ton ticket est sorti ! Va choisir ton paquet cadeau.';
   $('gagne').hidden = false; vibrer(); fanfare();
 }
 function direct(S, nom) {
