@@ -10,11 +10,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* Tennis-fléchettes de la soirée : 1 contre 1, premier à 300 points pile, 3 balles par tour.
-   Une balle qui ferait dépasser 300 ne compte pas (elle est jouée mais rapporte 0).
-   Deux vues avec le même lien :
-   - saisie (par défaut) : le téléphone du bénévole à la cible, on touche la zone de la cible où la balle s'est collée ;
-   - ?vue=ecran : l'écran du sas (lecture seule), match en cours, prochains joueurs, record. */
+/* Tennis-fléchettes de la soirée : 1 contre 1 sur la vraie cible du club (premier à 300 pile, 3 balles par tour).
+   L'appli ne compte pas les points : on place les joueurs (2 cases, comme aux ateliers), on lance, on touche le vainqueur.
+   Deux vues avec le même lien : téléphone (par défaut) et ?vue=ecran (écran du sas, cliquable à la souris). */
 :root{color-scheme:dark;--bg:#0c1530;--bg2:#141f44;--ink:#f6f7fb;--mute:#b7c0dc;--line:rgba(255,255,255,.18);--card:rgba(255,255,255,.08);
   --c10:#f6d21c;--c20:#f59a7a;--c40:#2f3fae;--c60:#e8412c;--c50:#9ad8ea;--balle:#e4f24a;
   --disp:"Barlow Condensed","Arial Narrow",sans-serif;--font:Barlow,system-ui,sans-serif}
@@ -115,6 +113,33 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 
 .ecran footer b{font-family:var(--disp);color:var(--ink);letter-spacing:.08em}
 .vic{animation:pop .8s cubic-bezier(.2,1.6,.4,1)}
+.mt{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;width:100%}
+.mt .gros{width:100%;font-family:var(--disp);font-weight:900;font-size:40px;line-height:.95;text-transform:uppercase;white-space:nowrap}
+.mt .gros span{color:var(--balle)}
+.mt .txt{color:var(--mute);font-size:16px}
+.duelF{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;width:100%}
+.vj{min-height:120px;border-radius:18px;border:3px solid var(--line);background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;min-width:0}
+.vj:hover{border-color:var(--balle)}
+.vj:active{background:rgba(228,242,74,.2)}
+.vj .nmj{display:block;width:100%;font-family:var(--disp);font-weight:900;font-size:30px;text-transform:uppercase;line-height:1;white-space:nowrap}
+.vj .tap{background:var(--balle);color:#1c2208;border-radius:999px;padding:4px 14px;font-weight:700;font-size:14px}
+.vsF{font-family:var(--disp);font-weight:900;color:var(--balle);font-size:26px}
+button.petit{min-height:36px;font-size:13px;padding:0 12px}
+ol.res{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+ol.res span{color:var(--mute);font-weight:500}
+/* Écran du sas */
+.ecran .corps{grid-template-columns:minmax(0,2fr) minmax(0,1fr)!important}
+.centre{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;min-height:0}
+.ecran .mt .gros{font-size:clamp(40px,7vw,150px)}
+.ecran .mt .txt{font-size:clamp(16px,2vw,38px)}
+.ecran .vj{min-height:30vh;border-radius:3vh;gap:2vh}
+.ecran .vj .nmj{font-size:clamp(34px,5.4vw,110px)}
+.ecran .vj .tap{font-size:clamp(16px,1.8vw,34px);padding:.8vh 1.6vw}
+.ecran .vsF{font-size:clamp(28px,4vw,80px)}
+.ecran button.petit{font-size:clamp(13px,1.2vw,22px);min-height:clamp(36px,4.4vh,54px)}
+.ecran ol.res{font-family:var(--disp);font-weight:800;font-size:clamp(18px,2vw,40px);text-transform:uppercase}
+.ecran ol.res span{font-family:var(--font);font-size:.55em;text-transform:none}
+.deco{width:min(26vh,20vw);opacity:.85}
 /* Prochain match : 2 cases comme aux ateliers (tirage, « Je me place », Annuler, Lancer) */
 .cases{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
 .case{min-height:64px;border-radius:14px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center}
@@ -157,10 +182,9 @@ dialog.choix h2{font-size:30px;margin-bottom:10px}
   <section id="jeu"></section>
   <section class="bloc" id="prochainT"></section>
   <section class="bloc">
-    <h2>Résultats</h2>
-    <ul class="res" id="res"></ul>
+    <div id="res"></div>
     <div class="ligne"><button id="bVueEcran">Lien de l'écran du sas</button><button class="ko" id="bOublier">Délier ce téléphone</button></div>
-    <p class="hint">Règle : 1 contre 1, 3 balles chacun son tour, premier à 300 points pile. Une balle qui ferait dépasser 300 ne compte pas. Chaque victoire rapporte 1 ticket de tombola.</p>
+    <p class="hint">Le match se joue sur la vraie cible : 1 contre 1, 3 balles chacun son tour, le premier à 300 pile gagne. Ici on note seulement le vainqueur. Chaque victoire rapporte 1 ticket de tombola.</p>
   </section>
 </main>
 
@@ -168,7 +192,7 @@ dialog.choix h2{font-size:30px;margin-bottom:10px}
 <div class="ecran" id="ecran" hidden>
   <header><h1>Tennis-<span>fléchettes</span></h1><span class="reg">1 contre 1 · 300 pile · 3 balles</span></header>
   <div class="corps" id="corps"></div>
-  <footer><span>Une balle qui fait dépasser 300 ne compte pas · Victoire = 1 ticket de tombola</span><span class="vamos">VAMOS HR!</span><div class="fd"><span id="maj"></span><button class="fs" id="bFs" type="button"></button></div></footer>
+  <footer><span>Premier à 300 pile · Victoire = 1 ticket de tombola</span><span class="vamos">VAMOS HR!</span><div class="fd"><span id="maj"></span><button class="fs" id="bFs" type="button"></button></div></footer>
 </div>
 
 <dialog class="choix" id="dChoix">
@@ -260,38 +284,24 @@ function tirer() {
 }
 function lancer() {
   if (F.match || F.file.length < 2) return;
-  snapshot();
-  var a = F.file[0], b = F.file[1];
-  F.match = { j: [a, b], sc: [0, 0], nb: [0, 0], tour: 0, volee: [], der: null, start: Date.now() };
+  F.match = { j: [F.file[0], F.file[1]], start: Date.now() };
   F.file = []; F.fin = null; sauver(['match', 'file', 'fin']); render();
 }
-function balle(v) {
+// Le match se joue en vrai sur la cible du club : on note seulement le vainqueur (le premier à 300 pile)
+function gagner(i) {
   var m = F.match; if (!m) return;
-  snapshot();
-  var t = m.tour, ok = m.sc[t] + v <= CIBLE;
-  if (ok) m.sc[t] += v;
-  m.nb[t]++; m.volee.push({ v: v, ok: ok });
-  if (m.sc[t] === CIBLE) {
-    var w = m.j[t], n = m.nb[t];
-    F.hist.push({ players: m.j.slice(), win: [w], sc: m.sc.slice(), balles: n, at: Date.now() });
-    if (!F.record || n < F.record.balles) F.record = { k: w, balles: n };
-    F.fin = { j: m.j.slice(), sc: m.sc.slice(), w: w, balles: n, volee: m.volee.slice(), at: Date.now() };
-    F.match = null;
-  } else if (m.volee.length >= BALLES) {
-    m.der = { k: m.j[t], volee: m.volee.slice() }; m.volee = []; m.tour = 1 - t;
-  }
-  sauver(['match', 'hist', 'record', 'fin']); render();
+  var w = m.j[i];
+  F.hist.push({ players: m.j.slice(), win: [w], at: Date.now() });
+  F.fin = { j: m.j.slice(), w: w, at: Date.now() };
+  F.match = null; sauver(['match', 'hist', 'fin']); render();
 }
-function annulerBalle() {
-  if (!pile.length) return;
-  var p = normaliser(JSON.parse(pile.pop())), garde = F.file;
-  F = p; var cles = ['match', 'hist', 'record', 'fin'];
-  if (!p.match) cles.push('file'); else F.file = garde;   // annuler un lancement remet les 2 joueurs dans les cases
-  sauver(cles); render();
+function annulerMatch() {
+  if (!F.match || !confirm('Annuler ce match sans vainqueur ? Les deux joueurs reviennent dans les cases.')) return;
+  F.file = F.match.j.slice(); F.match = null; sauver(['match', 'file']); render();
 }
-function arreter() {
-  if (!F.match || !confirm('Arrêter ce match sans vainqueur ? Les deux joueurs reviennent dans les cases.')) return;
-  snapshot(); F.file = F.match.j.slice(); F.match = null; sauver(['match', 'file']); render();
+function annulerResultat() {
+  var h = F.hist[F.hist.length - 1]; if (!h || !confirm('Annuler le dernier résultat (' + nm(h.win[0]) + ' gagnant) ? Le ticket de victoire est retiré.')) return;
+  F.hist.pop(); F.fin = null; sauver(['hist', 'fin']); render();
 }
 function msg(t) { Array.prototype.forEach.call(document.querySelectorAll('[data-msg]'), function (e) { e.textContent = t; }); }
 
@@ -351,33 +361,32 @@ function ouvrirChoix() {
   try { $('dChoix').showModal(); } catch (e) { $('dChoix').setAttribute('open', ''); }
 }
 
-// ----- Affichage : saisie -----
-function volee(l, n) {
-  var h = ''; for (var i = 0; i < n; i++) { var b = l[i]; h += b ? '<span class="b' + (b.ok ? '' : ' non') + '">' + (b.v || 'Raté') + '</span>' : '<span class="b vide">·</span>'; }
-  return '<div class="volee">' + h + '</div>';
-}
-function renderSaisie() {
-  var m = F.match, h = '';
-  if (m) {
-    var t = m.tour;
-    h += '<div class="duo">' + [0, 1].map(function (i) { return '<div class="jr' + (i === t ? ' on' : '') + '"><span class="n">' + esc(nm(m.j[i])) + '</span><span class="s">' + m.sc[i] + '</span><span class="r">reste ' + (CIBLE - m.sc[i]) + ' · ' + m.nb[i] + ' balle' + (m.nb[i] > 1 ? 's' : '') + '</span></div>'; }).join('') + '</div>';
-    h += '<p class="tour">Au tour de <span>' + esc(nm(m.j[t])) + '</span> · balle ' + (m.volee.length + 1) + '/3</p>';
-    h += volee(m.volee, BALLES);
-    h += '<div style="max-width:380px;margin:0 auto;width:100%">' + cibleSVG(m.volee, true) + '</div>';
-    h += '<div class="ligne"><button id="bRate">Raté (0)</button><button id="bUndo"' + (pile.length ? '' : ' disabled') + '>Annuler la balle</button></div>';
-    h += '<button class="ko" id="bStop">Arrêter le match</button>';
-  } else {
-    if (F.fin) h += '<div class="bloc vic"><h2>Victoire de ' + esc(nm(F.fin.w)) + ' !</h2><p class="hint">300 en ' + F.fin.balles + ' balles contre ' + esc(nm(F.fin.j[0] === F.fin.w ? F.fin.j[1] : F.fin.j[0])) + ' · +1 ticket de tombola</p>' + (pile.length ? '<button id="bUndo">Annuler la dernière balle</button>' : '') + '</div>';
+// ----- Match en cours : deux gros boutons « Victoire » -----
+function blocMatch() {
+  var m = F.match;
+  if (!m) {
+    if (F.fin && Date.now() - F.fin.at < 120000) return '<div class="mt vic"><div class="txt">Victoire !</div><div class="gros"><span>' + esc(nm(F.fin.w)) + '</span></div><div class="txt">+1 ticket de tombola</div></div>';
+    return '<div class="mt"><div class="gros">Qui atteint <span>300 pile</span> ?</div><div class="txt">Place deux joueurs dans les cases puis lance le match</div></div>';
   }
-  $('jeu').innerHTML = h;
+  return '<div class="mt"><div class="txt">Match en cours · touche le vainqueur</div><div class="duelF">' +
+    '<button class="vj" data-win="0"><span class="nmj">' + esc(nm(m.j[0])) + '</span><span class="tap">Victoire</span></button><span class="vsF">VS</span>' +
+    '<button class="vj" data-win="1"><span class="nmj">' + esc(nm(m.j[1])) + '</span><span class="tap">Victoire</span></button></div>' +
+    '<button class="ko petit" data-act="stop">Annuler le match</button></div>';
+}
+function brancherMatch(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-win]'), function (b) { b.onclick = function () { gagner(+b.dataset.win); }; });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-act=stop]'), function (b) { b.onclick = annulerMatch; });
+}
+function blocResultats(n) {
+  return F.hist.length ? '<h2>Derniers vainqueurs</h2><ol class="res">' + F.hist.slice(-n).reverse().map(function (x) { var l = x.players[0] === x.win[0] ? x.players[1] : x.players[0]; return '<li><b>' + esc(nm(x.win[0])) + '</b> <span>bat ' + esc(nm(l)) + '</span></li>'; }).join('') + '</ol><button class="petit" data-act="undo">↶ Annuler le dernier résultat</button>' : '<h2>Derniers vainqueurs</h2><p class="hint">Aucun match terminé.</p>';
+}
+function brancherRes(root) { Array.prototype.forEach.call(root.querySelectorAll('[data-act=undo]'), function (b) { b.onclick = annulerResultat; }); }
+
+// ----- Affichage : téléphone -----
+function renderSaisie() {
+  $('jeu').innerHTML = blocMatch(); brancherMatch($('jeu'));
   $('prochainT').innerHTML = blocProchain(F.match ? 'Match suivant' : 'Prochain match'); brancherProchain($('prochainT'));
-  $('res').innerHTML = F.hist.slice(-6).reverse().map(function (x) { var l = x.players[0] === x.win[0] ? x.players[1] : x.players[0]; return '<li><b>' + esc(nm(x.win[0])) + '</b> bat ' + esc(nm(l)) + ' en ' + x.balles + ' balles</li>'; }).join('') + (F.record ? '<li>Record : <b>' + esc(nm(F.record.k)) + '</b>, 300 en ' + F.record.balles + ' balles</li>' : '') || '<li>Aucun match terminé.</li>';
-  var go = function (id, f) { var e = $(id); if (e) e.onclick = f; };
-  go('bRate', function () { balle(0); }); go('bUndo', annulerBalle); go('bStop', arreter);
-  Array.prototype.forEach.call(document.querySelectorAll('#jeu [data-v]'), function (z) {
-    z.onclick = function () { balle(+z.dataset.v); };
-    z.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); balle(+z.dataset.v); } };
-  });
+  $('res').innerHTML = blocResultats(6); brancherRes($('res'));
 }
 function ajouter(v) {
   v = String(v || '').trim(); if (!v) return;
@@ -396,36 +405,16 @@ function ajouter(v) {
 
 // ----- Affichage : écran du sas -----
 function ajuster() {
-  Array.prototype.forEach.call(document.querySelectorAll('.ecran .jr .n, .attente .gros'), function (el) {
+  Array.prototype.forEach.call(document.querySelectorAll('.mt .gros, .vj .nmj'), function (el) {
     el.style.fontSize = ''; var fs = parseFloat(getComputedStyle(el).fontSize);
     el.style.whiteSpace = 'nowrap';
     while (el.scrollWidth > el.clientWidth + 1 && fs > 14) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
   });
 }
 function renderEcran() {
-  var m = F.match, h = '';
-  var cote = '<div class="cote"><div class="bloc" id="prochainE">' + blocProchain(m ? 'Match suivant' : 'Prochain match') + '</div>' +
-    (F.hist.length ? '<div class="bloc"><h2>Derniers vainqueurs</h2><ol>' + F.hist.slice(-3).reverse().map(function (x) { return '<li style="font-size:clamp(16px,1.9vw,38px)">' + esc(nm(x.win[0])) + '</li>'; }).join('') + '</ol></div>' : '') +
-    '</div>';
-  if (m) {
-    var t = m.tour;
-    h += '<div class="score">' + [0, 1].map(function (i) {
-      var pc = Math.round(m.sc[i] / CIBLE * 100);
-      return '<div class="jr' + (i === t ? ' on' : '') + '"><span class="n">' + esc(nm(m.j[i])) + '</span><span class="s">' + m.sc[i] + '<small>reste ' + (CIBLE - m.sc[i]) + '</small></span><div class="barre"><i style="width:' + pc + '%"></i></div>' +
-        (i === t ? volee(m.volee, BALLES) : (m.der && m.der.k === m.j[i] ? volee(m.der.volee, BALLES) : '')) + '</div>';
-    }).join('') + '</div>';
-    var mk = m.volee.length ? m.volee : (m.der ? m.der.volee : []);
-    var der = m.volee.length ? '' : m.der ? esc(nm(m.der.k)) + ' vient de marquer <b>' + m.der.volee.filter(function (b) { return b.ok; }).reduce(function (s, b) { return s + b.v; }, 0) + '</b>' : '';
-    h += '<div class="mil">' + cibleSVG(mk, false) + '<div class="der">' + (der || 'Au tour de <b>' + esc(nm(m.j[t])) + '</b>') + '</div></div>';
-  } else if (F.fin && Date.now() - F.fin.at < 120000) {
-    h += '<div class="attente vic"><div class="txt">Victoire !</div><div class="gros"><span>' + esc(nm(F.fin.w)) + '</span></div><div class="txt">300 pile en ' + F.fin.balles + ' balles contre ' + esc(nm(F.fin.j[0] === F.fin.w ? F.fin.j[1] : F.fin.j[0])) + ' · +1 ticket de tombola</div>' +
-      (F.file.length >= 2 ? '<div class="txt">Prochain match : <b style="color:var(--ink)">' + esc(nm(F.file[0])) + ' contre ' + esc(nm(F.file[1])) + '</b></div>' : '') + '</div>';
-  } else {
-    h += '<div class="attente">' + (F.file.length >= 2 ? '<div class="txt">Prochain match</div><div class="gros">' + esc(nm(F.file[0])) + ' <span>vs</span> ' + esc(nm(F.file[1])) + '</div>' : '<div class="gros">Qui atteint <span>300 pile</span> ?</div><div class="txt">Touche « Je me place » ou « Tirer un joueur » à droite</div>') +
-      '<div class="txt">1 contre 1 · 3 balles chacun son tour · une balle qui fait dépasser 300 ne compte pas</div><div style="width:min(38vh,30vw)">' + cibleSVG([], false) + '</div></div>';
-  }
-  $('corps').innerHTML = h + cote;
-  brancherProchain($('prochainE'));
+  $('corps').innerHTML = '<div class="centre">' + blocMatch() + '<div class="deco">' + cibleSVG([], false) + '</div></div>' +
+    '<div class="cote"><div class="bloc" id="prochainE">' + blocProchain(F.match ? 'Match suivant' : 'Prochain match') + '</div><div class="bloc" id="resE">' + blocResultats(4) + '</div></div>';
+  brancherMatch($('corps')); brancherProchain($('prochainE')); brancherRes($('resE'));
   ajuster();
 }
 function render() { if (!D) return; if (ECRAN) renderEcran(); else renderSaisie(); }
