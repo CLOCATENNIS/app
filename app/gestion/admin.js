@@ -784,7 +784,7 @@ function vueAdherents(m, arg) {
         '<div class="sect">Fiche joueur</div><div class="row3"><label class="l">Niveau club' + selectBareme('f-nc', p.niveau_club, !aRole('direction')) + '</label><label class="l">Classement FFT<input class="f" id="f-fft" maxlength="8" placeholder="Ex. 30/2" value="' + esc(p.classement_fft || '') + '"' + (aRole('direction') ? '' : ' disabled') + '></label><label class="l">Meilleur classement<input class="f" id="f-fftm" maxlength="8" placeholder="Ex. 30/1" value="' + esc(p.meilleur_classement_fft || '') + '"' + (aRole('direction') ? '' : ' disabled') + '></label></div>' +
         '<span class="mut xs">Visible sur la fiche joueur par les adhérents connectés (« Prénom N. », âge, niveau club, classement FFT, CLOC\'ARENA).</span>' +
         (p.photo_path && aRole('direction') ? '<div class="toolbar"><span class="small">Photo de profil ajoutée par la famille</span><button class="btn sm ko" id="f-phx">Retirer la photo</button></div>' : '') +
-        '<div class="sect">Groupes</div><span class="mut xs">Le groupe CLOC\'ARENA suit automatiquement le niveau choisi au-dessus.</span>' + choixGroupes(gsel, 'fg', 'niveau') + '<button class="btn" id="f-ok">Enregistrer</button>' + '<div id="f-ic"></div>' +
+        '<div class="sect">Groupes</div><span class="mut xs">Le groupe CLOC\'ARENA suit automatiquement le niveau choisi au-dessus.</span>' + choixGroupes(gsel, 'fg', 'niveau') + '<button class="btn" id="f-ok">Enregistrer</button>' + '<div id="f-ic"></div>' + '<div id="f-adoc"></div>' +
         '<div class="sect">Famille</div><div class="card list">' + r[0].map(function (x) { return '<div class="it"><span>' + esc(x.prenom + ' ' + x.nom) + '</span><span class="mut xs">' + age(x.date_naissance) + ' ans</span></div>'; }).join('') + '</div>' +
         '<div class="sect">Adresses qui ouvrent l\'espace famille</div><div class="card list">' + (r[1].length ? r[1].map(function (a) {
           var c = r[2].filter(function (x) { return x.email === a.email; })[0];
@@ -794,6 +794,7 @@ function vueAdherents(m, arg) {
         '<span class="mut xs">La personne se connecte ensuite à l\'appli avec cette adresse et voit toute la famille.</span></div>', function (root) {
         lierChips(root);
         if (peut('interclubs') && window.ICG_FICHE) window.ICG_FICHE($('f-ic'), p.id, { sb: sb, q: q, esc: esc, toast: toast });
+        if (window.ADOC_FICHE) window.ADOC_FICHE($('f-adoc'), p.id, { sb: sb, q: q, esc: esc, toast: toast });
         $('f-ok').onclick = function () {
           var gs = lus(root, 'fg'), avant = gsel;
           var ajout = gs.filter(function (g) { return avant.indexOf(g) < 0; }), retrait = avant.filter(function (g) { return gs.indexOf(g) < 0; });
@@ -871,6 +872,8 @@ function vueAdherents(m, arg) {
 // ---------- Mise à jour depuis ADOC ----------
 // ADOC n'a pas d'accès direct pour les logiciels extérieurs : on dépose l'export Excel, l'outil compare et met à jour.
 // Ce qui vient d'ADOC : identité, date de naissance, licence, mails, cours, solde. Tout le reste reste géré dans l'appli.
+// Depuis le 17/12/2026 : toutes les autres colonnes sont aussi reprises dans « Infos ADOC » (adoc-infos.js, supabase/adoc-infos.sql),
+// selon le réglage « Tout reprendre d'ADOC » ou les colonnes cochées ; la direction met aussi à jour les classements FFT.
 var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function chargerXlsx() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
@@ -915,18 +918,24 @@ function vueAdoc(m) {
     '<div class="two"><div class="card stack"><b>1. Exporter depuis ADOC</b><span class="small">Dans ADOC : <b>Adhérents → Gestion → Résultats</b>, puis le bouton <b>Excel</b>. Tu obtiens un fichier <i>export.xls</i>.</span>' +
     '<b>2. Le déposer ici</b><input class="f" type="file" id="ad-f" accept=".xls,.xlsx"><div id="ad-r"></div></div>' +
     '<div class="card stack"><b>Ce que fait la mise à jour</b><span class="small">• Ajoute les nouveaux adhérents et leur famille.<br>• Met à jour nom, prénom, date de naissance, cours et cotisation (solde) des adhérents existants, retrouvés par leur licence.<br>• Ajoute les adresses mail qui ouvrent l\'espace famille.<br>• Range chacun dans les groupes de ses cours.</span>' +
-    '<b>Ce qu\'elle ne touche jamais</b><span class="small">Niveaux CLOC\'ARENA, points et matchs, autres groupes, rôles, cordage, inscriptions. Ce que tu gères dans l\'appli reste à toi.</span>' +
-    '<span class="mut xs">Rien n\'est envoyé vers ADOC : les changements faits dans l\'appli restent dans l\'appli. Les adresses et téléphones de l\'export ne sont pas importés.</span></div></div>';
+    '<span class="small">• Reprend toutes les autres infos de l\'export (téléphones, adresse, licence, offres…) dans le bloc « Infos ADOC » de chaque fiche, selon le réglage ci-dessous.' + (aRole('direction') ? '<br>• Met à jour les classements FFT (le meilleur classement n\'est jamais dégradé).' : '') + '</span>' +
+    '<b>Ce qu\'elle ne touche jamais</b><span class="small">Niveaux CLOC\'ARENA, points et matchs, autres groupes, rôles, cordage, inscriptions. Ce que tu gères dans l\'appli reste à toi. Une info corrigée dans l\'appli est gardée : si ADOC dit autre chose, elle apparaît dans « Différent d\'ADOC ».</span>' +
+    '<span class="mut xs">Rien n\'est envoyé vers ADOC : les changements faits dans l\'appli restent dans l\'appli. Qui voit et qui modifie les infos ADOC : Administration › Rôles et accès. Les familles ne les voient jamais.</span></div></div>' +
+    '<div class="two" style="margin-top:14px"><div class="card stack" id="ad-reg"><div class="skel"></div></div><div class="card stack" id="ad-ec"><div class="skel"></div></div></div>';
+  adocReglages(); adocEcarts();
   $('ad-f').onchange = function () {
     var f = this.files[0]; if (!f) return;
     $('ad-r').innerHTML = '<div class="skel"></div>';
     Promise.all([chargerXlsx(), f.arrayBuffer(), chargerPers(true), chargerGroupes(true), q(sb.from('foyers').select('id, cle, nom')), q(sb.from('acces_emails').select('email, foyer_id'))]).then(function (r) {
       var lignes;
       try { lignes = lireAdoc(r[0], r[1]); } catch (e) { $('ad-r').innerHTML = '<p class="small" style="color:var(--ko)">Ce fichier ne ressemble pas à un export ADOC (feuille « Détaillé » avec une colonne « Licence »).</p>'; return; }
-      comparer(lignes, r[4] || [], r[5] || []);
+      var tout = null, fft = null;
+      try { tout = window.ADOC_LIRE_TOUT ? window.ADOC_LIRE_TOUT(r[0], r[1]) : null; } catch (e) { tout = null; }
+      if (aRole('direction')) { try { fft = lireFft(r[0], r[1]); } catch (e) { fft = null; } }
+      comparer(lignes, r[4] || [], r[5] || [], tout, fft);
     }).catch(function () { $('ad-r').innerHTML = '<p class="small" style="color:var(--ko)">Lecture impossible. Vérifie ta connexion et réessaie.</p>'; });
   };
-  var comparer = function (lignes, foyers, acces) {
+  var comparer = function (lignes, foyers, acces, tout, fft) {
     var parLic = {}, parNom = {}; A.pers.forEach(function (p) { if (p.adoc_id) parLic[p.adoc_id] = p; else parNom[cle(p.nom) + '|' + cle(p.prenom)] = p; });
     var nouveaux = [], lies = [], modifs = [], vus = {};
     lignes.forEach(function (l) {
@@ -950,10 +959,11 @@ function vueAdoc(m) {
       liste('Déjà dans l\'appli sans licence, rattachés à ADOC', lies, function (x) { return esc(x.l.prenom + ' ' + x.l.nom); }) +
       liste('Mises à jour', modifs, function (x) { return esc(x.l.prenom + ' ' + x.l.nom) + ' : ' + esc(x.d.join(', ')); }) +
       (partis.length ? liste('Dans l\'appli mais plus dans l\'export', partis, function (p) { return esc(p.prenom + ' ' + p.nom); }) + '<label class="c"><input type="checkbox" id="ad-partis">Les passer en « ancien adhérent » (ils disparaissent des listes, leur historique CLOC\'ARENA est gardé)</label><span class="mut xs">Ne coche que si ton export contient bien tous les adhérents de la saison.</span>' : '') +
-      (nouveaux.length + lies.length + modifs.length + nbMails + partis.length ? '<button class="btn" id="ad-go">Appliquer la mise à jour</button>' : '<p class="small" style="color:var(--ok)">Tout est déjà à jour.</p>');
-    if ($('ad-go')) $('ad-go').onclick = function () { appliquer(lignes, nouveaux, lies, modifs, $('ad-partis') && $('ad-partis').checked ? partis : [], foyers); };
+      (tout ? '<p class="small">Infos ADOC : <b>' + tout.colonnes.length + ' colonnes</b> lues pour ' + tout.lignes.length + ' adhérents, reprises selon le réglage ci-dessous.</p>' : '') +
+      (nouveaux.length + lies.length + modifs.length + nbMails + partis.length || tout ? '<button class="btn" id="ad-go">' + (nouveaux.length + lies.length + modifs.length + nbMails + partis.length ? 'Appliquer la mise à jour' : 'Mettre à jour les infos ADOC') + '</button>' : '<p class="small" style="color:var(--ok)">Tout est déjà à jour.</p>');
+    if ($('ad-go')) $('ad-go').onclick = function () { appliquer(lignes, nouveaux, lies, modifs, $('ad-partis') && $('ad-partis').checked ? partis : [], foyers, tout, fft); };
   };
-  var appliquer = function (lignes, nouveaux, lies, modifs, partis, foyers) {
+  var appliquer = function (lignes, nouveaux, lies, modifs, partis, foyers, tout, fft) {
     var b = $('ad-go'); b.disabled = true;
     var etape = function (t) { b.textContent = t; };
     var foyerDe = {}; foyers.forEach(function (f) { if (f.cle) foyerDe[f.cle] = f.id; });
@@ -1019,11 +1029,73 @@ function vueAdoc(m) {
         return t;
       });
     }).catch(function () { nbErr++; });
+    var resInfos = null, nbFft = 0;
     suite.then(function () { return chargerPers(true); }).then(function () {
+      // 5. Infos ADOC complètes (toutes les colonnes reprises selon le réglage)
+      if (!tout) return;
+      etape('Infos ADOC…');
+      var parLic = {}; A.pers.forEach(function (p) { if (p.adoc_id) parLic[String(p.adoc_id).trim()] = p.id; });
+      var li = tout.lignes.filter(function (l) { return parLic[l.licence]; }).map(function (l) { return { id: parLic[l.licence], infos: l.infos }; });
+      return q(sb.rpc('adoc_infos_importer', { p_colonnes: tout.colonnes, p_lignes: li })).then(function (r) { resInfos = r; }).catch(function () { nbErr++; });
+    }).then(function () {
+      // 6. Classements FFT (direction) : mêmes règles que « Import classements FFT »
+      if (!fft) return;
+      etape('Classements FFT…');
+      var ch = fftChangements(fft).changes;
+      if (!ch.length) return;
+      return q(sb.rpc('fft_importer', { lignes: ch.map(function (x) { var o = { id: x.p.id, clt: x.clt, best: x.best }; if (x.niv !== undefined) o.niv = x.niv || ''; return o; }) }))
+        .then(function () { nbFft = ch.length; return chargerPers(true); }).catch(function () { nbErr++; });
+    }).then(function () {
       $('ad-r').innerHTML = '<p class="small" style="color:' + (nbErr ? 'var(--ko)' : 'var(--ok)') + '"><b>' + (nbErr ? 'Mise à jour faite, avec ' + nbErr + ' erreur' + (nbErr > 1 ? 's' : '') + '. Relance l\'import pour voir ce qui reste.' : 'Mise à jour terminée.') + '</b></p>' +
-        '<span class="small">' + (nouveaux.length + lies.length) + ' nouveau' + (nouveaux.length + lies.length > 1 ? 'x' : '') + ', ' + modifs.length + ' mis à jour' + (partis.length ? ', ' + partis.length + ' passé' + (partis.length > 1 ? 's' : '') + ' en ancien adhérent' : '') + (places ? ', ' + places + ' placé' + (places > 1 ? 's' : '') + ' dans leur créneau du planning' : '') + '.</span><span class="mut xs">Pense à donner leur niveau CLOC\'ARENA aux nouveaux jeunes qui jouent le tournoi.</span>';
+        '<span class="small">' + (nouveaux.length + lies.length) + ' nouveau' + (nouveaux.length + lies.length > 1 ? 'x' : '') + ', ' + modifs.length + ' mis à jour' + (partis.length ? ', ' + partis.length + ' passé' + (partis.length > 1 ? 's' : '') + ' en ancien adhérent' : '') + (places ? ', ' + places + ' placé' + (places > 1 ? 's' : '') + ' dans leur créneau du planning' : '') + '.</span>' +
+        (resInfos ? '<span class="small">Infos ADOC à jour pour ' + resInfos.fiches + ' fiche' + (resInfos.fiches > 1 ? 's' : '') + (resInfos.ecarts ? ', <b>' + resInfos.ecarts + ' différence' + (resInfos.ecarts > 1 ? 's' : '') + ' avec l\'appli</b> à regarder ci-dessous' : '') + '.</span>' : '') +
+        (nbFft ? '<span class="small">' + nbFft + ' classement' + (nbFft > 1 ? 's' : '') + ' FFT mis à jour.</span>' : '') +
+        '<span class="mut xs">Pense à donner leur niveau CLOC\'ARENA aux nouveaux jeunes qui jouent le tournoi.</span>';
+      adocEcarts();
     });
   };
+}
+
+// Réglage de l'import : « Tout reprendre d'ADOC » ou seulement les colonnes cochées
+function adocReglages() {
+  var box = $('ad-reg'); if (!box) return;
+  Promise.all([q(sb.from('adoc_reglages').select('tout').eq('id', 1)), q(sb.from('adoc_colonnes').select('nom, groupe, ordre, importer').order('ordre'))]).then(function (r) {
+    var tout = !(r[0] && r[0][0] && r[0][0].tout === false), cols = r[1] || [];
+    var G = window.ADOC_GROUPES || [];
+    box.innerHTML = '<b>Infos reprises d\'ADOC</b>' +
+      '<label class="c"><input type="checkbox" id="adr-tout"' + (tout ? ' checked' : '') + '><b>Tout reprendre d\'ADOC</b></label>' +
+      '<span class="mut xs">Cochée : toutes les colonnes de l\'export, même celles qu\'ADOC ajoutera plus tard. Décochée : seulement les colonnes cochées ci-dessous ; les autres sont effacées des fiches à la prochaine mise à jour.</span>' +
+      '<div id="adr-cols"' + (tout ? ' hidden' : '') + '>' + (cols.length ? G.map(function (g) {
+        var l = cols.filter(function (c) { return c.groupe === g[0]; }); if (!l.length) return '';
+        return '<div class="sect" style="margin-top:10px">' + esc(g[1]) + ' <button class="btn sm line" data-adrg="' + g[0] + '" style="margin-left:6px">Tout cocher</button></div>' +
+          l.map(function (c) { return '<label class="c small"><input type="checkbox" data-adrc="' + esc(c.nom) + '" data-g="' + c.groupe + '"' + (c.importer ? ' checked' : '') + '>' + esc(c.nom) + '</label>'; }).join('');
+      }).join('') : '<p class="mut small">La liste des colonnes apparaît après une première mise à jour ADOC.</p>') + '</div>' +
+      '<button class="btn" id="adr-ok">Enregistrer le réglage</button>';
+    $('adr-tout').onchange = function () { $('adr-cols').hidden = this.checked; };
+    all('[data-adrg]').forEach(function (b) { b.onclick = function () { var g = b.dataset.adrg; var l = all('[data-adrc][data-g="' + g + '"]'); var on = l.some(function (c) { return !c.checked; }); l.forEach(function (c) { c.checked = on; }); }; });
+    $('adr-ok').onclick = function () {
+      var b = this, t = $('adr-tout').checked, choisies = all('[data-adrc]').filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.adrc; });
+      b.disabled = true;
+      q(sb.rpc('adoc_reglages_enregistrer', { p_tout: t, p_colonnes: t ? null : choisies })).then(function () { toast('Réglage enregistré : il s\'applique à la prochaine mise à jour ADOC'); b.disabled = false; })
+        .catch(function () { toast('Enregistrement impossible'); b.disabled = false; });
+    };
+  }).catch(function () { box.innerHTML = '<span class="mut small">Réglage indisponible (mise à jour de la base à faire).</span>'; });
+}
+// Infos corrigées dans l'appli qu'ADOC donne autrement : garder l'appli ou prendre ADOC
+function adocEcarts() {
+  var box = $('ad-ec'); if (!box) return;
+  q(sb.rpc('adoc_ecarts')).then(function (l) {
+    l = l || [];
+    box.innerHTML = '<b>Différent d\'ADOC' + (l.length ? ' (' + l.length + ')' : '') + '</b>' + (l.length ? '<div class="list">' + l.slice(0, 200).map(function (x, i) {
+      return '<div class="it"><span class="small"><b>' + esc(x.prenom + ' ' + x.nom) + '</b> · ' + esc(x.colonne) + '<br>Appli : ' + esc(x.appli || 'vide') + '<br>ADOC : ' + esc(x.adoc || 'vide') + '</span>' +
+        '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn sm line" data-ade="' + i + '|1">Garder l\'appli</button><button class="btn sm" data-ade="' + i + '|0">Prendre ADOC</button></span></div>';
+    }).join('') + '</div>' : '<span class="mut small">Aucune différence : les infos corrigées dans l\'appli sont identiques à ADOC, ou ont déjà été tranchées.</span>');
+    all('[data-ade]').forEach(function (b) { b.onclick = function () {
+      var v = b.dataset.ade.split('|'), x = l[+v[0]]; b.disabled = true;
+      q(sb.rpc('adoc_ecart_trancher', { p_personne: x.personne_id, p_colonne: x.colonne, p_garder: v[1] === '1' })).then(function () { toast(v[1] === '1' ? 'Valeur de l\'appli gardée' : 'Valeur d\'ADOC reprise'); adocEcarts(); })
+        .catch(function () { toast('Enregistrement impossible'); b.disabled = false; });
+    }; });
+  }).catch(function () { box.innerHTML = '<span class="mut small">Liste indisponible.</span>'; });
 }
 
 // ---------- Groupes ----------
@@ -3160,13 +3232,17 @@ var DROITS_ROLES = [['bureau', 'Bureau'], ['accueil', 'Accueil'], ['enseignant',
 var DROITS_APPLI = [['ecrire_groupes', 'Écrire à n\'importe quel groupe (appli)', 'Les coachs écrivent toujours à leurs propres groupes.'], ['prive', 'Démarrer un message privé (bouton + dans Messages)', 'Les adhérents peuvent toujours répondre.']];
 // sous « Boutique et ardoise » : qui fait quoi sur les commandes
 var DROITS_CMD = [['cmd_encaisser', 'Commandes : noter un paiement au club', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_preparer', 'Commandes : imprimer, mot du coach, annuler', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_remettre', 'Commandes : remettre à la famille', 'Avec l\'accès « Boutique et ardoise ».']];
+// sous « Mise à jour ADOC » : qui voit chaque groupe d'infos ADOC dans les fiches, et qui peut les corriger (jamais les familles)
+var DROITS_ADOC = [['adoc_identite', 'Infos ADOC : voir l\'identité', 'Nationalité, représentant légal, âge…'], ['adoc_telephones', 'Infos ADOC : voir téléphones et mails', ''], ['adoc_coordonnees', 'Infos ADOC : voir l\'adresse', ''],
+  ['adoc_licence', 'Infos ADOC : voir la licence', 'Classements, échelon, ancienneté, réductions accordées…'], ['adoc_offres', 'Infos ADOC : voir les offres', 'Adhésion, formules de cours.'], ['adoc_divers', 'Infos ADOC : voir divers', 'Solde, échéances, badge, réservations, commentaire, saisies libres, compte Ten\'Up.'],
+  ['adoc_modifier', 'Infos ADOC : modifier', 'Seulement les infos que la personne voit.']];
 var DROITS_FIXES = ['droits', 'acces', 'equipe', 'reglages', 'historique', 'retours'];
 var DR = { onglet: 'roles', qui: null };
 function vueDroits(m) {
   m.innerHTML = entete('Rôles et accès', 'Qui voit quoi dans la gestion, et qui peut écrire aux familles. Règle d\'abord par rôle, puis ajuste personne par personne (ex. un membre du bureau chargé de la communication). La direction a toujours tout.') +
     '<div class="chips" style="margin-bottom:14px"><button class="chip' + (DR.onglet === 'roles' ? ' on' : '') + '" data-dro="roles">Par rôle</button><button class="chip' + (DR.onglet === 'perso' ? ' on' : '') + '" data-dro="perso">Par personne</button></div><div id="dr-l"><div class="skel"></div></div>';
   all('[data-dro]').forEach(function (b) { b.onclick = function () { DR.onglet = b.dataset.dro; vueDroits(m); }; });
-  var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); }); lignes = lignes.concat(DROITS_APPLI);
+  var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); if (x[0] === 'adoc') lignes = lignes.concat(DROITS_ADOC); }); lignes = lignes.concat(DROITS_APPLI);
   Promise.all([q(sb.from('acces_roles').select('role, module')), q(sb.rpc('equipe_acces')), q(sb.from('reglages_publics').select('valeur').eq('cle', 'prive_tous')).catch(function () { return []; })]).then(function (r) {
     var R = r[0] || [], E = r[1] || [], tous = !!(r[2] && r[2][0] && r[2][0].valeur === true);
     var aRole = function (role, mod) { return R.some(function (x) { return x.role === role && x.module === mod; }); };
@@ -3573,6 +3649,24 @@ function nivFftPropre(v) {
 }
 function fftRang(c) { if (!c) return -1; if (/^(N°|T)/.test(c)) return 1000 - (parseInt(c.replace(/\D/g, ''), 10) || 999) / 1000; return ECHELLE_FFT.indexOf(c); }
 function fftMeilleur() { var l = Array.prototype.slice.call(arguments).filter(Boolean); return l.sort(function (a, b) { return fftRang(b) - fftRang(a); })[0] || null; }
+// Changements de classement FFT à faire (aussi utilisé par la mise à jour ADOC)
+function fftChangements(lu) {
+  var lic = function (v) { return String(v || '').replace(/\s+/g, '').toUpperCase(); };
+  var parLic = {}, parNom = {}; A.pers.forEach(function (p) { if (p.adoc_id) parLic[lic(p.adoc_id)] = p; parNom[cle(p.nom) + '|' + cle(p.prenom)] = p; });
+  var changes = [], pareil = 0, inconnus = [], vides = 0;
+  lu.lignes.forEach(function (l) {
+    var p = (l.licence && parLic[lic(l.licence)]) || parNom[cle(l.nom) + '|' + cle(l.prenom)];
+    if (!p) { inconnus.push(l); return; }
+    var petit = p.date_naissance && age(p.date_naissance) <= 11;
+    var niv = petit && lu.colonnes.niv ? l.niv : undefined; // 12 ans et plus : la colonne Niveau est ignorée
+    if (!l.clt && !l.best && niv === undefined) { vides++; return; }
+    var clt = l.clt || p.classement_fft || null, best = fftMeilleur(p.meilleur_classement_fft, l.best, clt);
+    var nivChange = niv !== undefined && (niv || null) !== (p.niveau_fft || null);
+    if (clt === (p.classement_fft || null) && best === (p.meilleur_classement_fft || null) && !nivChange) { pareil++; return; }
+    changes.push({ p: p, clt: clt, best: best, niv: niv, nivChange: nivChange });
+  });
+  return { changes: changes, pareil: pareil, inconnus: inconnus, vides: vides };
+}
 function lireFft(XLSX, buf) {
   var wb = XLSX.read(buf, { type: 'array' });
   var ws = wb.Sheets['Détaillé'] || wb.Sheets[wb.SheetNames.filter(function (n) { return /d.taill/i.test(n); })[0]] || wb.Sheets[wb.SheetNames[0]];
@@ -3615,20 +3709,7 @@ function nvImportFft() {
     Promise.all([chargerXlsx(), f.arrayBuffer(), chargerPers(true)]).then(function (r) {
       var lu;
       try { lu = lireFft(r[0], r[1]); } catch (e) { $('ff-r').innerHTML = '<p class="small" style="color:var(--ko)">' + (e.message === 'colonne' ? 'Pas de colonne « Classement » dans ce fichier : ajoute-la dans l\'export ADOC.' : 'Ce fichier ne ressemble pas à un export ADOC (il faut une colonne « Licence »).') + '</p>'; return; }
-      var lic = function (v) { return String(v || '').replace(/\s+/g, '').toUpperCase(); };
-      var parLic = {}, parNom = {}; A.pers.forEach(function (p) { if (p.adoc_id) parLic[lic(p.adoc_id)] = p; parNom[cle(p.nom) + '|' + cle(p.prenom)] = p; });
-      var changes = [], pareil = 0, inconnus = [], vides = 0;
-      lu.lignes.forEach(function (l) {
-        var p = (l.licence && parLic[lic(l.licence)]) || parNom[cle(l.nom) + '|' + cle(l.prenom)];
-        if (!p) { inconnus.push(l); return; }
-        var petit = p.date_naissance && age(p.date_naissance) <= 11;
-        var niv = petit && lu.colonnes.niv ? l.niv : undefined; // 12 ans et plus : la colonne Niveau est ignorée
-        if (!l.clt && !l.best && niv === undefined) { vides++; return; }
-        var clt = l.clt || p.classement_fft || null, best = fftMeilleur(p.meilleur_classement_fft, l.best, clt);
-        var nivChange = niv !== undefined && (niv || null) !== (p.niveau_fft || null);
-        if (clt === (p.classement_fft || null) && best === (p.meilleur_classement_fft || null) && !nivChange) { pareil++; return; }
-        changes.push({ p: p, clt: clt, best: best, niv: niv, nivChange: nivChange });
-      });
+      var fc = fftChangements(lu), changes = fc.changes, pareil = fc.pareil, inconnus = fc.inconnus, vides = fc.vides;
       var liste = function (t, arr, fn) { return arr.length ? '<details' + (arr.length < 15 ? ' open' : '') + '><summary class="small"><b>' + t + ' (' + arr.length + ')</b></summary><div class="small mut" style="margin:6px 0 0 14px">' + arr.slice(0, 300).map(fn).join('<br>') + '</div></details>' : ''; };
       $('ff-r').innerHTML = '<p class="xs mut">Colonnes lues : ' + esc([lu.colonnes.clt, lu.colonnes.best, lu.colonnes.niv].filter(Boolean).join(' · ')) + (lu.colonnes.niv ? ' (niveau pris seulement pour les 11 ans et moins)' : '') + '</p>' +
         '<div class="kpis" style="margin:8px 0"><div class="kpi"><b>' + lu.lignes.length + '</b><span>dans le fichier</span></div><div class="kpi"><b>' + changes.length + '</b><span>à mettre à jour</span></div><div class="kpi"><b>' + pareil + '</b><span>déjà à jour</span></div><div class="kpi"><b>' + inconnus.length + '</b><span>introuvables</span></div></div>' +
