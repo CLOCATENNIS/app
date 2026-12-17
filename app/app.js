@@ -2876,10 +2876,24 @@ function remplirGroupe(gid) {
     if (ng.length) h += '<section class="card stack" style="gap:6px"><span class="eyebrow">Next Gen sur ce cours</span>' + ng.map(function (n) { return '<span class="small"><b>' + esc(n.personnes ? n.personnes.prenom + ' ' + n.personnes.nom : '?') + '</b> · ' + GRADES_NG[n.grade] + ' · ' + n.arrivee.slice(0, 5).replace(':', 'h') + ' – ' + n.depart.slice(0, 5).replace(':', 'h') + '</span>'; }).join('') + '</section>';
     h += '<section class="card tight"><div class="eyebrow" style="padding:12px 0 4px">Joueurs (' + mb.length + ')</div>' + mb.map(function (m) {
       var nb = notes.filter(function (n) { return n.personne_id === m.personne_id; }).length;
-      return '<div class="row"><span><b>' + esc(m.personnes.prenom + ' ' + m.personnes.nom) + '</b>' + (nb ? ' <span class="badge" style="background:var(--sun);color:#12304a">' + nb + ' note' + (nb > 1 ? 's' : '') + '</span>' : '') + '</span><span class="mut small">' + [m.personnes.niveau_arena, age(m.personnes.date_naissance)].filter(Boolean).map(esc).join(' · ') + '</span></div>';
+      return '<div class="row"><span><b>' + esc(m.personnes.prenom + ' ' + m.personnes.nom) + '</b>' + (nb ? ' <span class="badge" style="background:var(--sun);color:#12304a">' + nb + ' note' + (nb > 1 ? 's' : '') + '</span>' : '') + '</span><span class="mut small">' + [m.personnes.niveau_arena, age(m.personnes.date_naissance)].filter(Boolean).map(esc).join(' · ') +
+        ' <button class="chip" data-adxp="' + m.personne_id + '" hidden style="min-height:28px;height:28px;margin-left:6px">Infos</button></span></div>';
     }).join('') + '</section>';
     box.innerHTML = h;
     lierEcrireGroupe(gid);
+    // Infos ADOC des joueurs : bouton visible seulement pour les rôles autorisés (Rôles et accès) ; la base filtre aussi
+    if (window.ADOC_FICHE) q(sb.rpc('adoc_droits')).then(function (d) {
+      if (!d || !d.voir || !d.voir.length) return;
+      Array.prototype.forEach.call(box.querySelectorAll('[data-adxp]'), function (b) {
+        b.hidden = false;
+        b.onclick = function () {
+          var m = mb.filter(function (x) { return x.personne_id === b.dataset.adxp; })[0];
+          modale('<h2 style="margin:0 0 6px;font-size:20px">' + esc(m ? m.personnes.prenom + ' ' + m.personnes.nom : 'Joueur') + '</h2><div id="adx-box"><div class="skel"></div></div>', function () {
+            window.ADOC_FICHE($('adx-box'), b.dataset.adxp, { sb: sb, q: q, esc: esc, toast: toast });
+          });
+        };
+      });
+    }).catch(function () { });
     if ($('nt-ok')) $('nt-ok').onclick = function () {
       var t = $('nt-t').value.trim(); if (!t) return toast('Écris ta note');
       $('nt-ok').disabled = true;
