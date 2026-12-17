@@ -3967,6 +3967,23 @@ function vueJeux(m, id) {
         (J.malusDe(JE.manches, JE.config, e.gagnant, i + 1) ? '<div style="margin-top:8px"><span class="badge b-warn">Prochaine manche : ' + esc(J.malusDe(JE.manches, JE.config, e.gagnant, i + 1)) + '</span></div>' : '') + '</div>' +
         '<div class="card" style="margin-top:12px"><b>Classement</b><div class="list" style="margin-top:6px">' + c.slice(0, 10).map(function (x, n) { return '<div class="it"><span>' + (n + 1) + '. ' + esc(nom(x.k)) + '</span><span class="mut small">' + esc(x.txt) + '</span></div>'; }).join('') + '</div></div>' +
         '<div class="chips" style="margin-top:12px"><button class="btn sm ghost" id="jx-undo">Annuler la fin de manche</button>' + (i < JE.manches.length - 1 ? '<button class="btn sm" id="jx-next">Manche ' + (i + 2) + ' →</button>' : '') + '</div>';
+    }
+    // Joueur pas disponible : reculer d'une place, mettre en attente, puis « Présent » (ou forfait)
+    var dispoBtns = function (k, n) {
+      if (!e || e.statut !== 'en_cours') return '';
+      var b = '';
+      if (n < e.file.length - 1) b += '<button class="btn sm ghost" data-jxrec="' + esc(k) + '" title="Il passe après le suivant">Reculer</button>';
+      if (fmt === 'ops2' || e.file.length > 1) b += '<button class="btn sm ghost" data-jxatt="' + esc(k) + '" title="Il sort de la file jusqu\'à ce que tu le dises présent">Pas là</button>';
+      return b ? '<span style="display:flex;gap:6px;flex-shrink:0">' + b + '</span>' : '';
+    };
+    var carteAttente = function () {
+      if (!e || e.statut !== 'en_cours' || !(fmt === 'ops' || fmt === 'roi' || fmt === 'ops2')) return '';
+      var A = e.attente || [];
+      var surprise = e.mode === 'surprise' && e.file.length > (fmt === 'ops2' ? 0 : 1) ? '<div class="mut small" style="margin-top:6px">Pas là : ' + e.file.map(function (k) { return '<button class="btn sm ghost" data-jxatt="' + esc(k) + '" style="margin:2px">' + esc(nom(k)) + '</button>'; }).join('') + '</div>' : '';
+      return '<div class="card" style="margin-top:12px"><b>En attente</b> <span class="mut small">· joueurs pas disponibles, ils reviennent comme prochain challenger quand tu touches « Présent »' + (fmt === 'roi' ? '' : ' (si la file se vide, ils sont rappelés automatiquement)') + '</span>' +
+        '<div class="list" style="margin-top:6px">' + (A.length ? A.map(function (k) { return '<div class="it"><span>' + esc(nom(k)) + '</span><span style="display:flex;gap:6px"><button class="btn sm ok" data-jxpre="' + esc(k) + '">Présent</button><button class="btn sm ko" data-jxfor="' + esc(k) + '">Forfait</button></span></div>'; }).join('') : '<div class="it mut small">Personne.</div>') + '</div>' + surprise + '</div>';
+    };
+    if (!e || e.statut === 'finie') {
     } else if (fmt === 'ops2') {
       var ms = J.malusSerie(J.regles(M, JE.config), e.serie);
       var anc = function (l) { if (l.length < 2) return ''; var a0 = e.arr[l[0]] || 0, a1 = e.arr[l[1]] || 0; return a0 === a1 ? 'si elle perd : tirage au sort' : 'si elle perd, sort : ' + nom(a0 < a1 ? l[0] : l[1]); };
@@ -3976,7 +3993,7 @@ function vueJeux(m, id) {
         '<div style="text-align:center;margin-top:8px">Série : <b>' + e.serie + '</b>' + (e.best ? ' · record ' + esc(nom(e.best.k)) + ' & ' + esc(nom(e.best.k2)) + ' (' + e.best.n + ')' : '') + ' · ' + e.file.length + ' à entrer</div></div>' +
         '<div class="chips" style="margin:12px 0"><button class="btn sm ghost" id="jx-undo"' + (e.hist && e.hist.length ? '' : ' disabled') + '>Annuler le dernier point</button><button class="btn sm ok" id="jx-fin">Terminer la manche</button><button class="btn sm ko" id="jx-redraw">Refaire le tirage</button></div>' +
         (e.mode === 'surprise' ? '<div class="card"><b>Le joueur qui entre est tiré au hasard</b> <span class="mut small">parmi : ' + e.file.map(function (k) { return esc(nom(k)) + malus(k, i); }).join(', ') + '</span></div>'
-          : '<div class="card"><b>Entrent ensuite</b><div class="list" style="margin-top:6px">' + e.file.map(function (k, n) { return '<div class="it"><span>' + (n + 1) + '. ' + esc(nom(k)) + (n === 0 ? ' <span class="badge b-ac">entre au prochain point</span>' : '') + malus(k, i) + '</span></div>'; }).join('') + (e.file.length ? '' : '<div class="it mut small">Plus personne : le prochain point désigne les vainqueurs.</div>') + '</div></div>') +
+          : '<div class="card"><b>Entrent ensuite</b><div class="list" style="margin-top:6px">' + e.file.map(function (k, n) { return '<div class="it"><span>' + (n + 1) + '. ' + esc(nom(k)) + (n === 0 ? ' <span class="badge b-ac">entre au prochain point</span>' : '') + malus(k, i) + '</span>' + dispoBtns(k, n) + '</div>'; }).join('') + (e.file.length ? '' : '<div class="it mut small">Plus personne : le prochain point désigne les vainqueurs.</div>') + '</div></div>') +
         (e.out.length ? '<div class="card" style="margin-top:12px"><span class="mut small">Éliminés : ' + e.out.map(function (k) { return esc(nom(k)); }).join(', ') + '</span></div>' : '');
     } else if (fmt === 'ops' || fmt === 'roi') {
       var ch = e.file[0];
@@ -3985,7 +4002,7 @@ function vueJeux(m, id) {
         '<div style="text-align:center;margin-top:12px">Série : <b>' + e.serie + '</b>' + (e.best ? ' · record ' + esc(nom(e.best.k)) + ' (' + e.best.n + ')' : '') + (fmt === 'ops' ? ' · reste ' + e.file.length + ' challenger' + (e.file.length > 1 ? 's' : '') : '') + '</div></div>' +
         '<div class="chips" style="margin:12px 0"><button class="btn sm ghost" id="jx-undo"' + (e.hist && e.hist.length ? '' : ' disabled') + '>Annuler le dernier point</button>' + (fmt === 'roi' ? '<button class="btn sm ok" id="jx-fin">Terminer la manche</button>' : '') + '<button class="btn sm ko" id="jx-redraw">Refaire le tirage</button></div>' +
         (e.mode === 'surprise' ? '<div class="card"><b>Adversaire suivant tiré au hasard</b> <span class="mut small">' + (e.file.length > 1 ? 'parmi ' + (e.file.length - 1) + ' : ' : 'dernier challenger') + e.file.slice(1).map(function (k) { return esc(nom(k)) + malus(k, i); }).join(', ') + '</span>' + (fmt === 'ops' && e.out.length ? '<div class="mut small" style="margin-top:6px">Éliminés : ' + e.out.map(function (k) { return esc(nom(k)); }).join(', ') + '</div>' : '') + '</div>' : '<div class="card"><b>' + (fmt === 'ops' ? 'Ordre de passage' : 'File d\'attente') + '</b><div class="list" style="margin-top:6px">' +
-        e.file.map(function (k, n) { return '<div class="it"><span>' + (n + 1) + '. ' + esc(nom(k)) + (n === 0 ? ' <span class="badge b-ac">au service</span>' : '') + malus(k, i) + '</span>' + (fmt === 'roi' ? '<span class="mut small">' + (e.pts[k] || 0) + ' pt' + ((e.pts[k] || 0) > 1 ? 's' : '') + '</span>' : '') + '</div>'; }).join('') +
+        e.file.map(function (k, n) { return '<div class="it"><span>' + (n + 1) + '. ' + esc(nom(k)) + (n === 0 ? ' <span class="badge b-ac">au service</span>' : '') + malus(k, i) + '</span>' + (fmt === 'roi' ? '<span class="mut small">' + (e.pts[k] || 0) + ' pt' + ((e.pts[k] || 0) > 1 ? 's' : '') + '</span>' : '') + dispoBtns(k, n) + '</div>'; }).join('') +
         (fmt === 'ops' && e.out.length ? '<div class="it mut small">Éliminés : ' + e.out.map(function (k) { return esc(nom(k)); }).join(', ') + '</div>' : '') + '</div></div>');
     } else if (fmt === 'montante') {
       h += '<div class="card"><b>Tour ' + e.tour + '</b> <span class="mut small">· touche le gagnant de chaque terrain, puis valide le tour</span><div class="stack" style="margin-top:10px">' +
@@ -3998,6 +4015,7 @@ function vueJeux(m, id) {
         e.ordre.map(function (k) { return '<tr><td>' + esc(nom(k)) + malus(k, i) + '</td>' + e.defis.map(function (d, n) { var v = e.scores[k][n]; return '<td><input class="f" style="width:72px" type="number" inputmode="numeric" data-jxs="' + esc(k) + '|' + n + '" value="' + (v == null ? '' : v) + '"></td>'; }).join('') + '<td><b data-jxtot="' + esc(k) + '">' + J.total(e, k) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
         '<div class="chips" style="margin-top:12px"><button class="btn sm ok" id="jx-fin">Terminer la manche</button><button class="btn sm ko" id="jx-redraw">Recommencer</button></div>';
     }
+    h += carteAttente();
     // Palmarès
     var fins = JE.manches.map(function (mm, j) { return [mm, j]; }).filter(function (x) { return x[0].etat && x[0].etat.statut === 'finie'; });
     if (fins.length) h += '<div class="card" style="margin-top:12px"><b>Palmarès</b><div class="list" style="margin-top:6px">' + fins.map(function (x) { var ee = x[0].etat; return '<div class="it"><span>' + esc(J.nomManche(x[0], x[1])) + ' · <b>' + esc(gNom(ee)) + '</b>' + (x[0].lot ? ' · ' + esc(x[0].lot) : '') + '</span><span class="mut small">' + (ee.best ? 'série : ' + esc(nom(ee.best.k)) + ' (' + ee.best.n + ')' : esc(F[ee.fmt].court)) + '</span></div>'; }).join('') + '</div></div>';
@@ -4013,6 +4031,10 @@ function vueJeux(m, id) {
     all('[data-jxmo]').forEach(function (b) { b.onclick = function () { M.mode = b.dataset.jxmo; enregistrer(); jouer(); }; });
     if ($('jx-fmt')) $('jx-fmt').onchange = function () { M.fmt = this.value; enregistrer(); jouer(); };
     if ($('jx-tirage')) $('jx-tirage').onclick = function () { maj(J.demarrer(M.fmt || JE.format, JE.joueurs.filter(function (p) { return !p.hors_ops; }).map(function (p) { return p.k; }), JE.config, M.mode)); toast('Tirage fait : premier match sur le terrain'); };
+    all('[data-jxrec]').forEach(function (b) { b.onclick = function () { maj(J.reculer(e, b.dataset.jxrec)); toast(nom(b.dataset.jxrec) + ' recule d\'une place'); }; });
+    all('[data-jxatt]').forEach(function (b) { b.onclick = function () { maj(J.enAttente(e, b.dataset.jxatt)); toast(nom(b.dataset.jxatt) + ' est en attente'); }; });
+    all('[data-jxpre]').forEach(function (b) { b.onclick = function () { maj(J.present(e, b.dataset.jxpre)); toast(nom(b.dataset.jxpre) + ' revient : prochain challenger'); }; });
+    all('[data-jxfor]').forEach(function (b) { b.onclick = function () { if (confirm(nom(b.dataset.jxfor) + ' quitte la manche (forfait, sans point) ?')) maj(J.forfait(e, b.dataset.jxfor)); }; });
     all('[data-jxw]').forEach(function (b) { b.onclick = function () { var ne = J.point(e, b.dataset.jxw, J.regles(M, JE.config)); var msg = []; if (ne.sortie) msg.push(nom(ne.sortie.k) + ' sort' + (ne.sortie.tirage ? ' (tirage au sort)' : ' (le plus ancien)')); if (ne.dernierAcc) msg.push(nom(ne.dernierAcc.k) + ' enfile : ' + ne.dernierAcc.t); if (msg.length) toast(msg.join(' · ')); maj(ne); }; });
     all('[data-jxc]').forEach(function (b) { b.onclick = function () { var v = b.dataset.jxc.split('|'); J.choisir(e, +v[0], v.slice(1).join('|')); maj(e); }; });
     if ($('jx-tour')) $('jx-tour').onclick = function () { maj(J.validerTour(e, J.regles(M, JE.config))); };
@@ -4153,7 +4175,7 @@ function jxBlocMalus(cf, p) {
     '<div class="stack" id="' + p + '-m3b" style="gap:6px"' + (cf.acc_on ? '' : ' hidden') + '><span class="mut xs">Le joueur enfile un accessoire de plus et le garde jusqu\'à la fin de la manche. L\'appli dit lequel.</span>' +
     '<div class="jx-pal jx-pal3" style="grid-template-columns:auto 64px minmax(0,1fr)"><span class="small">Un accessoire tous les</span><input class="f" type="number" min="1" max="20" id="' + p + '-at" value="' + (cf.acc_tous || 1) + '" aria-label="Tous les combien de points"><span class="small">point(s) gagné(s)</span></div>' +
     '<label class="l">Le lot d\'accessoires (un par ligne)<textarea class="f" id="' + p + '-al" style="min-height:120px">' + esc((cf.acc_lot || JX_DEF_ACC).join('\n')) + '</textarea></label>' +
-    '<label class="l">Choix de l\'accessoire<select class="f" id="' + p + '-am"><option value="hasard"' + (cf.acc_mode !== 'ordre' ? ' selected' : '') + '>Tiré au hasard dans le lot (sans doublon pour un joueur)</option><option value="ordre"' + (cf.acc_mode === 'ordre' ? ' selected' : '') + '>Dans l\'ordre de la liste</option></select></label></div></div>';
+    '<label class="l">Choix de l\'accessoire<select class="f" id="' + p + '-am"><option value="hasard"' + (cf.acc_mode !== 'ordre' ? ' selected' : '') + '>Tiré au hasard dans le lot (sans doublon pour un joueur)</option><option value="ordre"' + (cf.acc_mode === 'ordre' ? ' selected' : '') + '>Dans l\'ordre de la liste</option><option value="choix"' + (cf.acc_mode === 'choix' ? ' selected' : '') + '>Choisi par le challenger qui entre (pas de tirage, la liste ne sert pas)</option></select></label></div></div>';
 }
 function jxLireMalus(p) {
   var lire = function (id) { return all('#' + id + ' .jx-pal').map(function (r) { var i = r.querySelectorAll('input'); return { n: Math.max(1, Math.min(50, parseInt(i[0].value, 10) || 0)), t: i[1].value.trim() }; }).filter(function (x) { return x.n && x.t; }).sort(function (a, b) { return a.n - b.n; }).slice(0, 12); };

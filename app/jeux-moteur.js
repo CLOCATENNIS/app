@@ -50,7 +50,7 @@ function point(e, qui, R) {
   e.pts[e.champ] = (e.pts[e.champ] || 0) + 1;
   if (!e.best || e.serie > e.best.n) e.best = { k: e.champ, n: e.serie };
   accGagne(e, e.champ, e.pts[e.champ], R);
-  if (e.fmt === 'ops') { e.out.push(perdant); if (!e.file.length) { e.statut = 'finie'; e.gagnant = e.champ; e.fin = new Date().toISOString(); } }
+  if (e.fmt === 'ops') { e.out.push(perdant); rappel(e); if (!e.file.length) { e.statut = 'finie'; e.gagnant = e.champ; e.fin = new Date().toISOString(); } }
   else e.file.push(perdant);
   // Mode surprise : le prochain adversaire est tiré au sort parmi ceux qui attendent
   if (e.mode === 'surprise' && e.file.length > 1) { var r = Math.floor(Math.random() * (e.file.length - (e.fmt === 'roi' ? 1 : 0))), t = e.file[0]; e.file[0] = e.file[r]; e.file[r] = t; }
@@ -70,12 +70,38 @@ function pointDouble(e, qui, R) {
   var a0 = e.arr[L[0]] || 0, a1 = e.arr[L[1]] || 0, egal = a0 === a1, i = egal ? Math.floor(Math.random() * 2) : (a0 < a1 ? 0 : 1);
   var sortant = L[i], reste = L[1 - i];
   e.out.push(sortant); e.sortie = { k: sortant, tirage: egal };
+  rappel(e);
   if (e.file.length) {
     var j = e.mode === 'surprise' ? Math.floor(Math.random() * e.file.length) : 0, nv = e.file.splice(j, 1)[0];
     e.arr[nv] = ++e.tick; e.eqA = W.slice(); e.eqB = [reste, nv];
   } else { e.eqA = W.slice(); e.eqB = [reste]; e.statut = 'finie'; e.gagnant = W[0]; e.gagnants = W.slice(); e.fin = new Date().toISOString(); }
   return e;
 }
+// Joueur pas disponible (One Point Slam, roi du terrain) : il recule d'une place, ou passe « en attente » hors de la file
+// jusqu'à ce qu'on le dise présent (il redevient alors le prochain challenger). Si la file se vide, les joueurs en attente sont rappelés.
+function peutAttendre(e) { return e && (e.fmt === 'ops' || e.fmt === 'roi' || e.fmt === 'ops2') && e.statut === 'en_cours'; }
+function reculer(e, k) {
+  if (!peutAttendre(e)) return e;
+  var i = e.file.indexOf(k); if (i < 0 || i >= e.file.length - 1) return e;
+  sauver(e); e.file[i] = e.file[i + 1]; e.file[i + 1] = k; return e;
+}
+function enAttente(e, k) {
+  if (!peutAttendre(e)) return e;
+  var i = e.file.indexOf(k); if (i < 0 || (e.fmt !== 'ops2' && e.file.length < 2)) return e;
+  sauver(e); e.file.splice(i, 1); e.attente = (e.attente || []).concat([k]); return e;
+}
+function present(e, k) {
+  if (!peutAttendre(e) || !e.attente || e.attente.indexOf(k) < 0) return e;
+  sauver(e); e.attente = e.attente.filter(function (x) { return x !== k; });
+  e.file.splice(Math.min(e.fmt === 'ops2' ? 0 : 1, e.file.length), 0, k); return e;
+}
+// Forfait : le joueur en attente quitte la manche (éliminé sans point)
+function forfait(e, k) {
+  if (!peutAttendre(e) || !e.attente || e.attente.indexOf(k) < 0) return e;
+  sauver(e); e.attente = e.attente.filter(function (x) { return x !== k; });
+  if (e.fmt !== 'roi') e.out.push(k); return e;
+}
+function rappel(e) { if (!e.file.length && e.attente && e.attente.length) { e.file = e.attente.slice(); e.attente = []; e.rappel = true; } else delete e.rappel; }
 function tourPret(e) { return e.terrains && e.terrains.every(function (t, i) { return e.choix && e.choix[i]; }); }
 function validerTour(e, R) {
   if (!tourPret(e)) return e;
@@ -109,12 +135,14 @@ function classement(e) {
     var top = (e.eqA || []).concat(e.eqB || []).concat((e.out || []).slice().reverse());
     L = top.map(function (k) { return { k: k, val: e.pts[k] || 0, txt: (e.pts[k] || 0) + ' pt' + ((e.pts[k] || 0) > 1 ? 's' : '') }; });
     (e.file || []).forEach(function (k) { L.push({ k: k, val: 0, txt: 'à jouer' }); });
+    (e.attente || []).forEach(function (k) { L.push({ k: k, val: 0, txt: 'en attente' }); });
     return L;
   }
   if (e.fmt === 'ops') {
     var rang = (e.out || []).slice(); if (e.champ) rang.push(e.champ);
     L = rang.reverse().map(function (k, i) { return { k: k, val: e.pts[k] || 0, txt: (e.pts[k] || 0) + ' pt' + ((e.pts[k] || 0) > 1 ? 's' : '') }; });
     (e.file || []).forEach(function (k) { L.push({ k: k, val: 0, txt: 'à jouer' }); });
+    (e.attente || []).forEach(function (k) { L.push({ k: k, val: 0, txt: 'en attente' }); });
     return L;
   }
   if (e.fmt === 'roi') L = e.ordre.map(function (k) { return { k: k, val: e.pts[k] || 0, txt: (e.pts[k] || 0) + ' pt' + ((e.pts[k] || 0) > 1 ? 's' : '') }; });
@@ -164,12 +192,15 @@ function paliersManche(cfg) {
 function regles(M, cfg) {
   var r = (M && M.regles) || cfg || {};
   return { manche: Array.isArray(r) || r.malus_manche_on !== false ? paliersManche(r) : [], serie: !Array.isArray(r) && r.malus_serie_on ? (r.paliers_serie || []) : [],
-    acc: !Array.isArray(r) && r.acc_on ? (r.acc_lot || []).filter(Boolean) : [], accTous: Math.max(1, (r && r.acc_tous) || 1), accMode: (r && r.acc_mode) || 'hasard' };
+    // acc_mode « choix » : pas de tirage dans l'appli, le challenger qui entre choisit lui-même un accessoire pour son adversaire
+    acc: !Array.isArray(r) && r.acc_on && r.acc_mode !== 'choix' ? (r.acc_lot || []).filter(Boolean) : [], accChoix: !Array.isArray(r) && !!r.acc_on && r.acc_mode === 'choix',
+    accTous: Math.max(1, (r && r.acc_tous) || 1), accMode: (r && r.acc_mode) || 'hasard' };
 }
 function resumeRegles(R) {
   var l = [];
   if (R.manche.length) l.push('Malus de manche gagnée : ' + R.manche.map(function (x) { return 'dès ' + x.n + ' → ' + x.t; }).join(', '));
   if (R.serie.length) l.push('Malus de série : ' + R.serie.map(function (x) { return 'dès ' + x.n + ' d\'affilée → ' + x.t; }).join(', '));
+  if (R.accChoix) l.push('Accessoire : le challenger qui entre sur le terrain choisit un accessoire pour son adversaire');
   if (R.acc.length) l.push('Un accessoire obligatoire ' + (R.accTous > 1 ? 'tous les ' + R.accTous + ' points gagnés' : 'à chaque point gagné') + ' (lot de ' + R.acc.length + ')');
   return l;
 }
@@ -187,5 +218,5 @@ function malusDe(manches, cfg, k, i) { var v = victoiresAvant(manches, k, i); re
 // Série : R = regles(...) (ou ancienne config) ; le joueur sur le terrain prend le malus dès n points d'affilée, il le perd en perdant un point
 function malusSerie(R, serie) { if (!R || !serie) return ''; var l = Array.isArray(R.serie) ? R.serie : (R.malus_serie_on ? R.paliers_serie : []); return palier(l, serie); }
 function nomManche(M, i) { var t = M && M.titre ? String(M.titre).trim() : ''; return t || 'Manche ' + (i + 1); }
-G.JEUX = { FORMATS: FORMATS, nomManche: nomManche, regles: regles, resumeRegles: resumeRegles, accDe: accDe, malusSerie: malusSerie, demarrer: demarrer, point: point, choisir: choisir, tourPret: tourPret, validerTour: validerTour, noter: noter, total: total, classement: classement, terminer: terminer, annuler: annuler, victoiresAvant: victoiresAvant, malusDe: malusDe, melange: melange };
+G.JEUX = { reculer: reculer, enAttente: enAttente, present: present, forfait: forfait, FORMATS: FORMATS, nomManche: nomManche, regles: regles, resumeRegles: resumeRegles, accDe: accDe, malusSerie: malusSerie, demarrer: demarrer, point: point, choisir: choisir, tourPret: tourPret, validerTour: validerTour, noter: noter, total: total, classement: classement, terminer: terminer, annuler: annuler, victoiresAvant: victoiresAvant, malusDe: malusDe, melange: melange };
 })(typeof window !== 'undefined' ? window : globalThis);

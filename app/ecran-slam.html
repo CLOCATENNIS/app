@@ -98,7 +98,7 @@ footer .palmar b{color:var(--or)}
   <footer><span class="vamos">VAMOS HR!</span><span class="palmar" id="palmar"></span><span id="maj"></span></footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="jeux-moteur.js?v=202611131530"></script>
+<script src="jeux-moteur.js?v=202612180000"></script>
 <script>
 (function () {
 'use strict';
@@ -166,7 +166,8 @@ function rendre(D) {
     return '<div class="cote"><div class="role">' + lbl + '</div>' + (l.length ? l.map(function (k) { return '<div class="nom' + (dbl ? ' d' : '') + '">' + nom(k) + '</div>' + tags(k, tenant); }).join('') : '<div class="nom" style="color:var(--or)">Victoire !</div>') + '</div>';
   };
   var info = '';
-  if (e.dernierAcc) info = '🎭 <b>' + nom(e.dernierAcc.k) + '</b> enfile : <b>' + esc(e.dernierAcc.t) + '</b>';
+  if (R.accChoix && B.length) info = '🎭 <b>' + B.map(nom).join(' &amp; ') + '</b> ' + (B.length > 1 ? 'choisissent' : 'choisit') + ' un accessoire pour <b>' + A.map(nom).join(' &amp; ') + '</b>';
+  else if (e.dernierAcc) info = '🎭 <b>' + nom(e.dernierAcc.k) + '</b> enfile : <b>' + esc(e.dernierAcc.t) + '</b>';
   else if (dbl && e.sortie) info = '<b>' + nom(e.sortie.k) + '</b> sort ' + (e.sortie.tirage ? '(tirage au sort)' : '(le plus ancien sur le terrain)');
   else info = 'Série en cours : <b>' + e.serie + '</b>' + (e.best && e.best.n > 1 ? ' · record de la manche : <b>' + nom(e.best.k) + '</b> (' + e.best.n + ')' : '');
   if (!restants && fmt === 'ops') info = '<b>Dernier point pour la victoire !</b>';
@@ -182,14 +183,15 @@ function rendre(D) {
   };
   if (surprise) {
     suite.innerHTML = '<div class="carte n1" style="grid-column:1/3"><span class="q">Prochain challenger</span><span class="nom">Tiré au hasard</span><span style="font-size:clamp(14px,1.6vw,30px)">parmi ' + pl(file.length, 'joueur') + ' · tout le monde reste prêt !</span></div>' +
-      '<div class="ensuite vide2">Mode surprise</div>';
+      '<div class="ensuite vide2">Mode surprise' + ((e.attente || []).length ? '<br><span class="plus">⏸ En attente : ' + e.attente.map(nom).join(', ') + '</span>' : '') + '</div>';
     return;
   }
   var h = '';
   for (var r = 0; r < 2; r++) h += file[r] ? carte(file[r], r) : '<div class="carte" style="opacity:.25"></div>';
   var trois = file.slice(2, 5), reste = Math.max(0, file.length - 5);
-  h += trois.length ? '<div class="ensuite"><h2>Ensuite</h2><ol>' + trois.map(function (k, j) { return '<li><b>' + (j + 3) + '.</b><span>' + nom(k) + '</span></li>'; }).join('') + '</ol>' + (reste ? '<span class="plus">+ ' + reste + ' après</span>' : '') + '</div>'
-    : '<div class="ensuite vide2">' + (file.length ? 'Plus personne après' : 'Fin de manche toute proche') + '</div>';
+  var att = (e.attente || []).length ? '<span class="plus">⏸ En attente : ' + e.attente.map(nom).join(', ') + '</span>' : '';
+  h += trois.length ? '<div class="ensuite"><h2>Ensuite</h2><ol>' + trois.map(function (k, j) { return '<li><b>' + (j + 3) + '.</b><span>' + nom(k) + '</span></li>'; }).join('') + '</ol>' + (reste ? '<span class="plus">+ ' + reste + ' après</span>' : '') + att + '</div>'
+    : '<div class="ensuite vide2">' + (file.length ? 'Plus personne après' : 'Fin de manche toute proche') + (att ? '<br>' + att : '') + '</div>';
   suite.innerHTML = h;
 }
 
