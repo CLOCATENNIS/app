@@ -98,7 +98,7 @@ footer .palmar b{color:var(--or)}
   <footer><span class="vamos">VAMOS HR!</span><span class="palmar" id="palmar"></span><span id="maj"></span></footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="jeux-moteur.js?v=202611131530"></script>
+<script src="jeux-moteur.js?v=202612172345"></script>
 <script>
 (function () {
 'use strict';
@@ -166,7 +166,8 @@ function rendre(D) {
     return '<div class="cote"><div class="role">' + lbl + '</div>' + (l.length ? l.map(function (k) { return '<div class="nom' + (dbl ? ' d' : '') + '">' + nom(k) + '</div>' + tags(k, tenant); }).join('') : '<div class="nom" style="color:var(--or)">Victoire !</div>') + '</div>';
   };
   var info = '';
-  if (e.dernierAcc) info = '🎭 <b>' + nom(e.dernierAcc.k) + '</b> enfile : <b>' + esc(e.dernierAcc.t) + '</b>';
+  if (R.accChoix && B.length) info = '🎭 <b>' + B.map(nom).join(' &amp; ') + '</b> ' + (B.length > 1 ? 'choisissent' : 'choisit') + ' un accessoire pour <b>' + A.map(nom).join(' &amp; ') + '</b>';
+  else if (e.dernierAcc) info = '🎭 <b>' + nom(e.dernierAcc.k) + '</b> enfile : <b>' + esc(e.dernierAcc.t) + '</b>';
   else if (dbl && e.sortie) info = '<b>' + nom(e.sortie.k) + '</b> sort ' + (e.sortie.tirage ? '(tirage au sort)' : '(le plus ancien sur le terrain)');
   else info = 'Série en cours : <b>' + e.serie + '</b>' + (e.best && e.best.n > 1 ? ' · record de la manche : <b>' + nom(e.best.k) + '</b> (' + e.best.n + ')' : '');
   if (!restants && fmt === 'ops') info = '<b>Dernier point pour la victoire !</b>';

@@ -164,12 +164,15 @@ function paliersManche(cfg) {
 function regles(M, cfg) {
   var r = (M && M.regles) || cfg || {};
   return { manche: Array.isArray(r) || r.malus_manche_on !== false ? paliersManche(r) : [], serie: !Array.isArray(r) && r.malus_serie_on ? (r.paliers_serie || []) : [],
-    acc: !Array.isArray(r) && r.acc_on ? (r.acc_lot || []).filter(Boolean) : [], accTous: Math.max(1, (r && r.acc_tous) || 1), accMode: (r && r.acc_mode) || 'hasard' };
+    // acc_mode « choix » : pas de tirage dans l'appli, le challenger qui entre choisit lui-même un accessoire pour son adversaire
+    acc: !Array.isArray(r) && r.acc_on && r.acc_mode !== 'choix' ? (r.acc_lot || []).filter(Boolean) : [], accChoix: !Array.isArray(r) && !!r.acc_on && r.acc_mode === 'choix',
+    accTous: Math.max(1, (r && r.acc_tous) || 1), accMode: (r && r.acc_mode) || 'hasard' };
 }
 function resumeRegles(R) {
   var l = [];
   if (R.manche.length) l.push('Malus de manche gagnée : ' + R.manche.map(function (x) { return 'dès ' + x.n + ' → ' + x.t; }).join(', '));
   if (R.serie.length) l.push('Malus de série : ' + R.serie.map(function (x) { return 'dès ' + x.n + ' d\'affilée → ' + x.t; }).join(', '));
+  if (R.accChoix) l.push('Accessoire : le challenger qui entre sur le terrain choisit un accessoire pour son adversaire');
   if (R.acc.length) l.push('Un accessoire obligatoire ' + (R.accTous > 1 ? 'tous les ' + R.accTous + ' points gagnés' : 'à chaque point gagné') + ' (lot de ' + R.acc.length + ')');
   return l;
 }
