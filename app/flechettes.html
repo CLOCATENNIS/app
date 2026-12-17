@@ -167,7 +167,7 @@ var Q = new URLSearchParams(location.search), ECRAN = Q.get('vue') === 'ecran';
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var cle = '', D = null, F = vide(), dernierF = '', dernierBrut = '', enAttente = false, envoi = null, pile = [];
-try { cle = Q.get('p') || localStorage.getItem(KEY) || ''; } catch (e) {}
+try { cle = Q.get('p') || localStorage.getItem(KEY) || ''; if (Q.get('p')) localStorage.setItem(KEY, cle); } catch (e) {}
 
 function vide() { return { file: [], match: null, hist: [], record: null }; }
 function normaliser(f) {
