@@ -1029,7 +1029,7 @@ function vueAdoc(m) {
         return t;
       });
     }).catch(function () { nbErr++; });
-    var resInfos = null, nbFft = 0;
+    var resInfos = null, nbFft = 0, debutClt = new Date(Date.now() - 5000).toISOString();
     suite.then(function () { return chargerPers(true); }).then(function () {
       // 5. Infos ADOC complètes (toutes les colonnes reprises selon le réglage)
       if (!tout) return;
@@ -1052,6 +1052,7 @@ function vueAdoc(m) {
         (nbFft ? '<span class="small">' + nbFft + ' classement' + (nbFft > 1 ? 's' : '') + ' FFT mis à jour.</span>' : '') +
         '<span class="mut xs">Pense à donner leur niveau CLOC\'ARENA aux nouveaux jeunes qui jouent le tournoi.</span>';
       adocEcarts();
+      if (nbFft) recapClassements(debutClt, $('ad-r'));
     });
   };
 }
@@ -3606,12 +3607,14 @@ function selectBareme(id, val, off) {
 var NVF = { tab: 'demandes', txt: '', niv: '' };
 function vueNiveaux(m, arg) {
   if (arg === 'adefinir') { NVF.tab = 'joueurs'; NVF.niv = '-'; }
+  if (arg === 'evolution') NVF.tab = 'evolution';
   m.innerHTML = entete('Niveaux des joueurs', 'Le niveau club est fixé par la direction sportive selon le barème ; les familles peuvent demander un changement depuis la fiche joueur de l\'appli (accepté ou refusé par la direction sportive). Le classement FFT est affiché à titre d\'info.') +
-    '<div class="chips" style="margin-bottom:14px">' + [['demandes', 'Demandes des familles'], ['joueurs', 'Tous les joueurs'], ['adefinir', 'Niveau à définir<span class="nb" id="nv-nb"></span>'], ['fft', 'Import classements FFT (ADOC)']].map(function (t) { return '<button class="chip' + (NVF.tab === t[0] && !(t[0] === 'joueurs' && NVF.niv === '-') || (t[0] === 'adefinir' && NVF.tab === 'joueurs' && NVF.niv === '-') ? ' on' : '') + '" data-nvt="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="nv-l"><div class="skel"></div></div>';
+    '<div class="chips" style="margin-bottom:14px">' + [['demandes', 'Demandes des familles'], ['joueurs', 'Tous les joueurs'], ['adefinir', 'Niveau à définir<span class="nb" id="nv-nb"></span>'], ['evolution', 'Évolution des classements'], ['fft', 'Import classements FFT (ADOC)']].map(function (t) { return '<button class="chip' + (NVF.tab === t[0] && !(t[0] === 'joueurs' && NVF.niv === '-') || (t[0] === 'adefinir' && NVF.tab === 'joueurs' && NVF.niv === '-') ? ' on' : '') + '" data-nvt="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="nv-l"><div class="skel"></div></div>';
   all('[data-nvt]').forEach(function (b) { b.onclick = function () { var t = b.dataset.nvt; if (t === 'adefinir') { NVF.tab = 'joueurs'; NVF.niv = '-'; } else { NVF.tab = t; if (t === 'joueurs') NVF.niv = ''; } vueNiveaux(m); }; });
   nb(sb.from('personnes').select('id', { count: 'exact', head: true }).eq('actif', true).is('niveau_club', null)).then(function (n) { if ($('nv-nb') && n) $('nv-nb').textContent = n; }).catch(function () { });
   if (NVF.tab === 'joueurs') return nvJoueurs();
   if (NVF.tab === 'fft') return nvImportFft();
+  if (NVF.tab === 'evolution') return nvEvolution();
   q(sb.from('niveau_demandes').select('id, personne_id, niveau_actuel, niveau_demande, message, statut, reponse, created_at, traite_le, personnes(prenom, nom, date_naissance, classement_fft)').order('created_at', { ascending: false }).limit(200)).then(function (l) {
     var att = l.filter(function (d) { return d.statut === 'attente'; }), faites = l.filter(function (d) { return d.statut !== 'attente'; });
     var carte = function (d) {
@@ -3720,11 +3723,46 @@ function nvImportFft() {
       if ($('ff-go')) $('ff-go').onclick = function () {
         var b = this; b.disabled = true; b.textContent = 'Mise à jour…';
         q(sb.rpc('fft_importer', { lignes: changes.map(function (x) { var o = { id: x.p.id, clt: x.clt, best: x.best }; if (x.niv !== undefined) o.niv = x.niv || ''; return o; }) })).then(function (n) {
-          toast((n || changes.length) + ' classements mis à jour'); A.pers = null; NVF.tab = 'joueurs'; router();
+          toast((n || changes.length) + ' classements mis à jour'); A.pers = null; NVF.tab = 'evolution'; router();
         }).catch(function () { toast('Mise à jour impossible'); b.disabled = false; b.textContent = 'Réessayer'; });
       };
     }).catch(function () { $('ff-r').innerHTML = '<p class="small" style="color:var(--ko)">Lecture impossible. Vérifie ta connexion et réessaie.</p>'; });
   };
+}
+// ---------- Évolution des classements FFT (17/12/2026) : noté par la base à chaque changement (ADOC, import FFT, à la main) ----------
+var EVF = { sens: '', depuis: '30' };
+var SENS_CLT = { montee: ['Montée', 'b-ok'], descente: ['Descente', 'b-ko'], premier: ['Premier classement', 'b-ac'] };
+function nvEvolution() {
+  var depuis = EVF.depuis ? new Date(Date.now() - (+EVF.depuis) * 864e5).toISOString() : null;
+  $('nv-l').innerHTML = '<div class="toolbar"><div class="chips">' + [['', 'Tout'], ['montee', 'Montées'], ['descente', 'Descentes'], ['premier', 'Premiers classements']].map(function (c) { return '<button class="chip' + (EVF.sens === c[0] ? ' on' : '') + '" data-evs="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+    '<select class="f" id="ev-d" style="width:auto">' + [['7', '7 derniers jours'], ['30', '30 derniers jours'], ['365', '12 derniers mois'], ['', 'Depuis le début']].map(function (o) { return '<option value="' + o[0] + '"' + (EVF.depuis === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div><div id="ev-l"><div class="skel"></div></div>';
+  all('[data-evs]').forEach(function (b) { b.onclick = function () { EVF.sens = b.dataset.evs; nvEvolution(); }; });
+  $('ev-d').onchange = function () { EVF.depuis = this.value; nvEvolution(); };
+  q(sb.rpc('classements_evolution', { p_depuis: depuis })).then(function (l) {
+    l = l || [];
+    var nbS = function (s) { return l.filter(function (x) { return x.sens === s; }).length; }, r = l.filter(function (x) { return !EVF.sens || x.sens === EVF.sens; });
+    $('ev-l').innerHTML = '<div class="kpis" style="margin:8px 0"><div class="kpi"><b>' + nbS('montee') + '</b><span>montées</span></div><div class="kpi"><b>' + nbS('descente') + '</b><span>descentes</span></div><div class="kpi"><b>' + nbS('premier') + '</b><span>premiers classements</span></div></div>' +
+      (r.length ? '<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Joueur</th><th>Ancien classement</th><th>Nouveau classement</th><th></th></tr></thead><tbody>' + r.map(function (x) {
+        var s = SENS_CLT[x.sens] || [x.sens, ''];
+        return '<tr><td class="small">' + esc(fmtJour(new Date(x.le))) + '</td><td><b>' + esc(x.prenom + ' ' + x.nom) + '</b>' + (x.date_naissance ? '<div class="mut xs">' + age(x.date_naissance) + ' ans</div>' : '') + '</td>' +
+          '<td>' + esc(x.ancien || '—') + '</td><td><b>' + esc(x.nouveau) + '</b></td><td><span class="badge ' + s[1] + '">' + esc(s[0]) + '</span>' + (x.par ? '<div class="mut xs">' + esc(x.par) + '</div>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="card empty">Aucun changement de classement sur cette période.</div>') +
+      '<p class="mut xs">Chaque changement de classement FFT est noté automatiquement : mise à jour ADOC, import des classements ou correction à la main. Visible seulement par l\'accès « Niveaux des joueurs ».</p>';
+  }).catch(function () { $('ev-l').innerHTML = '<div class="card empty">Évolution indisponible (mise à jour de la base à faire).</div>'; });
+}
+// Récapitulatif des changements de classement depuis un moment (fin d'import)
+function recapClassements(depuis, box) {
+  if (!box) return;
+  q(sb.rpc('classements_evolution', { p_depuis: depuis })).then(function (l) {
+    l = l || []; if (!l.length) return;
+    var parS = function (s) { return l.filter(function (x) { return x.sens === s; }); }, mo = parS('montee'), de = parS('descente'), pr = parS('premier');
+    var ligne = function (x) { return esc(x.prenom + ' ' + x.nom) + ' : ' + esc(x.ancien || '—') + ' → <b>' + esc(x.nouveau) + '</b>'; };
+    var bloc = function (t, arr) { return arr.length ? '<details' + (arr.length < 12 ? ' open' : '') + '><summary class="small"><b>' + t + ' (' + arr.length + ')</b></summary><div class="small" style="margin:6px 0 0 14px">' + arr.map(ligne).join('<br>') + '</div></details>' : ''; };
+    var d = document.createElement('div'); d.className = 'card stack'; d.style.marginTop = '10px';
+    d.innerHTML = '<b>Classements qui ont changé</b><span class="small">' + [[mo.length, 'montée'], [de.length, 'descente'], [pr.length, 'premier classement']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + x[1] + (x[0] > 1 ? 's' : ''); }).join(', ') + '</span>' +
+      bloc('Montées', mo) + bloc('Descentes', de) + bloc('Premiers classements', pr) + '<a class="btn line sm" href="#/niveaux/evolution" style="align-self:flex-start">Voir l\'évolution des classements</a>';
+    box.appendChild(d);
+  }).catch(function () { });
 }
 function petit(p) { return !!(p.date_naissance && age(p.date_naissance) <= 11); }
 function nvJoueurs() {
