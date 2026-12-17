@@ -3923,10 +3923,15 @@ function vueJeux(m, id) {
   };
   var suivre = function () {
     if (location.hash.indexOf(JE.id) < 0) return;
-    q(sb.from('jeux').select('joueurs').eq('id', JE.id).single()).then(function (r) {
+    q(sb.from('jeux').select('joueurs, manches, actuelle').eq('id', JE.id).single()).then(function (r) {
+      // L'écran One Point Slam peut aussi faire avancer le jeu (mode pilote) : on reprend son état pour ne jamais l'écraser
+      var tape = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+      if (!tape && r.manches && (JSON.stringify(r.manches) !== JSON.stringify(JE.manches) || (r.actuelle || 0) !== (JE.actuelle || 0))) {
+        JE.manches = r.manches; JE.actuelle = r.actuelle; if (JX.onglet === 'jouer') jouer();
+      }
       var avant = JE.joueurs.length; JE.joueurs = r.joueurs || [];
       if (JE.joueurs.length !== avant) { entetes(); if (JX.onglet !== 'jouer' || !JE.manches[JE.actuelle || 0].etat) vue(); if (JE.joueurs.length > avant) toast((JE.joueurs.length - avant) + ' inscription' + (JE.joueurs.length - avant > 1 ? 's' : '') + ' depuis l\'appli'); }
-    }).catch(function () { }).then(function () { setTimeout(suivre, 5000); });
+    }).catch(function () { }).then(function () { setTimeout(suivre, 2500); });
   };
   var plusTard = function () { clearTimeout(timer); timer = setTimeout(function () { enregistrer(); }, 600); };
   var entetes = function () {

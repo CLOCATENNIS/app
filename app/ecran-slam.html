@@ -84,6 +84,18 @@ footer .palmar b{color:var(--or)}
 .pop{animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.flash,.pop{animation:none}}
+/* Mode pilote (ordinateur connecté à la gestion) : on touche le gagnant directement sur l'écran */
+body.pilote .cote[data-qui]{cursor:pointer;border-radius:2vh;transition:background .15s}
+body.pilote .cote[data-qui]:hover{background:rgba(255,255,255,.08)}
+body.pilote .cote[data-qui]:active{background:rgba(245,196,78,.25)}
+.pil{position:fixed;left:2.6vw;bottom:1.2vh;display:none;gap:.8vw;z-index:5}
+body.pilote .pil{display:flex}
+.pil button,.plein button.pb{font:700 clamp(13px,1.3vw,22px)/1 var(--font);border-radius:999px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;padding:.9vh 1.4vw;cursor:pointer}
+.plein button.pb{background:var(--or);color:var(--encre);border:0;font-size:clamp(18px,2vw,36px);padding:1.4vh 2.4vw}
+.pil button:disabled{opacity:.4;cursor:wait}
+.astuce{display:none}
+body.pilote .astuce{display:block;grid-column:1/-1;text-align:center;font-size:clamp(12px,1.2vw,20px);color:var(--mut);opacity:.8}
+body.pilote footer{padding-left:16vw}
 @media (max-aspect-ratio:1/1){.suite{grid-template-columns:1fr 1fr}.ensuite{grid-column:1/-1}.ecran{grid-template-rows:auto auto auto auto;overflow:auto}body{overflow:auto}}
 </style>
 </head>
@@ -95,6 +107,7 @@ footer .palmar b{color:var(--or)}
   </header>
   <section class="duel" id="duel" aria-live="polite"><div class="info">Chargement…</div></section>
   <section class="suite" id="suite"></section>
+  <div class="pil" id="pil"><button id="bUndo" title="Annuler le dernier point">↶ Annuler le dernier point</button></div>
   <footer><span class="vamos">VAMOS HR!</span><span class="palmar" id="palmar"></span><span id="maj"></span></footer>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -102,7 +115,8 @@ footer .palmar b{color:var(--or)}
 <script>
 (function () {
 'use strict';
-var sb = window.supabase.createClient('https://ccvfdsriogqerdcopuuv.supabase.co', 'sb_publishable_01H1gmGMH3t4XLqD1EeTeg_ErdW1VvM', { auth: { persistSession: false } });
+var sb = window.supabase.createClient('https://ccvfdsriogqerdcopuuv.supabase.co', 'sb_publishable_01H1gmGMH3t4XLqD1EeTeg_ErdW1VvM', { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+var PIL = null, occupe = false, vue = { A: [], B: [] };
 var J = window.JEUX, P = new URLSearchParams(location.search), cle = P.get('k') || '', dernier = '', dernierDuel = '';
 var $ = function (id) { return document.getElementById(id); };
 var duel = $('duel'), suite = $('suite');
@@ -138,7 +152,8 @@ function rendre(D) {
     $('lot').hidden = !M.lot;
     plein('<div class="moyen">' + esc(J.nomManche(M, i)) + '</div><div class="gros pop">Tirage au sort</div>' +
       '<div class="txt">' + D.joueurs.length + ' joueur' + (D.joueurs.length > 1 ? 's inscrits' : ' inscrit') + ' · un seul point par duel, le gagnant reste, le perdant sort</div>' +
-      (RR.length ? '<div class="txt"><b>' + RR.map(esc).join('<br>') + '</b></div>' : ''));
+      (RR.length ? '<div class="txt"><b>' + RR.map(esc).join('<br>') + '</b></div>' : '') +
+      (PIL ? '<button class="pb" data-act="tirage">Lancer le tirage au sort</button>' : ''));
     return;
   }
   if (e.statut === 'finie') {
@@ -146,6 +161,7 @@ function rendre(D) {
     plein('<div class="moyen">Vainqueur · ' + esc(J.nomManche(M, i)) + '</div><div class="gros pop">' + gNom(e) + '</div>' +
       (M.lot ? '<div class="cadeau">🎁 ' + esc(M.lot) + '</div>' : '') +
       (e.best ? '<div class="txt">Plus longue série : <b>' + nom(e.best.k) + (e.best.k2 ? ' &amp; ' + nom(e.best.k2) : '') + '</b> · ' + e.best.n + ' point' + (e.best.n > 1 ? 's' : '') + ' d\'affilée</div>' : '') +
+      (PIL ? '<div style="display:flex;gap:1vw"><button class="pb" data-act="undo" style="background:rgba(0,0,0,.35);color:#fff">↶ Annuler la fin de manche</button>' + (apres ? '<button class="pb" data-act="suivante">Manche suivante →</button>' : '') + '</div>' : '') +
       (apres ? '<div class="txt">Prochaine manche : <b>' + esc(J.nomManche(apres, i + 1)) + '</b></div>' :
         (fins.length ? '<div class="palm">' + fins.map(function (x) { return '<span><b>' + esc(J.nomManche(x[0], x[1])) + '</b>' + gNom(x[0].etat) + '</span>'; }).join('') + '</div>' : '')));
     return;
@@ -162,8 +178,9 @@ function rendre(D) {
   var surprise = e.mode === 'surprise';
   var restants = (e.file || []).length;
   $('rest').hidden = fmt === 'roi'; $('rest').textContent = pl(restants, 'challenger') + ' en attente';
+  vue = { A: A.slice(), B: B.slice() };
   var cote = function (l, lbl, tenant) {
-    return '<div class="cote"><div class="role">' + lbl + '</div>' + (l.length ? l.map(function (k) { return '<div class="nom' + (dbl ? ' d' : '') + '">' + nom(k) + '</div>' + tags(k, tenant); }).join('') : '<div class="nom" style="color:var(--or)">Victoire !</div>') + '</div>';
+    return '<div class="cote"' + (l.length ? ' data-qui="' + (tenant ? 'champ' : 'chal') + '"' : '') + '><div class="role">' + lbl + '</div>' + (l.length ? l.map(function (k) { return '<div class="nom' + (dbl ? ' d' : '') + '">' + nom(k) + '</div>' + tags(k, tenant); }).join('') : '<div class="nom" style="color:var(--or)">Victoire !</div>') + '</div>';
   };
   var info = '';
   if (R.accChoix && B.length) info = '🎭 <b>' + B.map(nom).join(' &amp; ') + '</b> ' + (B.length > 1 ? 'choisissent' : 'choisit') + ' un accessoire pour <b>' + A.map(nom).join(' &amp; ') + '</b>';
@@ -171,7 +188,7 @@ function rendre(D) {
   else if (dbl && e.sortie) info = '<b>' + nom(e.sortie.k) + '</b> sort ' + (e.sortie.tirage ? '(tirage au sort)' : '(le plus ancien sur le terrain)');
   else info = 'Série en cours : <b>' + e.serie + '</b>' + (e.best && e.best.n > 1 ? ' · record de la manche : <b>' + nom(e.best.k) + '</b> (' + e.best.n + ')' : '');
   if (!restants && fmt === 'ops') info = '<b>Dernier point pour la victoire !</b>';
-  var hDuel = cote(A, dbl ? 'Sur le terrain' : 'Tient le terrain', true) + '<div class="vs">VS</div>' + cote(B, dbl ? 'Challengers' : 'Challenger', false) + '<div class="info">' + info + '</div>';
+  var hDuel = cote(A, dbl ? 'Sur le terrain' : 'Tient le terrain', true) + '<div class="vs">VS</div>' + cote(B, dbl ? 'Challengers' : 'Challenger', false) + '<div class="info">' + info + '</div>' + (B.length ? '<div class="astuce">Touche le nom du gagnant du point</div>' : '');
   var cleDuel = A.concat(B).join('|') + '#' + e.serie;
   duel.innerHTML = hDuel;
   if (cleDuel !== dernierDuel) { duel.classList.remove('flash'); void duel.offsetWidth; duel.classList.add('flash'); dernierDuel = cleDuel; }
@@ -206,6 +223,61 @@ function ajuster() {
 window.addEventListener('resize', ajuster);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajuster);
 
+// ----- Mode pilote : si ce navigateur est connecté à la gestion (même compte, droit « Événements »),
+// on peut toucher le gagnant directement sur l'écran. L'état est relu juste avant chaque action (aucun écrasement). -----
+function verifierPilote() {
+  if (!cle) return;
+  sb.auth.getSession().then(function (s) {
+    if (!s || !s.data || !s.data.session) return;
+    return sb.from('jeux').select('id').eq('cle', cle).maybeSingle().then(function (r) {
+      if (r.data && r.data.id) { PIL = r.data.id; document.body.classList.add('pilote'); dernier = ''; charger(); }
+    });
+  }).catch(function () {});
+}
+function agir(fn) {
+  if (!PIL || occupe) return;
+  occupe = true; $('bUndo').disabled = true;
+  sb.from('jeux').select('manches, config, actuelle, format, joueurs').eq('id', PIL).single().then(function (r) {
+    if (r.error || !r.data) throw r.error || new Error('lecture');
+    var ch = fn(r.data); if (!ch) return null;
+    return sb.from('jeux').update(ch).eq('id', PIL).then(function (u) { if (u.error) throw u.error; });
+  }).catch(function () { $('maj').textContent = 'Action non enregistrée : réessaie'; })
+    .then(function () { dernier = ''; charger(); setTimeout(function () { occupe = false; $('bUndo').disabled = false; }, 700); });
+}
+function cour(row) { var i = Math.max(0, Math.min(row.actuelle || 0, row.manches.length - 1)); return { i: i, M: row.manches[i] }; }
+function point(qui) {
+  var avantA = vue.A.join('|'), avantB = vue.B.join('|');
+  agir(function (row) {
+    var c = cour(row), e = c.M && c.M.etat; if (!e || e.statut !== 'en_cours') return null;
+    // Sécurité : on ne valide que si le duel affiché est toujours celui de la base
+    var A = e.fmt === 'ops2' ? e.eqA : [e.champ], B = e.fmt === 'ops2' ? e.eqB : (e.file && e.file.length ? [e.file[0]] : []);
+    if (A.join('|') !== avantA || B.join('|') !== avantB) return null;
+    row.manches[c.i].etat = J.point(e, qui, J.regles(c.M, row.config || {}));
+    return { manches: row.manches };
+  });
+}
+function annuler() {
+  agir(function (row) {
+    var c = cour(row), e = c.M && c.M.etat; if (!e || !e.hist || !e.hist.length) return null;
+    row.manches[c.i].etat = J.annuler(e); return { manches: row.manches };
+  });
+}
+document.addEventListener('click', function (ev) {
+  if (!PIL) return;
+  var c = ev.target.closest && ev.target.closest('[data-qui]'); if (c) return point(c.dataset.qui);
+  var b = ev.target.closest && ev.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act;
+  if (a === 'undo') return annuler();
+  if (a === 'suivante') return agir(function (row) { var c = cour(row); return c.M.etat && c.M.etat.statut === 'finie' && c.i < row.manches.length - 1 ? { actuelle: c.i + 1 } : null; });
+  if (a === 'tirage') return agir(function (row) {
+    var c = cour(row); if (c.M.etat) return null;
+    var fmt = c.M.fmt || row.format, ks = (row.joueurs || []).filter(function (p) { return !p.hors_ops; }).map(function (p) { return p.k; });
+    if (ks.length < (fmt === 'ops2' ? 4 : 2)) return null;
+    row.manches[c.i].etat = J.demarrer(fmt, ks, row.config || {}, c.M.mode); return { manches: row.manches };
+  });
+});
+$('bUndo').onclick = function (ev) { ev.stopPropagation(); annuler(); };
+
 function charger() {
   if (!cle) { plein('<div class="moyen">Écran non relié</div><div class="txt">Ouvre cet écran depuis Gestion › Jeux et animations › le jeu de la soirée › « Écran One Point Slam ».</div>'); return; }
   sb.rpc('jeu_ecran', { p_cle: cle }).then(function (r) {
@@ -216,11 +288,12 @@ function charger() {
     rendre(D); ajuster();
   }).catch(function () { $('maj').textContent = 'Connexion perdue, nouvel essai…'; });
 }
-charger(); setInterval(charger, 1500);
+charger(); setInterval(charger, 1500); verifierPilote();
 // Écran toujours allumé
 try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); }); } catch (x) {}
 // Double-clic n'importe où = plein écran (pratique avec la souris sans fil)
-document.addEventListener('dblclick', function () { try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
+document.addEventListener('keydown', function (ev) { if (ev.key === 'f' || ev.key === 'F') try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
+document.addEventListener('dblclick', function () { if (PIL) return; try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
 })();
 </script>
 </body>
