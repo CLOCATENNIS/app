@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Point Slam · CLOCA Tennis</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Barlow:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Écran One Point Slam (sas) : volontairement différent des autres écrans (rouge et crème au lieu du bleu nuit),
+   pour qu'on le repère au premier coup d'œil. Lisible à 6-8 mètres sur une TV 16:9.
+   Rien à toucher sur cet écran : il suit tout seul ce que le responsable saisit dans Gestion › Jeux. */
+:root{--rouge:#8e0f1b;--rouge2:#5a0710;--nuit:#2a0307;--creme:#fff3df;--encre:#2b0a0e;--or:#f5c44e;--balle:#e4f24a;--mut:#f3c9c4;
+  --disp:'Barlow Condensed','Arial Narrow',sans-serif;--font:Barlow,system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(120% 90% at 50% 0%,var(--rouge) 0%,var(--rouge2) 55%,var(--nuit) 100%);color:#fff;font:16px/1.3 var(--font);overflow:hidden}
+.ecran{height:100vh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1.15fr) minmax(0,1fr) auto;gap:2vh;padding:2.4vh 2.6vw}
+/* En-tête */
+header{display:flex;align-items:center;justify-content:space-between;gap:2vw}
+.marque{display:flex;align-items:baseline;gap:1.2vw;flex-shrink:0;max-width:62%}
+.marque h1{margin:0;font-family:var(--disp);font-weight:900;font-size:clamp(30px,4.4vw,84px);line-height:.9;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap}
+.marque h1 span{color:var(--or)}
+.manche{font-family:var(--disp);font-weight:700;font-size:clamp(18px,2.3vw,44px);text-transform:uppercase;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pills{display:flex;gap:.8vw;align-items:center;justify-content:flex-end;min-width:0;flex:1}
+.pill{border-radius:999px;padding:.7vh 1.3vw;font-weight:700;font-size:clamp(14px,1.5vw,28px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pill.rest{flex-shrink:0}
+.pill.lot{background:var(--or);color:var(--encre)}
+.pill.rest{background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.3)}
+/* Duel en cours */
+.duel{position:relative;border-radius:2.4vh;background:rgba(0,0,0,.28);border:3px solid rgba(255,255,255,.22);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:2vw;padding:2vh 3vw;overflow:hidden}
+.duel::before{content:"";position:absolute;inset:1.6vh 1.4vw;border:2px solid rgba(255,255,255,.13);border-radius:6px;pointer-events:none}
+.duel::after{content:"";position:absolute;left:50%;top:1.6vh;bottom:1.6vh;border-left:2px dashed rgba(255,255,255,.18);pointer-events:none}
+.duel>*{position:relative;z-index:1}
+.cote{text-align:center;min-width:0}
+.role{font-family:var(--disp);font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:clamp(13px,1.5vw,28px);color:var(--mut)}
+.nom{display:block;font-family:var(--disp);font-weight:900;font-size:clamp(40px,7.4vw,150px);line-height:.95;text-transform:uppercase;white-space:nowrap}
+.nom.d{font-size:clamp(30px,4.8vw,96px)}
+.vs{font-family:var(--disp);font-weight:900;font-size:clamp(28px,4vw,80px);color:var(--or);background:var(--nuit);border:3px solid var(--or);border-radius:50%;width:1.9em;height:1.9em;display:grid;place-items:center}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:.5vw;margin-top:1vh}
+.tag{border-radius:999px;padding:.3vh .9vw;font-weight:700;font-size:clamp(12px,1.3vw,24px);background:var(--or);color:var(--encre)}
+.tag.serie{background:var(--balle)}
+.tag.mal{background:#fff;color:var(--rouge)}
+.tag.acc{background:#d9c2ff;color:#2a0e4f}
+.info{grid-column:1/-1;text-align:center;font-size:clamp(14px,1.7vw,32px);color:var(--mut)}
+.info b{color:#fff}
+/* Les suivants : 2 en gros, 3 en plus petit */
+.suite{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr);gap:1.6vw;min-height:0}
+.carte{background:var(--creme);color:var(--encre);border-radius:2.2vh;padding:2vh 1.6vw;display:flex;flex-direction:column;justify-content:center;gap:.6vh;min-width:0;box-shadow:0 1vh 3vh rgba(0,0,0,.25)}
+.carte .q{font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:clamp(14px,1.7vw,32px);color:var(--rouge)}
+.carte .nom{font-size:clamp(32px,5.2vw,108px)}
+.carte.n1{outline:.6vh solid var(--or);outline-offset:-.6vh}
+.carte .tags{justify-content:flex-start}
+.carte .tag.mal{background:var(--rouge);color:#fff}
+.ensuite{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.25);border-radius:2.2vh;padding:2vh 1.6vw;display:flex;flex-direction:column;justify-content:center;gap:1.4vh;min-width:0}
+.ensuite h2{margin:0;font-family:var(--disp);font-weight:800;text-transform:uppercase;letter-spacing:.1em;font-size:clamp(14px,1.6vw,30px);color:var(--mut)}
+.ensuite ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:1.2vh}
+.ensuite li{display:flex;align-items:baseline;gap:.8vw;font-family:var(--disp);font-weight:800;font-size:clamp(22px,3vw,60px);line-height:1;text-transform:uppercase;min-width:0}
+.ensuite li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ensuite li b{color:var(--or);font-size:.7em;min-width:1.4em}
+.ensuite .plus{color:var(--mut);font-size:clamp(13px,1.4vw,26px)}
+.ensuite.vide2{justify-content:center;text-align:center;color:var(--mut);font-size:clamp(16px,2vw,36px)}
+/* États plein écran (tirage, vainqueur, fin) */
+.plein{grid-row:2/4;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:2.4vh;border-radius:2.4vh;background:rgba(0,0,0,.24);border:3px solid rgba(255,255,255,.2);padding:3vh 3vw}
+.plein .gros{display:block;font-family:var(--disp);font-weight:900;font-size:clamp(50px,10vw,210px);line-height:.95;text-transform:uppercase;color:var(--or);white-space:nowrap;max-width:100%}
+.plein .moyen{font-family:var(--disp);font-weight:800;font-size:clamp(24px,3.4vw,68px);text-transform:uppercase}
+.plein .txt{font-size:clamp(16px,2vw,38px);color:var(--mut);max-width:60ch;line-height:1.4}
+.plein .txt b{color:#fff}
+.cadeau{background:var(--creme);color:var(--rouge);border-radius:999px;padding:1.2vh 2.4vw;font-family:var(--disp);font-weight:900;font-size:clamp(22px,3vw,60px);text-transform:uppercase}
+.palm{display:flex;flex-wrap:wrap;gap:1vw;justify-content:center}
+.palm span{background:rgba(255,255,255,.12);border-radius:1.4vh;padding:1vh 1.4vw;font-size:clamp(14px,1.8vw,34px)}
+.palm span b{font-family:var(--disp);color:var(--or);margin-right:.4em}
+/* Pied */
+footer{display:flex;justify-content:space-between;align-items:center;gap:2vw;color:var(--mut);font-size:clamp(12px,1.2vw,22px)}
+footer .vamos{font-family:var(--disp);font-weight:900;letter-spacing:.08em;color:#fff;font-size:1.3em}
+footer .palmar{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer .palmar b{color:var(--or)}
+.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{transform:scale(1.025);filter:brightness(1.35)}100%{transform:none;filter:none}}
+.pop{animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.flash,.pop{animation:none}}
+@media (max-aspect-ratio:1/1){.suite{grid-template-columns:1fr 1fr}.ensuite{grid-column:1/-1}.ecran{grid-template-rows:auto auto auto auto;overflow:auto}body{overflow:auto}}
+</style>
+</head>
+<body>
+<div class="ecran" id="ecran">
+  <header>
+    <div class="marque"><h1>One Point <span>Slam</span></h1><div class="manche" id="manche">Connexion…</div></div>
+    <div class="pills"><span class="pill rest" id="rest" hidden></span><span class="pill lot" id="lot" hidden></span></div>
+  </header>
+  <section class="duel" id="duel" aria-live="polite"><div class="info">Chargement…</div></section>
+  <section class="suite" id="suite"></section>
+  <footer><span class="vamos">VAMOS HR!</span><span class="palmar" id="palmar"></span><span id="maj"></span></footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="jeux-moteur.js?v=202611131530"></script>
+<script>
+(function () {
+'use strict';
+var sb = window.supabase.createClient('https://ccvfdsriogqerdcopuuv.supabase.co', 'sb_publishable_01H1gmGMH3t4XLqD1EeTeg_ErdW1VvM', { auth: { persistSession: false } });
+var J = window.JEUX, P = new URLSearchParams(location.search), cle = P.get('k') || '', dernier = '', dernierDuel = '';
+var $ = function (id) { return document.getElementById(id); };
+var duel = $('duel'), suite = $('suite');
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function pl(n, s) { return n + ' ' + s + (n > 1 ? 's' : ''); }
+
+// Duel en cours ou état plein écran ; on garde la même grille pour que rien ne saute
+function plein(h) { duel.hidden = true; suite.hidden = false; suite.className = 'plein'; suite.innerHTML = h; }
+function normal() { duel.hidden = false; suite.className = 'suite'; }
+
+function rendre(D) {
+  var noms = {}; D.joueurs.forEach(function (p) { noms[p.k] = p.nom; });
+  var nom = function (k) { return esc(noms[k] || '?'); };
+  var n = D.manches.length, i = Math.max(0, Math.min(D.actuelle || 0, n - 1)), M = D.manches[i] || {}, e = M.etat, fmt = (e && e.fmt) || M.fmt || 'ops';
+  var R = J.regles(M, D.config || {});
+  // Badges d'un joueur : malus de manches gagnées, accessoires, malus de série (pour celui qui tient le terrain)
+  var tags = function (k, tenant) {
+    var t = J.malusDe(D.manches, D.config || {}, k, i), ac = J.accDe(e, k), ms = tenant ? J.malusSerie(R, e.serie) : '', h = '';
+    if (t) h += '<span class="tag mal">' + esc(t) + '</span>';
+    if (ac.length) h += '<span class="tag acc">🎭 ' + ac.map(esc).join(' + ') + '</span>';
+    if (ms) h += '<span class="tag mal">Série ' + e.serie + ' : ' + esc(ms) + '</span>';
+    return h ? '<div class="tags">' + h + '</div>' : '';
+  };
+  var gNom = function (ee) { return (ee.gagnants || [ee.gagnant]).map(nom).join(' &amp; '); };
+  $('manche').textContent = J.nomManche(M, i) + ' · ' + (i + 1) + '/' + n;
+  $('lot').hidden = !M.lot; $('lot').textContent = M.lot ? '🎁 ' + M.lot : '';
+  var fins = D.manches.map(function (mm, j) { return [mm, j]; }).filter(function (x) { return x[0].etat && x[0].etat.statut === 'finie'; });
+  $('palmar').innerHTML = fins.length ? 'Vainqueurs : ' + fins.map(function (x) { return '<b>' + esc(J.nomManche(x[0], x[1])) + '</b> ' + gNom(x[0].etat); }).join(' · ') : '';
+  $('rest').hidden = true;
+
+  if (!e) {
+    var RR = J.resumeRegles(R);
+    $('lot').hidden = !M.lot;
+    plein('<div class="moyen">' + esc(J.nomManche(M, i)) + '</div><div class="gros pop">Tirage au sort</div>' +
+      '<div class="txt">' + D.joueurs.length + ' joueur' + (D.joueurs.length > 1 ? 's inscrits' : ' inscrit') + ' · un seul point par duel, le gagnant reste, le perdant sort</div>' +
+      (RR.length ? '<div class="txt"><b>' + RR.map(esc).join('<br>') + '</b></div>' : ''));
+    return;
+  }
+  if (e.statut === 'finie') {
+    var apres = i + 1 < n ? D.manches[i + 1] : null;
+    plein('<div class="moyen">Vainqueur · ' + esc(J.nomManche(M, i)) + '</div><div class="gros pop">' + gNom(e) + '</div>' +
+      (M.lot ? '<div class="cadeau">🎁 ' + esc(M.lot) + '</div>' : '') +
+      (e.best ? '<div class="txt">Plus longue série : <b>' + nom(e.best.k) + (e.best.k2 ? ' &amp; ' + nom(e.best.k2) : '') + '</b> · ' + e.best.n + ' point' + (e.best.n > 1 ? 's' : '') + ' d\'affilée</div>' : '') +
+      (apres ? '<div class="txt">Prochaine manche : <b>' + esc(J.nomManche(apres, i + 1)) + '</b></div>' :
+        (fins.length ? '<div class="palm">' + fins.map(function (x) { return '<span><b>' + esc(J.nomManche(x[0], x[1])) + '</b>' + gNom(x[0].etat) + '</span>'; }).join('') + '</div>' : '')));
+    return;
+  }
+  if (fmt !== 'ops' && fmt !== 'ops2' && fmt !== 'roi') {
+    plein('<div class="moyen">' + esc(J.nomManche(M, i)) + '</div><div class="txt">Ce format s\'affiche sur l\'écran du club classique.</div>');
+    return;
+  }
+  normal();
+  // Qui joue maintenant, qui attend
+  var A, B, file, dbl = fmt === 'ops2';
+  if (dbl) { A = e.eqA || []; B = e.eqB || []; file = (e.file || []).slice(); }
+  else { A = [e.champ]; B = e.file && e.file.length ? [e.file[0]] : []; file = (e.file || []).slice(1); }
+  var surprise = e.mode === 'surprise';
+  var restants = (e.file || []).length;
+  $('rest').hidden = fmt === 'roi'; $('rest').textContent = pl(restants, 'challenger') + ' en attente';
+  var cote = function (l, lbl, tenant) {
+    return '<div class="cote"><div class="role">' + lbl + '</div>' + (l.length ? l.map(function (k) { return '<div class="nom' + (dbl ? ' d' : '') + '">' + nom(k) + '</div>' + tags(k, tenant); }).join('') : '<div class="nom" style="color:var(--or)">Victoire !</div>') + '</div>';
+  };
+  var info = '';
+  if (e.dernierAcc) info = '🎭 <b>' + nom(e.dernierAcc.k) + '</b> enfile : <b>' + esc(e.dernierAcc.t) + '</b>';
+  else if (dbl && e.sortie) info = '<b>' + nom(e.sortie.k) + '</b> sort ' + (e.sortie.tirage ? '(tirage au sort)' : '(le plus ancien sur le terrain)');
+  else info = 'Série en cours : <b>' + e.serie + '</b>' + (e.best && e.best.n > 1 ? ' · record de la manche : <b>' + nom(e.best.k) + '</b> (' + e.best.n + ')' : '');
+  if (!restants && fmt === 'ops') info = '<b>Dernier point pour la victoire !</b>';
+  var hDuel = cote(A, dbl ? 'Sur le terrain' : 'Tient le terrain', true) + '<div class="vs">VS</div>' + cote(B, dbl ? 'Challengers' : 'Challenger', false) + '<div class="info">' + info + '</div>';
+  var cleDuel = A.concat(B).join('|') + '#' + e.serie;
+  duel.innerHTML = hDuel;
+  if (cleDuel !== dernierDuel) { duel.classList.remove('flash'); void duel.offsetWidth; duel.classList.add('flash'); dernierDuel = cleDuel; }
+
+  // 2 suivants en gros, 3 suivants en plus petit
+  var carte = function (k, rang) {
+    var q = rang === 0 ? (dbl ? 'Entre au prochain point' : 'Prochain challenger') : 'Prépare-toi';
+    return '<div class="carte n' + (rang + 1) + '"><span class="q">' + (rang + 1) + '. ' + q + '</span><span class="nom">' + nom(k) + '</span>' + tags(k, false) + '</div>';
+  };
+  if (surprise) {
+    suite.innerHTML = '<div class="carte n1" style="grid-column:1/3"><span class="q">Prochain challenger</span><span class="nom">Tiré au hasard</span><span style="font-size:clamp(14px,1.6vw,30px)">parmi ' + pl(file.length, 'joueur') + ' · tout le monde reste prêt !</span></div>' +
+      '<div class="ensuite vide2">Mode surprise</div>';
+    return;
+  }
+  var h = '';
+  for (var r = 0; r < 2; r++) h += file[r] ? carte(file[r], r) : '<div class="carte" style="opacity:.25"></div>';
+  var trois = file.slice(2, 5), reste = Math.max(0, file.length - 5);
+  h += trois.length ? '<div class="ensuite"><h2>Ensuite</h2><ol>' + trois.map(function (k, j) { return '<li><b>' + (j + 3) + '.</b><span>' + nom(k) + '</span></li>'; }).join('') + '</ol>' + (reste ? '<span class="plus">+ ' + reste + ' après</span>' : '') + '</div>'
+    : '<div class="ensuite vide2">' + (file.length ? 'Plus personne après' : 'Fin de manche toute proche') + '</div>';
+  suite.innerHTML = h;
+}
+
+// Les noms prennent la plus grande taille possible sans déborder de leur case
+function ajuster() {
+  Array.prototype.forEach.call(document.querySelectorAll('.nom, .plein .gros'), function (el) {
+    el.style.fontSize = ''; var fs = parseFloat(getComputedStyle(el).fontSize);
+    if (!el.clientWidth) return;
+    while (el.scrollWidth > el.clientWidth + 1 && fs > 14) { fs *= 0.93; el.style.fontSize = fs + 'px'; }
+  });
+}
+window.addEventListener('resize', ajuster);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajuster);
+
+function charger() {
+  if (!cle) { plein('<div class="moyen">Écran non relié</div><div class="txt">Ouvre cet écran depuis Gestion › Jeux et animations › le jeu de la soirée › « Écran One Point Slam ».</div>'); return; }
+  sb.rpc('jeu_ecran', { p_cle: cle }).then(function (r) {
+    var D = r.data;
+    $('maj').textContent = 'À jour · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    if (r.error || !D) { plein('<div class="moyen">Jeu introuvable</div><div class="txt">Ce jeu n\'existe pas ou a été archivé.</div>'); return; }
+    var s = JSON.stringify(D); if (s === dernier) return; dernier = s;
+    rendre(D); ajuster();
+  }).catch(function () { $('maj').textContent = 'Connexion perdue, nouvel essai…'; });
+}
+charger(); setInterval(charger, 1500);
+// Écran toujours allumé
+try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); }); } catch (x) {}
+// Double-clic n'importe où = plein écran (pratique avec la souris sans fil)
+document.addEventListener('dblclick', function () { try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} });
+})();
+</script>
+</body>
+</html>

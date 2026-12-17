@@ -161,7 +161,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 </main>
 <footer class="pied" id="pied" hidden>
   <div class="qr" id="qrBox" hidden title="Agrandir le QR code"><span class="q" id="qrMini"></span><span>Enregistre-toi : 1 ticket offert</span></div>
-  <div><h2>Tombola gratuite · en tête</h2><p>Présence 1 · atelier joué 1, victoire +1 · One Point Slam : point 1, manche 5</p></div>
+  <div><h2>Tombola gratuite · en tête</h2><p>Présence 1 · atelier joué 1, victoire +1 · One Point Slam : point 1, manche 5 · fléchettes : victoire 1</p></div>
   <div class="chips" id="chips" title="Voir tous les tickets"></div>
 </footer>
 
@@ -218,14 +218,14 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="tombola.js?v=202611271130"></script>
+<script src="tombola.js?v=202612172330"></script>
 <script>
 (function () {
 'use strict';
 var sb = window.supabase.createClient('https://ccvfdsriogqerdcopuuv.supabase.co', 'sb_publishable_01H1gmGMH3t4XLqD1EeTeg_ErdW1VvM', { auth: { persistSession: false } });
 var KEY = 'cloca-ateliers-cle';
 var ACT = { pick: { name: 'Pickleball', size: 4, label: 'Pickle' }, touch: { name: 'Touch tennis', size: 2, label: 'Touch' } };
-var DEF = function () { return { cfg: { pick: { courts: 2, fmt: 'Double tiré au sort · super tie-break en 10 points' }, touch: { courts: 3, fmt: 'Simple · super tie-break en 10 points' } }, act: { pick: { draft: [], courts: {} }, touch: { draft: [], courts: {} } }, hist: [], pause: [] }; };
+var DEF = function () { return { cfg: { pick: { courts: 2, fmt: 'Double tiré au sort · premier à 11 points' }, touch: { courts: 3, fmt: 'Simple · jeu décisif en 7 points' } }, act: { pick: { draft: [], courts: {} }, touch: { draft: [], courts: {} } }, hist: [], pause: [] }; };
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -250,7 +250,8 @@ function normaliser(a) {
 }
 // Statistiques d'un joueur : ateliers (matchs, victoires) + One Point Slam (points gagnés, manches gagnées)
 var TB = window.TOMBOLA;
-function hist() { return A.hist; }
+// Les victoires aux fléchettes (page flechettes.html, colonne à part) comptent aussi pour la tombola
+function hist() { var f = (D && D.flechettes && D.flechettes.hist) || []; return f.length ? A.hist.concat(f.map(function (h) { return { k: 'flechettes', players: h.players, win: h.win }; })) : A.hist; }
 function manches() { return (D && D.manches) || []; }
 function stats(k) { return TB.stats(k, hist(), manches()); }
 function tickets(k) { return TB.tickets(k, hist(), manches()); }
