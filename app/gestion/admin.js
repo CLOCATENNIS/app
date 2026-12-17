@@ -3856,6 +3856,24 @@ function jxCodeAteliers(JE) {
       '<div class="chips" style="justify-content:center"><a class="btn sm line" target="_blank" rel="noopener" href="' + esc(lien + '?p=' + JE.cle_pilote) + '">Ouvrir sur cet appareil</a></div></div>');
   }).catch(jxErr('Code impossible'));
 }
+// Tennis-fléchettes : écran du sas (lecture) et téléphone du bénévole à la cible (saisie), reliés à la soirée.
+// Le téléphone scanne un QR code (aucun code à taper) ; l'écran s'ouvre d'un clic ou avec le code court sur un autre ordinateur.
+function jxFlechettes(JE) {
+  if (!JE.cle_pilote) { toast('La base n\'est pas encore à jour pour les ateliers (script soiree-ateliers.sql)'); return; }
+  var abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', a = new Uint32Array(6), c = '';
+  crypto.getRandomValues(a); for (var i = 0; i < 6; i++) c += abc[a[i] % abc.length];
+  var exp = new Date(Date.now() + 15 * 60000), base = new URL('../flechettes.html', location.href).href;
+  var lEcran = base + '?vue=ecran&p=' + JE.cle_pilote, lTel = base + '?p=' + JE.cle_pilote;
+  q(sb.from('jeux').update({ code_ecran: c, code_ecran_exp: exp.toISOString() }).eq('id', JE.id)).then(function () {
+    panneau('Tennis-fléchettes', '<div class="stack" style="text-align:center">' +
+      '<b>1. Écran du sas</b><div class="chips" style="justify-content:center"><a class="btn sm line" target="_blank" rel="noopener" href="' + esc(lEcran) + '">Ouvrir l\'écran sur cet appareil</a></div>' +
+      '<p class="mut small" style="margin:0">Sur un autre ordinateur : ouvre <b>clocatennis.fr/app/flechettes.html?vue=ecran</b> et tape le code <b style="letter-spacing:.15em">' + c + '</b> (valable jusqu\'à ' + fmtH(exp) + ').</p>' +
+      '<hr style="width:100%;border:0;border-top:1px solid var(--line,#ddd)"><b>2. Téléphone du bénévole à la cible</b><p class="mut small" style="margin:0">Scanne ce QR code avec l\'appareil photo du téléphone : il est relié tout de suite, sans code.</p>' +
+      '<div id="jf-qr" style="display:grid;place-items:center;background:#fff;padding:10px;border-radius:12px;width:max-content;margin:0 auto"></div>' +
+      '<div class="chips" style="justify-content:center"><a class="btn sm line" target="_blank" rel="noopener" href="' + esc(lTel) + '">Ouvrir la saisie sur cet appareil</a></div>' +
+      '<p class="mut xs" style="margin:0">Ne partage pas ce QR code : il permet de saisir les scores et compte pour la tombola.</p></div>', function () { jxQr($('jf-qr'), lTel, 220); });
+  }).catch(jxErr('Code impossible'));
+}
 // Lots de la tombola gratuite : une ligne par lot, dans l'ordre du tirage (le 1er ticket tiré gagne le lot 1).
 // Affichés seulement si la case est cochée : sur les téléphones (après le QR code) et sur l'écran au moment du tirage.
 function jxLots(JE, apres) {
@@ -3937,10 +3955,11 @@ function vueJeux(m, id) {
   var entetes = function () {
     var lien = jxLienEcran(JE.cle);
     $('jx-h').innerHTML = entete(JE.titre, (JE.jour ? esc(fmtJour(new Date(JE.jour + 'T12:00:00'))) + ' · ' : '') + JE.joueurs.length + ' joueur' + (JE.joueurs.length > 1 ? 's' : '') + ' · ' + JE.manches.length + ' manche' + (JE.manches.length > 1 ? 's' : '') + (JE.insc_appli && JE.insc_ouvre_le ? ' · carte dans l\'appli dès le ' + esc(fmtJ(new Date(JE.insc_ouvre_le))) + ' à ' + fmtH(new Date(JE.insc_ouvre_le)) + (JE.public_cible === 'tous' ? '' : ' (adultes)') : ''),
-      '<button class="btn sm ghost" id="jx-arch">' + (JE.archive ? 'Désarchiver' : 'Archiver') + '</button><button class="btn sm ko" id="jx-del">Supprimer le jeu</button><a class="btn sm line" href="' + esc(lien.replace('/ecran.html?', '/ecran-slam.html?')) + '" target="_blank" rel="noopener">Écran One Point Slam (sas)</a><a class="btn sm line" href="' + esc(lien) + '" target="_blank" rel="noopener">Ouvrir l\'écran du club</a><a class="btn sm line" href="' + esc(lien + '&vue=prochains') + '" target="_blank" rel="noopener">Petit écran : prochains matchs</a><button class="btn sm ghost" id="jx-cp">Copier le lien de l\'écran</button><button class="btn sm line" id="jx-at">Écran des ateliers (pickleball, touch, tombola)</button><button class="btn sm line" id="jx-qr">QR code d\'enregistrement</button><button class="btn sm line" id="jx-lots">Lots de la tombola' + (JE.lots && JE.lots.afficher ? ' · affichés' : '') + '</button>');
+      '<button class="btn sm ghost" id="jx-arch">' + (JE.archive ? 'Désarchiver' : 'Archiver') + '</button><button class="btn sm ko" id="jx-del">Supprimer le jeu</button><a class="btn sm line" href="' + esc(lien.replace('/ecran.html?', '/ecran-slam.html?')) + '" target="_blank" rel="noopener">Écran One Point Slam (sas)</a><a class="btn sm line" href="' + esc(lien) + '" target="_blank" rel="noopener">Ouvrir l\'écran du club</a><a class="btn sm line" href="' + esc(lien + '&vue=prochains') + '" target="_blank" rel="noopener">Petit écran : prochains matchs</a><button class="btn sm ghost" id="jx-cp">Copier le lien de l\'écran</button><button class="btn sm line" id="jx-at">Écran des ateliers (pickleball, touch, tombola)</button><button class="btn sm line" id="jx-fl">Fléchettes (écran + téléphone)</button><button class="btn sm line" id="jx-qr">QR code d\'enregistrement</button><button class="btn sm line" id="jx-lots">Lots de la tombola' + (JE.lots && JE.lots.afficher ? ' · affichés' : '') + '</button>');
     $('jx-del').onclick = function () { if (confirm('Supprimer définitivement « ' + JE.titre + ' », ses joueurs et ses résultats ? La carte disparaît aussi de l\'appli.')) q(sb.from('jeux').delete().eq('id', JE.id)).then(function () { toast('Jeu supprimé'); location.hash = '#/fetes/jeux'; }).catch(jxErr('Suppression impossible')); };
     $('jx-arch').onclick = function () { var v = !JE.archive; q(sb.from('jeux').update({ archive: v }).eq('id', JE.id)).then(function () { JE.archive = v; toast(v ? 'Jeu archivé : la carte de l\'appli et l\'écran sont coupés' : 'Jeu désarchivé'); entetes(); }).catch(jxErr('Action impossible')); };
     $('jx-at').onclick = function () { jxCodeAteliers(JE); };
+    $('jx-fl').onclick = function () { jxFlechettes(JE); };
     $('jx-qr').onclick = function () { jxQrInsc(JE); };
     $('jx-lots').onclick = function () { jxLots(JE, entetes); };
     $('jx-cp').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(lien) : Promise.reject()).then(function () { toast('Lien copié : ouvre-le sur l\'ordi ou la TV du club'); }).catch(function () { window.prompt('Lien de l\'écran', lien); }); };
