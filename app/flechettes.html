@@ -107,7 +107,12 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 .attente .gros{font-family:var(--disp);font-weight:900;font-size:clamp(40px,7vw,150px);line-height:.95;text-transform:uppercase}
 .attente .gros span{color:var(--balle)}
 .attente .txt{font-size:clamp(16px,2vw,38px);color:var(--mute)}
-.ecran footer{display:flex;justify-content:space-between;gap:2vw;color:var(--mute);font-size:clamp(12px,1.3vw,24px)}
+.ecran footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:2vw;color:var(--mute);font-size:clamp(12px,1.3vw,24px)}
+.ecran footer .vamos{font-family:var(--disp);font-weight:900;letter-spacing:.1em;color:var(--ink);font-size:clamp(22px,2.6vw,50px);text-align:center}
+.ecran footer .fd{display:flex;align-items:center;justify-content:flex-end;gap:1vw}
+.fs{width:clamp(40px,3.2vw,60px);height:clamp(40px,3.2vw,60px);display:grid;place-items:center;padding:0;border-radius:10px;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.3);color:#fff;cursor:pointer;flex-shrink:0}
+.fs svg{width:60%;height:60%}
+
 .ecran footer b{font-family:var(--disp);color:var(--ink);letter-spacing:.08em}
 .vic{animation:pop .8s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
@@ -149,7 +154,7 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 <div class="ecran" id="ecran" hidden>
   <header><h1>Tennis-<span>fléchettes</span></h1><span class="reg">1 contre 1 · 300 pile · 3 balles</span></header>
   <div class="corps" id="corps"></div>
-  <footer><span><b>VAMOS HR!</b> · Une balle qui fait dépasser 300 ne compte pas · Victoire = 1 ticket de tombola</span><span id="maj"></span></footer>
+  <footer><span>Une balle qui fait dépasser 300 ne compte pas · Victoire = 1 ticket de tombola</span><span class="vamos">VAMOS HR!</span><div class="fd"><span id="maj"></span><button class="fs" id="bFs" type="button"></button></div></footer>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -378,6 +383,15 @@ document.addEventListener('dblclick', function () { if (!ECRAN) return; try { if
 try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); }); } catch (x) {}
 if (cle) charger(true); else { $('relier').hidden = false; }
 setInterval(function () { if (cle) charger(false); }, ECRAN ? 1500 : 4000);
+// Bouton carré plein écran (pas de clavier sur les mini PC du sas)
+(function () {
+  var b = document.getElementById('bFs'); if (!b) return;
+  var ouvrir = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var fermer = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var maj = function () { var on = !!document.fullscreenElement; b.innerHTML = on ? fermer : ouvrir; b.setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran'); b.title = b.getAttribute('aria-label'); };
+  b.onclick = function (ev) { ev.stopPropagation(); try { if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); } catch (x) {} };
+  document.addEventListener('fullscreenchange', maj); maj();
+})();
 })();
 </script>
 </body>
