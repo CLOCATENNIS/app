@@ -95,6 +95,11 @@ function present(e, k) {
   sauver(e); e.attente = e.attente.filter(function (x) { return x !== k; });
   e.file.splice(Math.min(e.fmt === 'ops2' ? 0 : 1, e.file.length), 0, k); return e;
 }
+// Retardataire : un joueur arrivé après le tirage entre dans la manche en cours, en fin de file
+function ajouterEnCours(e, k) {
+  if (!peutAttendre(e) || !k || (e.ordre || []).indexOf(k) >= 0) return e;
+  sauver(e); e.ordre = (e.ordre || []).concat([k]); e.pts = e.pts || {}; e.pts[k] = 0; e.file.push(k); return e;
+}
 // Forfait : le joueur en attente quitte la manche (éliminé sans point)
 function forfait(e, k) {
   if (!peutAttendre(e) || !e.attente || e.attente.indexOf(k) < 0) return e;
@@ -218,5 +223,5 @@ function malusDe(manches, cfg, k, i) { var v = victoiresAvant(manches, k, i); re
 // Série : R = regles(...) (ou ancienne config) ; le joueur sur le terrain prend le malus dès n points d'affilée, il le perd en perdant un point
 function malusSerie(R, serie) { if (!R || !serie) return ''; var l = Array.isArray(R.serie) ? R.serie : (R.malus_serie_on ? R.paliers_serie : []); return palier(l, serie); }
 function nomManche(M, i) { var t = M && M.titre ? String(M.titre).trim() : ''; return t || 'Manche ' + (i + 1); }
-G.JEUX = { reculer: reculer, enAttente: enAttente, present: present, forfait: forfait, FORMATS: FORMATS, nomManche: nomManche, regles: regles, resumeRegles: resumeRegles, accDe: accDe, malusSerie: malusSerie, demarrer: demarrer, point: point, choisir: choisir, tourPret: tourPret, validerTour: validerTour, noter: noter, total: total, classement: classement, terminer: terminer, annuler: annuler, victoiresAvant: victoiresAvant, malusDe: malusDe, melange: melange };
+G.JEUX = { ajouterEnCours: ajouterEnCours, reculer: reculer, enAttente: enAttente, present: present, forfait: forfait, FORMATS: FORMATS, nomManche: nomManche, regles: regles, resumeRegles: resumeRegles, accDe: accDe, malusSerie: malusSerie, demarrer: demarrer, point: point, choisir: choisir, tourPret: tourPret, validerTour: validerTour, noter: noter, total: total, classement: classement, terminer: terminer, annuler: annuler, victoiresAvant: victoiresAvant, malusDe: malusDe, melange: melange };
 })(typeof window !== 'undefined' ? window : globalThis);

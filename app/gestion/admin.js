@@ -3981,7 +3981,14 @@ function vueJeux(m, id) {
       var A = e.attente || [];
       var surprise = e.mode === 'surprise' && e.file.length > (fmt === 'ops2' ? 0 : 1) ? '<div class="mut small" style="margin-top:6px">Pas là : ' + e.file.map(function (k) { return '<button class="btn sm ghost" data-jxatt="' + esc(k) + '" style="margin:2px">' + esc(nom(k)) + '</button>'; }).join('') + '</div>' : '';
       return '<div class="card" style="margin-top:12px"><b>En attente</b> <span class="mut small">· joueurs pas disponibles, ils reviennent comme prochain challenger quand tu touches « Présent »' + (fmt === 'roi' ? '' : ' (si la file se vide, ils sont rappelés automatiquement)') + '</span>' +
-        '<div class="list" style="margin-top:6px">' + (A.length ? A.map(function (k) { return '<div class="it"><span>' + esc(nom(k)) + '</span><span style="display:flex;gap:6px"><button class="btn sm ok" data-jxpre="' + esc(k) + '">Présent</button><button class="btn sm ko" data-jxfor="' + esc(k) + '">Forfait</button></span></div>'; }).join('') : '<div class="it mut small">Personne.</div>') + '</div>' + surprise + '</div>';
+        '<div class="list" style="margin-top:6px">' + (A.length ? A.map(function (k) { return '<div class="it"><span>' + esc(nom(k)) + '</span><span style="display:flex;gap:6px"><button class="btn sm ok" data-jxpre="' + esc(k) + '">Présent</button><button class="btn sm ko" data-jxfor="' + esc(k) + '">Forfait</button></span></div>'; }).join('') : '<div class="it mut small">Personne.</div>') + '</div>' + surprise + '</div>' +
+        // Retardataires : joueurs de la soirée pas encore dans cette manche, ou nouveau nom tapé ici ; ils entrent en fin de file
+        (function () {
+          var hors = JE.joueurs.filter(function (p) { return (e.ordre || []).indexOf(p.k) < 0; });
+          return '<div class="card" style="margin-top:12px"><b>Retardataire</b> <span class="mut small">· il entre dans la manche en cours, à la fin de l\'ordre de passage</span>' +
+            (hors.length ? '<div style="margin-top:6px">' + hors.map(function (p) { return '<button class="btn sm line" data-jxret="' + esc(p.k) + '" style="margin:2px">+ ' + esc(p.nom) + (p.hors_ops ? ' <span class="mut xs">(pas coché Slam)</span>' : '') + '</button>'; }).join('') + '</div>' : '') +
+            '<div style="display:flex;gap:8px;margin-top:8px"><input class="f" id="jx-retn" maxlength="40" placeholder="Nouveau nom (prénom + initiale)"><button class="btn sm" id="jx-reta">Ajouter et faire jouer</button></div></div>';
+        })();
     };
     if (!e || e.statut === 'finie') {
     } else if (fmt === 'ops2') {
@@ -4031,6 +4038,13 @@ function vueJeux(m, id) {
     all('[data-jxmo]').forEach(function (b) { b.onclick = function () { M.mode = b.dataset.jxmo; enregistrer(); jouer(); }; });
     if ($('jx-fmt')) $('jx-fmt').onchange = function () { M.fmt = this.value; enregistrer(); jouer(); };
     if ($('jx-tirage')) $('jx-tirage').onclick = function () { maj(J.demarrer(M.fmt || JE.format, JE.joueurs.filter(function (p) { return !p.hors_ops; }).map(function (p) { return p.k; }), JE.config, M.mode)); toast('Tirage fait : premier match sur le terrain'); };
+    all('[data-jxret]').forEach(function (b) { b.onclick = function () { maj(J.ajouterEnCours(e, b.dataset.jxret)); toast(nom(b.dataset.jxret) + ' entre dans la manche (fin de file)'); }; });
+    if ($('jx-reta')) $('jx-reta').onclick = function () {
+      var n = $('jx-retn').value.trim().slice(0, 40); if (!n) return;
+      var k = 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      majJoueurs(function (l) { var base = n, c = 2; while (l.some(function (p) { return p.nom === n; })) n = base + ' (' + (c++) + ')'; l.push({ k: k, nom: n, pid: null }); return true; })
+        .then(function () { maj(J.ajouterEnCours(JE.manches[i].etat, k)); toast(n + ' ajouté et entre dans la manche'); });
+    };
     all('[data-jxrec]').forEach(function (b) { b.onclick = function () { maj(J.reculer(e, b.dataset.jxrec)); toast(nom(b.dataset.jxrec) + ' recule d\'une place'); }; });
     all('[data-jxatt]').forEach(function (b) { b.onclick = function () { maj(J.enAttente(e, b.dataset.jxatt)); toast(nom(b.dataset.jxatt) + ' est en attente'); }; });
     all('[data-jxpre]').forEach(function (b) { b.onclick = function () { maj(J.present(e, b.dataset.jxpre)); toast(nom(b.dataset.jxpre) + ' revient : prochain challenger'); }; });
@@ -4053,7 +4067,7 @@ function vueJeux(m, id) {
       '<div class="card"><b>' + JE.joueurs.length + ' joueur' + (JE.joueurs.length > 1 ? 's' : '') + '</b><div class="list" style="margin-top:6px">' + (JE.joueurs.length ? JE.joueurs.map(function (p) {
         return '<div class="it"><span>' + esc(p.nom) + ' ' + (p.appli ? '<span class="badge b-ok">inscrit par l\'appli</span>' : p.src === 'qr' ? '<span class="badge b-ok">QR code' + (p.pid ? ' · adhérent' : ' · invité') + '</span>' : p.src === 'ecran' ? '<span class="badge">écran des ateliers' + (p.pid ? ' · adhérent' : '') + '</span>' : p.pid ? '<span class="badge">adhérent</span>' : '<span class="badge">invité</span>') + (p.hors_ops ? ' <span class="badge b-warn">pas au One Point Slam</span>' : '') + (enJeu[p.k] ? ' <span class="badge b-ac">dans la manche en cours</span>' : '') + '</span><span style="display:flex;gap:6px"><button class="btn sm ghost" data-jxops="' + esc(p.k) + '" title="Participe au tirage du One Point Slam ou non">' + (p.hors_ops ? 'Mettre au OPS' : 'Retirer du OPS') + '</button><button class="btn sm ko" data-jxd="' + esc(p.k) + '"' + (enJeu[p.k] ? ' disabled title="Termine ou refais la manche en cours d\'abord"' : '') + '>Retirer</button></span></div>';
       }).join('') : '<div class="it mut">Personne pour l\'instant.</div>') + '</div></div>' +
-      '<p class="mut xs" style="margin-top:10px">Les joueurs ajoutés pendant une manche jouent à partir de la manche suivante.</p>';
+      '<p class="mut xs" style="margin-top:10px">Les joueurs ajoutés pendant une manche jouent à partir de la manche suivante, ou tout de suite avec « Retardataire » dans l\'onglet Jouer.</p>';
     var ajouter = function (n, pid) {
       n = String(n || '').trim().slice(0, 40); if (!n) return false;
       if (pid && JE.joueurs.some(function (p) { return p.pid === pid; })) { toast(n + ' est déjà inscrit'); return false; }
