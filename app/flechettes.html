@@ -80,7 +80,7 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 .ecran header h1{font-size:clamp(30px,4.4vw,84px);font-weight:900;text-transform:uppercase;letter-spacing:.01em}
 .ecran header h1 span{color:var(--balle)}
 .ecran header .reg{font-family:var(--disp);font-weight:700;font-size:clamp(16px,2vw,38px);color:var(--mute);text-transform:uppercase;white-space:nowrap}
-.ecran .corps{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.9fr) minmax(0,.8fr);gap:2vw;min-height:0}
+.ecran .corps{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.85fr) minmax(0,.95fr);gap:2vw;min-height:0}
 .score{display:grid;grid-template-rows:1fr 1fr;gap:2vh;min-height:0}
 .score .jr{border-width:3px;border-radius:2.4vh;padding:2vh 2vw;display:flex;flex-direction:column;justify-content:center;gap:1vh}
 .score .jr.on{border-color:var(--balle);box-shadow:0 0 0 .5vh rgba(228,242,74,.25)}
@@ -104,7 +104,7 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 .cote .rec{font-family:var(--disp);font-weight:800;font-size:clamp(22px,2.8vw,58px);line-height:1;text-transform:uppercase}
 .cote .rec small{display:block;font-family:var(--font);font-weight:600;font-size:.4em;color:var(--mute);text-transform:none;margin-top:.6vh}
 .attente{grid-column:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center}
-.attente .gros{font-family:var(--disp);font-weight:900;font-size:clamp(40px,7vw,150px);line-height:.95;text-transform:uppercase}
+.attente .gros{width:100%;font-family:var(--disp);font-weight:900;font-size:clamp(40px,7vw,150px);line-height:.95;text-transform:uppercase}
 .attente .gros span{color:var(--balle)}
 .attente .txt{font-size:clamp(16px,2vw,38px);color:var(--mute)}
 .ecran footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:2vw;color:var(--mute);font-size:clamp(12px,1.3vw,24px)}
@@ -115,6 +115,27 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 
 .ecran footer b{font-family:var(--disp);color:var(--ink);letter-spacing:.08em}
 .vic{animation:pop .8s cubic-bezier(.2,1.6,.4,1)}
+/* Prochain match : 2 cases comme aux ateliers (tirage, « Je me place », Annuler, Lancer) */
+.cases{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.case{min-height:64px;border-radius:14px;border:2px dashed var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center}
+.case.on{border-style:solid;border-color:var(--balle);background:rgba(228,242,74,.08)}
+.case .nm{font-family:var(--disp);font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.05;overflow-wrap:normal;word-break:normal;hyphens:none}
+.case .nm.vide{color:var(--mute);font-weight:700}
+.case button{min-height:32px;padding:0 10px;font-size:13px}
+.cases .vs{font-family:var(--disp);font-weight:900;color:var(--balle);font-size:20px}
+.boutons{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.boutons .go{grid-column:1/-1}
+.ecran .cote .case{min-height:11vh;border-radius:1.6vh}
+.ecran .cote .case .nm{font-size:clamp(18px,1.9vw,40px)}
+.ecran .cote .case button,.ecran .cote .boutons button{font-size:clamp(14px,1.3vw,24px);min-height:clamp(40px,5vh,60px)}
+.ecran .cote .cases .vs{font-size:clamp(18px,2vw,40px)}
+/* Choix du joueur à la souris (pas de clavier dans le sas) */
+dialog.choix{width:min(1100px,94vw);max-height:88vh;border:1px solid var(--line);border-radius:20px;background:var(--bg2);color:var(--ink);padding:20px}
+dialog.choix::backdrop{background:rgba(0,0,0,.6)}
+dialog.choix h2{font-size:30px;margin-bottom:10px}
+.noms{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;max-height:60vh;overflow:auto;margin:10px 0}
+.noms button{min-height:56px;font-size:18px;font-weight:700}
+.noms button:disabled{opacity:.3}
 @keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.vic{animation:none}.barre i{transition:none}}
 </style>
@@ -134,14 +155,7 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
 <main class="saisie" id="saisie" hidden>
   <header><h1>Tennis-<span>fléchettes</span></h1><span class="etat" id="etat"></span></header>
   <section id="jeu"></section>
-  <section class="bloc">
-    <h2>File d'attente</h2>
-    <form class="ligne" id="fAjout"><input class="f" id="iNom" list="dlNoms" placeholder="Prénom (ou prénom + nom)" autocomplete="off" style="flex:2"><button class="go">Ajouter</button></form>
-    <datalist id="dlNoms"></datalist>
-    <p class="msg" id="fileMsg" aria-live="polite"></p>
-    <ol class="file" id="file"></ol>
-    <button class="go" id="bLancer">Lancer le match</button>
-  </section>
+  <section class="bloc" id="prochainT"></section>
   <section class="bloc">
     <h2>Résultats</h2>
     <ul class="res" id="res"></ul>
@@ -157,6 +171,14 @@ input.f{min-height:46px;border-radius:12px;border:1px solid var(--line);backgrou
   <footer><span>Une balle qui fait dépasser 300 ne compte pas · Victoire = 1 ticket de tombola</span><span class="vamos">VAMOS HR!</span><div class="fd"><span id="maj"></span><button class="fs" id="bFs" type="button"></button></div></footer>
 </div>
 
+<dialog class="choix" id="dChoix">
+  <h2>Je me place</h2>
+  <p class="hint">Touche ton prénom. Pas dans la liste ? Enregistre-toi d'abord avec le QR code de l'accueil (ou tape ton nom ci-dessous sur le téléphone).</p>
+  <div class="noms" id="noms"></div>
+  <form class="ligne" id="fNouveau"><input class="f" id="iNom" placeholder="Nouveau nom (prénom + nom)" autocomplete="off" style="flex:2"><button class="go">Ajouter</button></form>
+  <p class="msg" id="choixMsg" aria-live="polite"></p>
+  <button type="button" id="bFermer" style="width:100%">Fermer</button>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function () {
@@ -212,13 +234,36 @@ function cibleSVG(marques, cliquable) {
 }
 
 // ----- Jeu -----
+// F.file = les 2 cases du prochain match (comme aux ateliers). Chaque page n'enregistre que ce qu'elle change
+// (la base fusionne), pour que l'écran du sas et le téléphone de la cible puissent agir en même temps.
+function rnd(n) { if (window.crypto && crypto.getRandomValues) { var lim = Math.floor(4294967296 / n) * n, a = new Uint32Array(1); do { crypto.getRandomValues(a); } while (a[0] >= lim); return a[0] % n; } return Math.floor(Math.random() * n); }
 function snapshot() { pile.push(JSON.stringify(F)); if (pile.length > 40) pile.shift(); }
+function joues(k) { return F.hist.filter(function (h) { return h.players.indexOf(k) >= 0; }).length; }
+// Occupé : déjà dans une case, en train de jouer aux fléchettes, ou sur un terrain / tiré aux ateliers
+function occupe(k) {
+  if (F.file.indexOf(k) >= 0 || (F.match && F.match.j.indexOf(k) >= 0)) return true;
+  var A = (D && D.ateliers && D.ateliers.act) || {};
+  for (var a in A) { var x = A[a] || {}; if ((x.draft || []).indexOf(k) >= 0) return true; for (var c in (x.courts || {})) if ((x.courts[c].players || []).indexOf(k) >= 0) return true; }
+  return false;
+}
+function placer(k) {
+  if (F.file.length >= 2 || occupe(k)) return false;
+  F.file.push(k); sauver(['file']); render(); return true;
+}
+function retirer(i) { F.file.splice(i, 1); sauver(['file']); render(); }
+function tirer() {
+  if (F.file.length >= 2) return;
+  var c = J().filter(function (p) { return !occupe(p.k) && !(D.ateliers && (D.ateliers.pause || []).indexOf(p.k) >= 0); });
+  if (!c.length) { msg('Plus personne de disponible pour l\'instant.'); return; }
+  var min = Math.min.apply(null, c.map(function (p) { return joues(p.k); })), pool = c.filter(function (p) { return joues(p.k) === min; });
+  placer(pool[rnd(pool.length)].k); msg('');
+}
 function lancer() {
   if (F.match || F.file.length < 2) return;
   snapshot();
-  var a = F.file.shift(), b = F.file.shift();
+  var a = F.file[0], b = F.file[1];
   F.match = { j: [a, b], sc: [0, 0], nb: [0, 0], tour: 0, volee: [], der: null, start: Date.now() };
-  F.fin = null; sauver(); render();
+  F.file = []; F.fin = null; sauver(['match', 'file', 'fin']); render();
 }
 function balle(v) {
   var m = F.match; if (!m) return;
@@ -235,23 +280,33 @@ function balle(v) {
   } else if (m.volee.length >= BALLES) {
     m.der = { k: m.j[t], volee: m.volee.slice() }; m.volee = []; m.tour = 1 - t;
   }
-  sauver(); render();
+  sauver(['match', 'hist', 'record', 'fin']); render();
 }
-function annulerBalle() { if (!pile.length) return; F = normaliser(JSON.parse(pile.pop())); sauver(); render(); }
+function annulerBalle() {
+  if (!pile.length) return;
+  var p = normaliser(JSON.parse(pile.pop())), garde = F.file;
+  F = p; var cles = ['match', 'hist', 'record', 'fin'];
+  if (!p.match) cles.push('file'); else F.file = garde;   // annuler un lancement remet les 2 joueurs dans les cases
+  sauver(cles); render();
+}
 function arreter() {
-  if (!F.match || !confirm('Arrêter ce match sans vainqueur ? Les deux joueurs repassent en tête de la file.')) return;
-  snapshot(); F.file = F.match.j.concat(F.file); F.match = null; sauver(); render();
+  if (!F.match || !confirm('Arrêter ce match sans vainqueur ? Les deux joueurs reviennent dans les cases.')) return;
+  snapshot(); F.file = F.match.j.slice(); F.match = null; sauver(['match', 'file']); render();
 }
+function msg(t) { Array.prototype.forEach.call(document.querySelectorAll('[data-msg]'), function (e) { e.textContent = t; }); }
 
 // ----- Base : une seule source, la page de saisie écrit, l'écran lit -----
-function sauver() {
+var aEnvoyer = {};
+function sauver(cles) {
+  (cles || ['file', 'match', 'hist', 'record', 'fin']).forEach(function (k) { aEnvoyer[k] = 1; });
   enAttente = true; clearTimeout(envoi);
   envoi = setTimeout(function () {
+    var patch = {}; Object.keys(aEnvoyer).forEach(function (k) { patch[k] = F[k] === undefined ? null : F[k]; }); aEnvoyer = {};
     var s = JSON.stringify(F);
-    sb.rpc('jeu_flechettes_maj', { p_cle: cle, p_flechettes: F }).then(function (r) {
-      if (r.error) { etat('Pas enregistré : ' + r.error.message, true); return; }
+    sb.rpc('jeu_flechettes_maj', { p_cle: cle, p_flechettes: patch }).then(function (r) {
+      if (r.error) { etat('Pas enregistré : ' + r.error.message, true); Object.keys(patch).forEach(function (k) { aEnvoyer[k] = 1; }); return; }
       dernierF = s; enAttente = false; etat('Enregistré');
-    }).catch(function () { etat('Connexion perdue : nouvel essai…', true); setTimeout(sauver, 3000); });
+    }).catch(function () { etat('Connexion perdue : nouvel essai…', true); Object.keys(patch).forEach(function (k) { aEnvoyer[k] = 1; }); setTimeout(function () { sauver([]); }, 3000); });
   }, 200);
 }
 function etat(t, ko) { var e = ECRAN ? $('maj') : $('etat'); if (!e) return; e.textContent = t; e.className = ECRAN ? '' : 'etat' + (ko ? ' ko' : ''); }
@@ -273,6 +328,29 @@ function heure() { return new Date().toLocaleTimeString('fr-FR', { hour: '2-digi
 function afficher() { $('relier').hidden = true; $(ECRAN ? 'ecran' : 'saisie').hidden = false; }
 function oublier() { try { localStorage.removeItem(KEY); } catch (e) {} cle = ''; D = null; $('relier').hidden = false; $('saisie').hidden = true; $('ecran').hidden = true; }
 
+// ----- Prochain match : 2 cases, « Je me place », tirage, Annuler, Lancer (même principe que les ateliers) -----
+function blocProchain(titre) {
+  var c = function (i) { var k = F.file[i]; return k ? '<div class="case on"><span class="nm">' + esc(nm(k)) + '</span><button data-ret="' + i + '">Annuler</button></div>' : '<div class="case"><span class="nm vide">À tirer</span></div>'; };
+  var plein = F.file.length >= 2;
+  return '<h2>' + titre + '</h2><div class="cases">' + c(0) + '<span class="vs">VS</span>' + c(1) + '</div>' +
+    '<div class="boutons"><button data-act="moi"' + (plein ? ' disabled' : '') + '>Je me place</button><button data-act="tirer"' + (plein ? ' disabled' : '') + '>Tirer un joueur</button>' +
+    '<button class="go" data-act="lancer"' + (plein && !F.match ? '' : ' disabled') + '>' + (F.match ? 'Match en cours…' : plein ? 'Lancer le match' : 'Lancer le match') + '</button></div>' +
+    '<p class="msg" data-msg aria-live="polite"></p>';
+}
+function brancherProchain(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('[data-ret]'), function (b) { b.onclick = function () { retirer(+b.dataset.ret); }; });
+  Array.prototype.forEach.call(root.querySelectorAll('[data-act]'), function (b) {
+    b.onclick = function () { var a = b.dataset.act; if (a === 'moi') ouvrirChoix(); else if (a === 'tirer') tirer(); else if (a === 'lancer') lancer(); };
+  });
+}
+function ouvrirChoix() {
+  var l = J().slice().sort(function (a, b) { return a.nom.localeCompare(b.nom, 'fr'); });
+  $('noms').innerHTML = l.map(function (p) { return '<button data-k="' + esc(p.k) + '"' + (occupe(p.k) ? ' disabled' : '') + '>' + esc(p.nom) + '</button>'; }).join('') || '<p class="hint">Personne d\'enregistré pour l\'instant.</p>';
+  Array.prototype.forEach.call($('noms').querySelectorAll('[data-k]'), function (b) { b.onclick = function () { if (placer(b.dataset.k)) $('dChoix').close(); }; });
+  $('choixMsg').textContent = ''; $('iNom').value = '';
+  try { $('dChoix').showModal(); } catch (e) { $('dChoix').setAttribute('open', ''); }
+}
+
 // ----- Affichage : saisie -----
 function volee(l, n) {
   var h = ''; for (var i = 0; i < n; i++) { var b = l[i]; h += b ? '<span class="b' + (b.ok ? '' : ' non') + '">' + (b.v || 'Raté') + '</span>' : '<span class="b vide">·</span>'; }
@@ -290,39 +368,30 @@ function renderSaisie() {
     h += '<button class="ko" id="bStop">Arrêter le match</button>';
   } else {
     if (F.fin) h += '<div class="bloc vic"><h2>Victoire de ' + esc(nm(F.fin.w)) + ' !</h2><p class="hint">300 en ' + F.fin.balles + ' balles contre ' + esc(nm(F.fin.j[0] === F.fin.w ? F.fin.j[1] : F.fin.j[0])) + ' · +1 ticket de tombola</p>' + (pile.length ? '<button id="bUndo">Annuler la dernière balle</button>' : '') + '</div>';
-    h += '<p class="hint" style="text-align:center">' + (F.file.length >= 2 ? 'Prochain match : <b>' + esc(nm(F.file[0])) + '</b> contre <b>' + esc(nm(F.file[1])) + '</b>' : 'Ajoute au moins deux joueurs dans la file pour lancer un match.') + '</p>';
   }
   $('jeu').innerHTML = h;
-  $('file').innerHTML = F.file.map(function (k, i) { return '<li><b>' + (i + 1) + '.</b><span>' + esc(nm(k)) + '</span>' + (i ? '<button data-up="' + i + '" aria-label="Monter">↑</button>' : '') + '<button class="ko" data-del="' + i + '">Retirer</button></li>'; }).join('') || '<li><span class="hint">Personne pour l\'instant.</span></li>';
-  $('bLancer').disabled = !!F.match || F.file.length < 2;
-  $('bLancer').textContent = F.match ? 'Match en cours' : F.file.length >= 2 ? 'Lancer ' + nm(F.file[0]) + ' contre ' + nm(F.file[1]) : 'Lancer le match';
+  $('prochainT').innerHTML = blocProchain(F.match ? 'Match suivant' : 'Prochain match'); brancherProchain($('prochainT'));
   $('res').innerHTML = F.hist.slice(-6).reverse().map(function (x) { var l = x.players[0] === x.win[0] ? x.players[1] : x.players[0]; return '<li><b>' + esc(nm(x.win[0])) + '</b> bat ' + esc(nm(l)) + ' en ' + x.balles + ' balles</li>'; }).join('') + (F.record ? '<li>Record : <b>' + esc(nm(F.record.k)) + '</b>, 300 en ' + F.record.balles + ' balles</li>' : '') || '<li>Aucun match terminé.</li>';
-  $('dlNoms').innerHTML = J().map(function (p) { return '<option value="' + esc(p.nom) + '">'; }).join('');
   var go = function (id, f) { var e = $(id); if (e) e.onclick = f; };
   go('bRate', function () { balle(0); }); go('bUndo', annulerBalle); go('bStop', arreter);
   Array.prototype.forEach.call(document.querySelectorAll('#jeu [data-v]'), function (z) {
     z.onclick = function () { balle(+z.dataset.v); };
     z.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); balle(+z.dataset.v); } };
   });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) { b.onclick = function () { snapshot(); F.file.splice(+b.dataset.del, 1); sauver(); render(); }; });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-up]'), function (b) { b.onclick = function () { var i = +b.dataset.up; snapshot(); var t = F.file[i - 1]; F.file[i - 1] = F.file[i]; F.file[i] = t; sauver(); render(); }; });
 }
 function ajouter(v) {
   v = String(v || '').trim(); if (!v) return;
-  var msg = $('fileMsg'); msg.className = 'msg';
+  var m = $('choixMsg'); m.className = 'msg';
   var p = J().filter(function (q) { return q.nom.toLowerCase() === v.toLowerCase(); })[0];
-  var poser = function (p) {
-    if (F.file.indexOf(p.k) >= 0 || (F.match && F.match.j.indexOf(p.k) >= 0)) { msg.textContent = p.nom + ' est déjà dans la file ou en train de jouer.'; msg.className = 'msg ko'; return; }
-    snapshot(); F.file.push(p.k); $('iNom').value = ''; msg.textContent = p.nom + ' ajouté à la file.'; sauver(); render();
-  };
+  var poser = function (p) { if (placer(p.k)) { $('dChoix').close(); } else { m.textContent = p.nom + ' joue déjà ou est déjà placé.'; m.className = 'msg ko'; } };
   if (p) return poser(p);
   // Nom pas encore enregistré à la soirée : on l'ajoute (relié à sa fiche si c'est un adhérent), comme sur l'écran des ateliers
   var mots = v.split(/\s+/), pr = mots.shift(), no = mots.join(' ');
-  msg.textContent = 'Enregistrement de ' + v + '…';
+  m.textContent = 'Enregistrement de ' + v + '…';
   sb.rpc('jeu_atelier_joueur', { p_cle: cle, p_prenom: pr, p_nom: no }).then(function (r) {
-    if (r.error) { msg.textContent = 'Impossible d\'ajouter ' + v + ' : ' + r.error.message; msg.className = 'msg ko'; return; }
+    if (r.error) { m.textContent = 'Impossible d\'ajouter ' + v + ' : ' + r.error.message; m.className = 'msg ko'; return; }
     var nv = { k: r.data.k, nom: r.data.nom }; if (!P(nv.k)) D.joueurs.push(nv); poser(P(nv.k));
-  }).catch(function () { msg.textContent = 'Pas de connexion : réessaie.'; msg.className = 'msg ko'; });
+  }).catch(function () { m.textContent = 'Pas de connexion : réessaie.'; m.className = 'msg ko'; });
 }
 
 // ----- Affichage : écran du sas -----
@@ -335,10 +404,8 @@ function ajuster() {
 }
 function renderEcran() {
   var m = F.match, h = '';
-  var cote = '<div class="cote">' +
-    '<div class="bloc"><h2>Prochains</h2><ol>' + (F.file.slice(0, 5).map(function (k, i) { return '<li><b>' + (i + 1) + '.</b>' + esc(nm(k)) + '</li>'; }).join('') || '<li style="color:var(--mute);font-size:.6em">Inscris-toi auprès du bénévole de la cible</li>') + '</ol>' + (F.file.length > 5 ? '<p class="hint">+ ' + (F.file.length - 5) + ' après</p>' : '') + '</div>' +
-    '<div class="bloc"><h2>Record de la soirée</h2>' + (F.record ? '<div class="rec">' + esc(nm(F.record.k)) + '<small>300 pile en ' + F.record.balles + ' balles</small></div>' : '<div class="rec" style="color:var(--mute)">À battre !</div>') + '</div>' +
-    (F.hist.length ? '<div class="bloc"><h2>Derniers vainqueurs</h2><ol>' + F.hist.slice(-3).reverse().map(function (x) { return '<li style="font-size:clamp(16px,1.9vw,38px)">' + esc(nm(x.win[0])) + ' <span style="color:var(--mute);font-size:.7em">' + x.balles + ' balles</span></li>'; }).join('') + '</ol></div>' : '') +
+  var cote = '<div class="cote"><div class="bloc" id="prochainE">' + blocProchain(m ? 'Match suivant' : 'Prochain match') + '</div>' +
+    (F.hist.length ? '<div class="bloc"><h2>Derniers vainqueurs</h2><ol>' + F.hist.slice(-3).reverse().map(function (x) { return '<li style="font-size:clamp(16px,1.9vw,38px)">' + esc(nm(x.win[0])) + '</li>'; }).join('') + '</ol></div>' : '') +
     '</div>';
   if (m) {
     var t = m.tour;
@@ -354,10 +421,11 @@ function renderEcran() {
     h += '<div class="attente vic"><div class="txt">Victoire !</div><div class="gros"><span>' + esc(nm(F.fin.w)) + '</span></div><div class="txt">300 pile en ' + F.fin.balles + ' balles contre ' + esc(nm(F.fin.j[0] === F.fin.w ? F.fin.j[1] : F.fin.j[0])) + ' · +1 ticket de tombola</div>' +
       (F.file.length >= 2 ? '<div class="txt">Prochain match : <b style="color:var(--ink)">' + esc(nm(F.file[0])) + ' contre ' + esc(nm(F.file[1])) + '</b></div>' : '') + '</div>';
   } else {
-    h += '<div class="attente">' + (F.file.length >= 2 ? '<div class="txt">Prochain match</div><div class="gros">' + esc(nm(F.file[0])) + ' <span>vs</span> ' + esc(nm(F.file[1])) + '</div>' : '<div class="gros">Qui atteint <span>300 pile</span> ?</div>') +
+    h += '<div class="attente">' + (F.file.length >= 2 ? '<div class="txt">Prochain match</div><div class="gros">' + esc(nm(F.file[0])) + ' <span>vs</span> ' + esc(nm(F.file[1])) + '</div>' : '<div class="gros">Qui atteint <span>300 pile</span> ?</div><div class="txt">Touche « Je me place » ou « Tirer un joueur » à droite</div>') +
       '<div class="txt">1 contre 1 · 3 balles chacun son tour · une balle qui fait dépasser 300 ne compte pas</div><div style="width:min(38vh,30vw)">' + cibleSVG([], false) + '</div></div>';
   }
   $('corps').innerHTML = h + cote;
+  brancherProchain($('prochainE'));
   ajuster();
 }
 function render() { if (!D) return; if (ECRAN) renderEcran(); else renderSaisie(); }
@@ -371,8 +439,8 @@ $('fRelier').onsubmit = function (e) {
     cle = r.data; try { localStorage.setItem(KEY, cle); } catch (x) {} charger(true);
   }).catch(function () { $('relMsg').textContent = 'Pas de connexion : réessaie.'; });
 };
-$('fAjout').onsubmit = function (e) { e.preventDefault(); ajouter($('iNom').value); };
-$('bLancer').onclick = lancer;
+$('fNouveau').onsubmit = function (e) { e.preventDefault(); ajouter($('iNom').value); };
+$('bFermer').onclick = function () { $('dChoix').close(); };
 $('bOublier').onclick = function () { if (confirm('Délier ce téléphone de la soirée ?')) oublier(); };
 $('bVueEcran').onclick = function () {
   var u = location.origin + location.pathname + '?vue=ecran';

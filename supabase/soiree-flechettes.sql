@@ -51,3 +51,18 @@ create or replace function public.jeu_insc_suivi(p_code text)
   where j.code_insc = upper(btrim(p_code)) and length(btrim(p_code)) >= 6 and not j.archive
     and (j.jour is null or now() < ((j.jour + 2)::timestamp at time zone 'Europe/Paris'));
 $$;
+
+-- 18/12/2026 : l'écran du sas et le téléphone de la cible écrivent tous les deux (cases du prochain match / scores).
+-- Chaque page n'envoie que les clés qu'elle change : la base les fusionne au lieu de tout remplacer.
+create or replace function public.jeu_flechettes_maj(p_cle text, p_flechettes jsonb)
+ returns timestamptz language plpgsql security definer set search_path = '' as $$
+declare t timestamptz;
+begin
+  if p_flechettes is null or jsonb_typeof(p_flechettes) <> 'object' or pg_column_size(p_flechettes) > 200000 then
+    raise exception 'Données refusées';
+  end if;
+  update public.jeux set flechettes = coalesce(flechettes, '{}'::jsonb) || p_flechettes
+   where cle_pilote = p_cle and length(p_cle) >= 16 and not archive returning maj_le into t;
+  if t is null then raise exception 'Écran non relié à une soirée'; end if;
+  return t;
+end $$;
