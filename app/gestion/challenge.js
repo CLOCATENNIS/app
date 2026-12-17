@@ -51,7 +51,9 @@ function vue(box) {
   if (COACH && CH.onglet === 'reglages') CH.onglet = 'seance';
   box.innerHTML = '<div class="card" style="margin-bottom:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="font-size:17px">🏆 ' + esc(CH.c.titre) + '</b>' +
     '<span class="badge" style="background:' + (CH.c.en_ligne ? 'var(--ok);color:#fff' : 'var(--sun)') + '">' + (CH.c.en_ligne ? 'Visible dans l\'appli' : 'Pas encore visible dans l\'appli') + '</span>' +
-    (COACH ? '' : '<button class="btn sm ' + (CH.c.en_ligne ? 'line' : 'ok') + '" id="ch-ligne" style="margin-left:auto">' + (CH.c.en_ligne ? 'Masquer de l\'appli' : 'Afficher dans l\'appli') + '</button>') + '</div>' +
+    (CH.c.envoye_le ? '<span class="badge" style="background:#7c3ce6;color:#fff">Points envoyés au classement le ' + esc(new Date(CH.c.envoye_le).toLocaleDateString('fr-FR')) + '</span>' : '') +
+    (COACH ? '' : '<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ' + (CH.c.en_ligne ? 'line' : 'ok') + '" id="ch-ligne">' + (CH.c.en_ligne ? 'Masquer de l\'appli' : 'Afficher dans l\'appli') + '</button>' +
+      '<button class="btn sm line" id="ch-archive" title="Retire la Challenge Week de l\'appli et de la gestion. Les points déjà envoyés au classement ne bougent pas.">Archiver</button></span>') + '</div>' +
     '<div class="chips" style="margin-bottom:10px">' + (CH.c.seances || []).map(function (s) {
       return '<button class="chip' + (s.jour === CH.jour ? ' on' : '') + '" data-chj="' + s.jour + '">' + esc(jourTxt(s.jour)) + ' · ' + esc(M().ordreNiveaux(s.niveaux || []).join(', ')) + '</button>';
     }).join('') + '</div>' +
@@ -60,6 +62,10 @@ function vue(box) {
   if ($('ch-ligne')) $('ch-ligne').onclick = function () {
     var v = !CH.c.en_ligne;
     q(sb.from('arena_challenges').update({ en_ligne: v }).eq('id', CH.c.id)).then(function () { CH.c.en_ligne = v; toast(v ? 'La Challenge Week est visible dans l\'appli (CLOC\'ARENA › Tweener › Challenge)' : 'Challenge Week masquée de l\'appli'); vue(box); }).catch(err('Action impossible'));
+  };
+  if ($('ch-archive')) $('ch-archive').onclick = function () {
+    if (!confirm('Archiver « ' + CH.c.titre + ' » ?\n\nElle disparaît de l\'appli (familles et aperçu direction) et de cette page. Les points déjà envoyés au classement Tweener ne bougent pas.')) return;
+    q(sb.from('arena_challenges').update({ archive: true, en_ligne: false }).eq('id', CH.c.id)).then(function () { toast('Challenge Week archivée'); CH.c = null; vue(box); }).catch(err('Action impossible'));
   };
   all('[data-chj]', box).forEach(function (b) { b.onclick = function () { CH.jour = b.dataset.chj; vue(box); }; });
   all('[data-cho]', box).forEach(function (b) { b.onclick = function () { CH.onglet = b.dataset.cho; vue(box); }; });
