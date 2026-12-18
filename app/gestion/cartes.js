@@ -671,6 +671,16 @@ function ecrirePal(l) { try { localStorage.setItem(PAL_CLE, JSON.stringify(l)); 
 function surPal(id) { return lirePal().some(function (x) { return x.id === id; }); }
 function ajouterPal(l) { var p = lirePal(), n = 0; l.forEach(function (c) { if (!p.some(function (x) { return x.id === c.id; })) { p.push({ id: c.id, de: c.statut }); n++; } }); ecrirePal(p); return n; }
 function retirerPal(ids) { ecrirePal(lirePal().filter(function (x) { return ids.indexOf(x.id) < 0; })); }
+// carte par carte (demande de Dorian, 18/12) : dans la palette, chaque carte d'une commande se coche ou se décoche
+// (ex. carte coach déjà imprimée). Les cartes décochées sont notées avec la commande : sans = numéros des lignes items.
+function sansPal(id) { var x = lirePal().filter(function (y) { return y.id === id; })[0]; return x && Array.isArray(x.sans) ? x.sans : []; }
+function basculerPal(id, k, garder) {
+  ecrirePal(lirePal().map(function (x) {
+    if (x.id !== id) return x;
+    var l = (Array.isArray(x.sans) ? x.sans : []).filter(function (n) { return n !== k; }); if (!garder) l.push(k);
+    return Object.assign({}, x, { sans: l });
+  }));
+}
 function palFinie(x, c) { return !c || c.statut === 'remise' || c.statut === 'annulee' || (c.statut === 'imprimee' && x.de !== 'imprimee'); }
 function champ(id, label, type, extra) {
   return '<label class="l">' + label + '<input id="' + id + '" type="' + (type || 'text') + '"' + (extra || '') + '></label>';
@@ -885,7 +895,7 @@ function arCartesPage(box, cmd) {
       voir('cmd-ok', D.preparer && (f === 'nouvelle' || f === 'palette'));
       voir('cmd-padd', D.preparer && (f === 'attente' || f === 'nouvelle' || f === 'imprimee')); voir('cmd-pvide', D.preparer && f === 'palette');
       voir('cmd-ann', D.preparer && (f === 'nouvelle' || f === 'attente')); voir('cmd-rem', D.remettre && f === 'imprimee');
-      $('cmd-aide').textContent = vide ? '' : f === 'palette' ? 'Commandes mises de côté pour la prochaine planche, gardées sur cet appareil. Décoche celles à garder pour plus tard, puis « Planche recto verso ». Une commande pas encore payée peut être imprimée, mais « C\'est imprimé » attend son paiement. Une commande quitte la palette toute seule une fois imprimée, remise ou annulée.' : f === 'attente' ? 'Pas encore payées : rien à imprimer pour l\'instant. Un paiement en ligne est reconnu tout seul. Si la famille paie au club, coche sa commande, choisis comment, puis « Payé au club » : elle passe dans « À préparer ».'
+      $('cmd-aide').textContent = vide ? '' : f === 'palette' ? 'Commandes mises de côté pour la prochaine planche, gardées sur cet appareil. Décoche celles à garder pour plus tard, ou seulement une carte d\'une commande (ex. carte coach déjà faite), puis « Planche recto verso ». Une commande pas encore payée peut être imprimée, mais « C\'est imprimé » attend son paiement. Une commande quitte la palette toute seule une fois imprimée, remise ou annulée.' : f === 'attente' ? 'Pas encore payées : rien à imprimer pour l\'instant. Un paiement en ligne est reconnu tout seul. Si la famille paie au club, coche sa commande, choisis comment, puis « Payé au club » : elle passe dans « À préparer ».'
         : f === 'nouvelle' && D.preparer ? 'Toutes payées. Coche les commandes à imprimer : 9 cartes par feuille, en recto verso (retourner sur le bord long), avec une bande blanche pour couper. Une fois « C\'est imprimé », la famille est prévenue et la commande passe dans « À remettre ». Les photos des familles sont gardées jusqu\'à « C\'est remis ».'
         : f === 'imprimee' ? (D.remettre ? 'Coche ce que tu viens de donner, puis « C\'est remis ». ' : '') + (D.preparer ? 'Besoin de réimprimer ? Coche les commandes puis « Planche recto verso » : rien ne change dans la commande. Les photos sont supprimées seulement à « C\'est remis ».' : '') : '';
     };
@@ -979,7 +989,7 @@ function arCartesPage(box, cmd) {
     var motsPrets = function () {
       var l = choisies();
       return Promise.all(l.map(enregistrerMots)).then(function () {
-        var m = l.filter(function (c) { return motsDe(c).some(function (x) { return !x.it.mot_txt; }); });
+        var m = l.filter(function (c) { var g = aImprimer(c); return motsDe(c).some(function (x) { return !x.it.mot_txt && g.indexOf(x.it) >= 0; }); });
         if (!m.length || confirm('Mot du coach pas encore écrit pour : ' + m.map(function (c) { return nomJ(c.personne_id); }).join(', ') + '.\n\nOK : imprimer quand même, avec le verso normal.\nAnnuler : écrire le mot d\'abord.')) return true;
         ouvrirMot(m[0].id, true); return false;
       }, function () { toast('Mot du coach non enregistré : impression arrêtée, réessaie'); return false; });
@@ -991,7 +1001,7 @@ function arCartesPage(box, cmd) {
     var recapPal = function () {
       var z = $('cmd-pr'), f = $('cmd-f').value; if (!z) return;
       z.hidden = !(f === 'palette' && CMD.liste.length); if (z.hidden) { z.innerHTML = ''; return; }
-      var s = choisies(), n = s.reduce(function (t, c) { return t + nbCartes(c); }, 0), fe = Math.ceil(n / 9), li = n ? (9 - n % 9) % 9 : 0, np = s.filter(function (c) { return !prete(c); }).length, af = {};
+      var s = choisies(), n = s.reduce(function (t, c) { return t + nbImpr(c); }, 0), fe = Math.ceil(n / 9), li = n ? (9 - n % 9) % 9 : 0, np = s.filter(function (c) { return !prete(c); }).length, af = {};
       s.forEach(function (c) { if (!c.affiche) return; var o = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0], k = c.affiche + (o ? ' (' + o.option + ')' : ''); af[k] = (af[k] || 0) + 1; });
       z.innerHTML = '<b class="small">' + n + ' carte' + (n > 1 ? 's' : '') + ' cochée' + (n > 1 ? 's' : '') + ' · ' + fe + ' feuille' + (fe > 1 ? 's' : '') + (li ? ' · ' + li + ' place' + (li > 1 ? 's' : '') + ' libre' + (li > 1 ? 's' : '') + ' sur la dernière' : '') + '</b>' +
         (np ? '<span class="small" style="color:#b85c00">⚠️ ' + np + ' commande' + (np > 1 ? 's' : '') + ' pas encore payée' + (np > 1 ? 's' : '') + '</span>' : '') +
@@ -1066,17 +1076,19 @@ function arCartesPage(box, cmd) {
     var afficherCmd = function () {
       var f = $('cmd-f').value, l = CMD.liste, autre = A && !$('cmd-a').hidden; $('cmd-t2').hidden = !(autre && l.length); $('cmd-l').hidden = !!(autre && !l.length);
       $('cmd-l').innerHTML = l.length ? l.map(function (c) {
-        var nb = nbCartes(c), mots = D.preparer ? motsDe(c) : [], reste = mots.filter(function (m) { return !m.it.mot_txt; }).length, ouv = !!CMD.ouv[c.id];
-        return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b>' + (c.commande_id && A && A.numero(c.commande_id) ? ' · n° ' + A.numero(c.commande_id) : '') + (f !== 'palette' && surPal(c.id) ? ' <span class="badge" style="background:#2b6cb0;color:#fff">🖨️ sur la palette</span>' : f === 'palette' && c.statut === 'imprimee' ? ' <span class="badge">déjà imprimée</span>' : '') + ' · ' + nb + ' carte' + (nb > 1 ? 's' : '') + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
+        var nb = nbCartes(c), ni = f === 'palette' ? nbImpr(c) : nb, sans = f === 'palette' ? sansPal(c.id) : [], mots = D.preparer ? motsDe(c) : [], reste = mots.filter(function (m) { return !m.it.mot_txt; }).length, ouv = !!CMD.ouv[c.id];
+        return '<div><div style="display:flex;gap:8px;align-items:flex-start"><label class="check" style="flex:1;align-items:flex-start"><input type="checkbox" data-cmd="' + c.id + '"><span class="small"><b>' + esc(nomJ(c.personne_id)) + '</b>' + (c.commande_id && A && A.numero(c.commande_id) ? ' · n° ' + A.numero(c.commande_id) : '') + (f !== 'palette' && surPal(c.id) ? ' <span class="badge" style="background:#2b6cb0;color:#fff">🖨️ sur la palette</span>' : f === 'palette' && c.statut === 'imprimee' ? ' <span class="badge">déjà imprimée</span>' : '') + ' · ' + (ni !== nb ? ni + ' carte' + (ni > 1 ? 's' : '') + ' sur ' + nb : nb + ' carte' + (nb > 1 ? 's' : '')) + (c.affiche ? ' + affiche ' + c.affiche + (function () { var l = ((c.detail_prix || {}).lignes || []).filter(function (x) { return x.option; })[0]; return l ? ' (' + esc(l.option) + ')' : ''; })() : '') +
           (c.total != null ? ' · <b>' + String((+c.total).toFixed(2)).replace('.', ',') + ' €</b> ' + (c.paye ? '<span class="badge" style="background:#1f9d55;color:#fff">' + (c.paye_mode && c.paye_mode !== 'helloasso' ? 'payé au club · ' + CMD_MODES[c.paye_mode].toLowerCase() : 'payé en ligne') + '</span>' : '<span class="badge">' + (c.paiement === 'club' ? 'paiera au club' : c.paiement === 'en_ligne' ? 'paiement en ligne pas terminé' : 'à payer') + '</span>') : '') +
           '<span class="mut xs" style="display:block">' + esc(c.items.map(function (i) { return (i.qte > 1 ? i.qte + ' × ' : '') + (i.titre || 'Carte'); }).join(', ')) + ' · ' + dateFr(c.created_at) + (c.note ? ' · « ' + esc(c.note) + ' »' : '') + '</span></span></label>' +
           (c.affiche && D.preparer ? '<button class="btn sm ghost" data-cmdaff="' + c.personne_id + '">Affiche</button>' : '') + (D.preparer && f !== 'remise' && f !== 'annulee' ? (function () { var ok = c.items.map(function (it, k) { return { it: it, k: k }; }).filter(function (x) { return !/^coach:/.test(x.it.carte); }); return ok.map(function (x) { return '<button class="btn sm ghost" data-cmdrc="' + c.id + ':' + x.k + '">' + (x.it.photo_path ? 'Recadrer' : 'Photo') + (ok.length > 1 ? ' · ' + esc(x.it.titre || 'carte') : '') + '</button>'; }).join(''); })() : '') + (f === 'palette' ? '<button class="btn sm ghost" data-cmdpx="' + c.id + '">Retirer</button>' : '') + (c.paye && c.statut === 'nouvelle' && c.paye_mode && c.paye_mode !== 'helloasso' && D.encaisser ? '<button class="btn sm ghost" data-cmdnp="' + c.id + '">Pas payé ?</button>' : '') + '</div>' +
+          (f === 'palette' && c.items.length > 1 ? '<div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 2px 28px">' + c.items.map(function (it, k) { return '<label class="check"><input type="checkbox" data-cmdk="' + c.id + ':' + k + '"' + (sans.indexOf(k) < 0 ? ' checked' : '') + '><span class="xs">' + (it.qte > 1 ? it.qte + ' × ' : '') + esc(it.titre || 'Carte') + '</span></label>'; }).join('') + '</div>' : '') +
           (mots.length ? '<button type="button" class="btn sm ghost" data-motb="' + c.id + '" aria-expanded="' + ouv + '" style="margin:6px 0 4px;gap:6px"><span>✍️ Mot du coach</span><span class="badge" data-mote="' + c.id + '" style="color:#fff;background:' + (reste ? '#b85c00' : '#1f7a45') + '">' + etatMots(mots.length, reste) + '</span><span data-motf style="display:inline-block;transition:transform .15s;transform:rotate(' + (ouv ? 180 : 0) + 'deg)">▾</span></button><div data-motz="' + c.id + '"' + (ouv ? '' : ' hidden') + '></div>' : '') + '</div>';
       }).join('') : '<span class="mut small">' + { palette: 'Palette vide. Coche des commandes dans « À payer », « À préparer » ou « À remettre », puis « Ajouter à la palette ».', attente: 'Aucune commande en attente de paiement.', nouvelle: 'Rien à préparer. 🎾', imprimee: 'Rien à remettre.', remise: 'Aucune commande remise.', annulee: 'Aucune commande annulée.' }[$('cmd-f').value] + '</span>';
       all('[data-motb]', box).forEach(function (b) { b.onclick = function () { ouvrirMot(b.dataset.motb, !CMD.ouv[b.dataset.motb]); }; });
       l.forEach(function (c) { if (CMD.ouv[c.id] && box.querySelector('[data-motz="' + c.id + '"]')) remplirMot(c); });
       all('[data-cmd]', box).forEach(function (b) { b.checked = !!CMD.sel[b.dataset.cmd]; b.onchange = function () { if (b.checked) CMD.sel[b.dataset.cmd] = 1; else delete CMD.sel[b.dataset.cmd]; majBoutonsCmd(); recapPal(); }; });
       all('[data-cmdpx]', box).forEach(function (b) { b.onclick = function () { retirerPal([b.dataset.cmdpx]); compter(); listerCmd(); }; });
+      all('[data-cmdk]', box).forEach(function (b) { b.onchange = function () { var x = b.dataset.cmdk.split(':'); basculerPal(x[0], +x[1], b.checked); afficherCmd(); }; });
       recapPal();
       all('[data-cmdnp]', box).forEach(function (b) { b.onclick = function () { var g = CMD.liste.filter(function (c) { return c.id === b.dataset.cmdnp; })[0]; if (g && g.commande_id && A) return A.nonPayee(g.commande_id, chargerCmd); if (confirm('Paiement noté par erreur ? La commande retourne dans « À payer » et la vente est retirée.')) q(sb.from('arena_cartes_commandes').update({ paye: false }).eq('id', b.dataset.cmdnp)).then(function () { toast('Commande remise dans « À payer »'); chargerCmd(); }).catch(koCmd); }; });
       all('[data-cmdrc]', box).forEach(function (b) { b.onclick = function () { var x = b.dataset.cmdrc.split(':'), c = CMD.liste.filter(function (y) { return y.id === x[0]; })[0]; if (c) recadrer(c, +x[1]); }; });
@@ -1115,6 +1127,9 @@ function arCartesPage(box, cmd) {
         .catch(function () { $('cmd-l').innerHTML = '<span class="mut small">Commandes indisponibles.</span>'; });
     };
     var nbCartes = function (c) { return c.items.reduce(function (n, i) { return n + Math.min(9, Math.max(1, +i.qte || 1)); }, 0); };
+    // lignes à imprimer : dans la palette, seulement les cartes cochées
+    var aImprimer = function (c) { var sans = $('cmd-f').value === 'palette' ? sansPal(c.id) : []; return c.items.filter(function (it, k) { return sans.indexOf(k) < 0; }); };
+    var nbImpr = function (c) { return aImprimer(c).reduce(function (n, i) { return n + Math.min(9, Math.max(1, +i.qte || 1)); }, 0); };
     var LCV = null;
     var coachsVente = function () { return LCV ? Promise.resolve(LCV) : q(sb.rpc('arena_cartes_coachs_vente')).then(function (l) { LCV = l || []; return LCV; }).catch(function () { return []; }); };
     var choisies = function () { return CMD.liste.filter(function (c) { return CMD.sel[c.id]; }); };
@@ -1148,9 +1163,10 @@ function arCartesPage(box, cmd) {
         });
       };
       choisies().forEach(function (c) {
+        var lignes = aImprimer(c); if (!lignes.length) return;
         suite = suite.then(function () { return donneesJoueur(c.personne_id); }).then(function (d) {
           var s2 = Promise.resolve();
-          c.items.forEach(function (it) {
+          lignes.forEach(function (it) {
             if (/^coach:/.test(it.carte)) {
               s2 = s2.then(function () { return coachsVente(); }).then(function (lc) {
                 var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; if (!r) return;
@@ -1166,8 +1182,8 @@ function arCartesPage(box, cmd) {
           return s2;
         });
       });
-      suite.then(function () { if (!urls.length) throw new Error('vide'); return completer(urls, pousser); }).then(function () { return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)' + (sansPhoto ? ' · ' + sansPhoto + ' sans photo : photo de la famille déjà supprimée' : '')); })
-        .catch(function () { toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
+      suite.then(function () { if (!urls.length) { toast('Aucune carte cochée'); throw new Error('vide'); } return completer(urls, pousser); }).then(function () { return pdfPaires(urls); }).then(function () { toast(urls.length + ' carte(s) : ' + Math.ceil(urls.length / 9) + ' feuille(s) à imprimer en recto verso (bord long)' + (sansPhoto ? ' · ' + sansPhoto + ' sans photo : photo de la famille déjà supprimée' : '')); })
+        .catch(function (e) { if (!e || e.message !== 'vide') toast('Planche impossible'); }).then(function () { majBoutonsCmd(); });
     };
     // places vides de la dernière feuille : on peut les remplir avec des cartes enseignant (demande de Dorian, 11/12, 14h23)
     var completer = function (urls, pousser) {
@@ -1207,7 +1223,7 @@ function arCartesPage(box, cmd) {
       motsPrets().then(function (ok) {
         if (!ok) return;
         var l = [], suite = Promise.resolve();
-        choisies().forEach(function (c) { c.items.forEach(function (it) {
+        choisies().forEach(function (c) { aImprimer(c).forEach(function (it) {
           suite = suite.then(function () { return palierItem(c, it); }).then(function (pal) { return pal && versoItem(it, pal); }).then(function (u) { for (var x = u ? Math.min(9, Math.max(1, +it.qte || 1)) : 0; x > 0; x--) l.push(u); });
         }); });
         return suite.then(function () {
@@ -1239,7 +1255,8 @@ function arCartesPage(box, cmd) {
       // palette : seules les commandes payées et pas encore imprimées passent en « imprimée » (la base refuse les autres)
       var l = choisies(), ok = l.filter(function (c) { return c.statut === 'nouvelle' && prete(c); }), r = l.length - ok.length;
       if (!ok.length) { toast('Rien à valider : pas encore payé ou déjà imprimé'); return; }
-      if (confirm('Valider ' + (ok.length > 1 ? 'ces ' + ok.length + ' commandes' : 'cette commande') + ' comme imprimée' + (ok.length > 1 ? 's' : '') + ' ? Les familles seront prévenues que c\'est prêt.' + (r ? '\n\n' + r + ' autre' + (r > 1 ? 's restent' : ' reste') + ' sur la palette (pas encore payé ou déjà imprimé).' : ''))) changerStatut('imprimee', false, ok);
+      var dec = ok.filter(function (c) { return sansPal(c.id).length; });
+      if (confirm('Valider ' + (ok.length > 1 ? 'ces ' + ok.length + ' commandes' : 'cette commande') + ' comme imprimée' + (ok.length > 1 ? 's' : '') + ' ? Les familles seront prévenues que c\'est prêt.' + (r ? '\n\n' + r + ' autre' + (r > 1 ? 's restent' : ' reste') + ' sur la palette (pas encore payé ou déjà imprimé).' : '') + (dec.length ? '\n\nAttention : des cartes décochées ne sont pas sur la planche (' + dec.map(function (c) { return nomJ(c.personne_id) + ' : ' + sansPal(c.id).map(function (k) { return (c.items[k] || {}).titre || 'carte'; }).join(', '); }).join(' · ') + '). La commande passe quand même en « imprimée ».' : ''))) changerStatut('imprimee', false, ok);
     };
     $('cmd-padd').onclick = function () { var n = ajouterPal(choisies()); toast(n ? n + ' commande' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' à la palette' : 'Déjà sur la palette'); compter(); afficherCmd(); };
     $('cmd-pvide').onclick = function () { if (confirm('Vider la palette ? Les commandes ne changent pas.')) { ecrirePal([]); compter(); listerCmd(); } };
