@@ -228,7 +228,7 @@ window.IC = function (ctx) {
     if (!S.user || !sb) { D.equipes = []; return Promise.resolve(); }
     return Promise.all([
       q(sb.from('interclub_equipes').select('*').eq('archive', false).order('ordre').order('nom')),
-      q(sb.rpc('ic_mes_equipes')),
+      S.apercu ? q(sb.from('interclub_joueurs').select('equipe_id, capitaine').in('personne_id', S.pers.map(function (p) { return p.id; }))) : q(sb.rpc('ic_mes_equipes')),
       q(sb.from('interclub_rencontres').select('id, equipe_id, journee, jour, heure, domicile, adversaire, statut, score_club, score_adv')),
       q(sb.from('reglages_publics').select('valeur').eq('cle', 'interclubs').maybeSingle()).catch(function () { return null; })
     ]).then(function (r) {

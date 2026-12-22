@@ -95,10 +95,11 @@ function q(p) { return p.then(function (r) { if (r.error) throw r.error; return 
 // Aperçu d'une famille (direction) : on lit ses données, on n'écrit jamais rien
 if (sb) (function () {
   var from = sb.from.bind(sb), rpc = sb.rpc.bind(sb);
-  var bloque = function () {
-    toast('Aperçu : rien n\'est enregistré'); S.apercuT = Date.now();
+  var bloque = function (muet) {
+    if (muet !== true) { toast('Aperçu : rien n\'est enregistré'); S.apercuT = Date.now(); }
     var f = { then: function (ok, ko) { return Promise.resolve({ data: null, error: { message: 'apercu' } }).then(ok, ko); } };
-    ['eq', 'neq', 'in', 'is', 'match', 'select', 'single', 'maybeSingle', 'order', 'limit'].forEach(function (m) { f[m] = function () { return f; }; });
+    ['eq', 'neq', 'in', 'is', 'match', 'select', 'single', 'maybeSingle', 'order', 'limit', 'not', 'or', 'gte', 'lte', 'gt', 'lt'].forEach(function (m) { f[m] = function () { return f; }; });
+    f.catch = function (ko) { return f.then(function (x) { return x; }).catch(ko); };
     return f;
   };
   sb.from = function (t) {
@@ -106,7 +107,18 @@ if (sb) (function () {
     if (S.apercu) ['insert', 'update', 'delete', 'upsert'].forEach(function (m) { b[m] = bloque; });
     return b;
   };
-  sb.rpc = function (n, a) { return S.apercu && /enregistrer|nouveau_lien|changer|ajouter|retirer|quitter|deposer|notifier|envoyer|messages_lus|declarer/.test(n) ? bloque() : rpc(n, a); };
+  // Seules les lectures connues passent (apercu.js) : une fonction ajoutée plus tard est bloquée par défaut
+  sb.rpc = function (n, a) { var x = S.apercu ? window.Apercu.acces(n) : 'lire'; return x === 'lire' ? rpc(n, a) : bloque(x === 'muet'); };
+  // Fichiers et fonctions serveur (envoi de photo, paiement, notifications) : rien non plus
+  var garder = function (cle, f) {
+    var d = Object.getOwnPropertyDescriptor(sb, cle), proto = Object.getPrototypeOf(sb);
+    var vrai = d && 'value' in d ? function () { return d.value; } : function () { return Reflect.get(proto, cle, sb); };
+    Object.defineProperty(sb, cle, { configurable: true, get: function () { return S.apercu ? f(vrai()) : vrai(); } });
+  };
+  garder('functions', function () { return { invoke: function () { return bloque(true); } }; });
+  garder('storage', function (st) {
+    return { from: function (b) { var x = st.from(b); ['upload', 'remove', 'update', 'move', 'copy', 'uploadToSignedUrl'].forEach(function (m) { x[m] = bloque; }); return x; } };
+  });
 })();
 
 // La base laisse la direction et l'auteur relire leurs actus expirées ou programmées (pour la gestion) :
@@ -123,7 +135,19 @@ function chargerPublic() {
     q(sb.from('evenements').select('*, groupes!evenements_groupe_id_fkey(nom,couleur), evenement_groupes(groupe_id, groupes(nom,couleur))').gte('debut', depuis.toISOString()).order('debut')).catch(function () { return []; }),
     q(sb.from('fetes').select('*').eq('actif', true).order('debut')).catch(function () { return []; })
   ]).then(function (r) { S.pubs = r[0].filter(actuEnLigne); S.evts = r[1]; S.fetes = r[2]; return q(sb.from('reglages_publics').select('cle, valeur')).catch(function () { return []; }); })
-    .then(function (l) { S.reglages = {}; (l || []).forEach(function (x) { S.reglages[x.cle] = x.valeur; }); appliquerReglages(); });
+    .then(function (l) { S.reglages = {}; (l || []).forEach(function (x) { S.reglages[x.cle] = x.valeur; }); appliquerReglages(); return filtrerApercu(); });
+}
+// Aperçu : la direction peut tout lire, on ne garde que les événements et actus que la personne verra
+function filtrerApercu() {
+  if (!S.apercu || !S.apercu.ids || !S.pers.length) return Promise.resolve();
+  var gr = Object.keys(S.groupesDe), aussi = (S.pubs || []).some(function (p) { return p.visibilite === 'groupes'; });
+  return Promise.all([
+    q(sb.from('inscriptions').select('evenement_id').in('personne_id', S.apercu.ids)).catch(function () { return []; }),
+    aussi ? q(sb.from('publication_groupes').select('publication_id, groupe_id')).catch(function () { return []; }) : []
+  ]).then(function (r) {
+    S.evts = window.Apercu.evenements(S.evts, gr, (r[0] || []).map(function (i) { return i.evenement_id; }));
+    S.pubs = window.Apercu.publications(S.pubs, gr, r[1]);
+  });
 }
 // Réglages modifiables depuis l'espace gestion (Administration → Réglages de l'appli)
 function reg(k, def) { var v = S.reglages && S.reglages[k]; return v == null || v === '' ? def : v; }
@@ -153,10 +177,12 @@ function chargerUtilisateur() {
     S.gere = S.roles.filter(function (x) { return x.groupe_id; }).map(function (x) { return x.groupe_id; });
     var cible = S.apercu && S.isDir ? { foyer_id: S.apercu.foyer, personne_id: null } : S.compte;
     if (!S.isDir) S.apercu = null;
-    if (S.apercu) { S.roles = []; S.isStaff = false; S.isDir = false; S.gere = []; } // l'appli exactement comme un parent
+    if (S.apercu) { S.roles = []; S.isStaff = false; S.isDir = false; S.isSS = false; S.ss = ''; S.acces = []; S.gere = []; } // l'appli exactement comme un parent
+    if (S.apercu && S.apercu.ids) S.compte = { foyer_id: S.apercu.foyer, personne_id: S.apercu.personne }; // le compte qu'aura la personne
     var champs = 'id, prenom, nom, sexe, profil, niveau_arena, niveau_club, foyer_id, groupe_membres(groupe_id, groupes(nom,couleur,type))';
     // Qui suit qui : un adulte voit sa fiche et les mineurs de sa famille (la règle est appliquée par la base)
-    var liste = S.apercu ? q(sb.from('personnes').select(champs).eq('foyer_id', cible.foyer_id).order('prenom'))
+    var liste = S.apercu && S.apercu.ids ? q(sb.from('personnes').select(champs).in('id', S.apercu.ids).order('prenom'))
+      : S.apercu ? q(sb.from('personnes').select(champs).eq('foyer_id', cible.foyer_id).order('prenom'))
       : q(sb.rpc('mes_personnes_ids')).then(function (ids) {
         ids = (ids || []).map(function (x) { return typeof x === 'string' ? x : x.mes_personnes_ids; });
         return ids.length ? q(sb.from('personnes').select(champs).in('id', ids).order('prenom')) : [];
@@ -2283,7 +2309,7 @@ function clubAnnonces(box) {
   if (AN.form) return formAnnonce(box);
   box.innerHTML = '<div class="skel"></div>';
   chargerAnnonces().then(function (l) {
-    var moi = S.user ? S.user.id : null; // validation et gestion : espace gestion
+    var moi = S.user && !S.apercu ? S.user.id : null; // validation et gestion : espace gestion
     var pub = l.filter(function (a) { return a.statut === 'publiee' && a.type === AN.type; });
     var h = '';
     var mes = moi ? l.filter(function (a) { return a.cree_par === moi; }) : [];
@@ -3160,6 +3186,7 @@ function pageProfil() {
 '</section>';
   if (S.isDir && !S.apercu && window.CLOCASimu) h += '<section class="card stack" style="gap:10px"><span class="eyebrow">Se connecter en tant que</span><span class="mut small">Pour aider ou tester : tu deviens vraiment le compte choisi (parent, jeune, coach, bureau…), avec tout ce qu\'il a sur son téléphone, et tu peux agir à sa place. Rien n\'est marqué comme lu chez la personne, et elle reste connectée. Un bandeau te permet de revenir à ton compte.</span><button class="btn navy" id="simu-go">👤 Choisir un compte</button></section>';
   // « Voir l'appli comme une famille » remplacé par « Se connecter en tant que » (23/11/2026)
+  if (S.apercu) return h + '</main>'; // aperçu : ni réglages, ni adresse, ni déconnexion du compte de la direction
   h += carteReglagesProfil();
   h += '<section class="card stack" style="gap:10px"><span class="eyebrow">Ton avis compte</span><span class="mut small">L\'appli est en version bêta : une idée, un souci ? Ton message part directement au club.</span>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn line" id="rt-idee">💡 Boîte à idées</button><button class="btn line" id="rt-bug">🐞 Signaler un bug</button></div></section>';
@@ -3181,6 +3208,7 @@ function pageProfil() {
   return h;
 }
 function apercu(foyer, nom) {
+  if (!foyer && S.apercu && S.apercu.ids) return window.Apercu.quitter('gestion/' + location.search);
   S.apercu = foyer ? { foyer: foyer, nom: nom } : null; S.sel = 'all'; S.agTab = null; AG = null;
   chargerUtilisateur().then(chargerAgenda).then(chargerMessages).then(chargerNotifs).then(chargerPochettes).then(function () { toast(foyer ? 'Aperçu : ' + nom : 'Retour à ton compte'); go('#/accueil'); render(); });
 }
@@ -3414,7 +3442,7 @@ function appliquerMemoCordage(F, pid) {
   return true;
 }
 function estCordeur() { return S.roles.some(function (x) { return (x.role === 'cordeur' || x.role === 'direction') && !x.groupe_id; }); }
-function aMoi(d) { return d.cree_par === S.user.id || S.pers.some(function (p) { return p.id === d.personne_id; }); }
+function aMoi(d) { return (!S.apercu && d.cree_par === S.user.id) || S.pers.some(function (p) { return p.id === d.personne_id; }); }
 function tarifPose() { var t = C && C.tarifs.filter(function (x) { return x.code === 'pose'; })[0]; return t ? +t.prix : null; }
 function resumeCordage() {
   if (!cordageOuvert()) return 'Bientôt disponible';
@@ -3994,7 +4022,7 @@ function lierNotifs() {
 
 function chargerMessages() {
   S.msgs = [];
-  if (!S.user) return Promise.resolve();
+  if (!S.user || (S.apercu && S.apercu.ids)) return Promise.resolve(); // jamais connecté : aucun message reçu dans l'appli
   var champs = 'user_id, pour, lu_le, messages(id, created_at, auteur, expediteur, titre, texte, lien, repondre_a, repondre_libelle, repondre_mode, repondre_user, source, evenement_id)';
   // En aperçu, la direction voit les messages reçus par les comptes de cette famille (sans les marquer comme lus)
   var req = S.apercu ? q(sb.rpc('comptes_liste')).then(function (l) {
@@ -5563,7 +5591,7 @@ lierFete.verifie = {};
 
 // ---------- Questionnaires (créés par la direction, remplis par la famille pour l'enfant concerné) ----------
 function chargerQuestionnaires() {
-  if (!S.user || !S.pers.length) return Promise.resolve(S.qst = []);
+  if (!S.user || !S.pers.length || S.apercu) return Promise.resolve(S.qst = []);
   return q(sb.rpc('mes_questionnaires')).then(function (r) { S.qst = r || []; }).catch(function () { S.qst = []; });
 }
 function carteQuestionnairesAccueil() {
@@ -6047,7 +6075,7 @@ function render() {
   else if (p === 'notifs') { html = pageNotifs(); actif = 'accueil'; setTimeout(lierNotifs); }
   else if (enModeCoach()) { location.replace('#/coach'); return; } // en mode coach, l'accueil est l'espace coach
   else { p = 'accueil'; html = pageAccueil(); actif = 'accueil'; setTimeout(function () { lierSel(); remplirPresence(); lierPart(); lierRaccourcis(); remplirReseaux(); resumeCoach(); lierAccueilAide(); setTimeout(guidesAuto, 400); }); }
-  if (S.apercu) html = '<div style="position:sticky;top:0;z-index:30;background:#7b4fa0;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between"><span class="small"><b>Aperçu : ' + esc(S.apercu.nom) + '</b><br>Tu vois l\'appli comme cette famille. Rien n\'est enregistré.</span><button class="chip" id="apercu-x" style="background:#fff;color:#12304a;flex:none">Quitter</button></div>' + html;
+  if (S.apercu) html = '<div style="position:sticky;top:0;z-index:30;background:#7b4fa0;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between"><span class="small"><b>Aperçu : ' + esc(S.apercu.nom) + '</b><br>' + (S.apercu.ids ? 'Ce qu\'il y aura à la première connexion' + (S.apercu.equipe ? ', sans les écrans de coach ou de bureau' : '') : 'Tu vois l\'appli comme cette famille') + '. Rien n\'est enregistré.</span><button class="chip" id="apercu-x" style="background:#fff;color:#12304a;flex:none">Quitter</button></div>' + html;
   document.body.setAttribute('data-page', p);
   document.body.setAttribute('data-sub', arg || '');
   $('app').innerHTML = html;
@@ -6106,15 +6134,29 @@ function chargerPochettes() {
   if (!S.user || (S.apercu && !ids.length)) return Promise.resolve(); // sans fiche reliée (compte du club) : la base cherche sa carte coach
   return q(sb.rpc('arena_pochettes', { p_ids: ids })).then(function (l) { S.poch = l || []; }).catch(function () { });
 }
+// « Voir son appli » demandé dans la recherche « Se connecter en tant que » : la base vérifie le droit et donne les fiches
+S.apercuDemande = window.Apercu ? window.Apercu.demande() : null;
+function preparerApercu() {
+  var d = S.apercuDemande; if (!d) return Promise.resolve();
+  var non = function (t) { S.apercuDemande = null; window.Apercu.oublier(); if (t) setTimeout(function () { toast(t); }, 600); };
+  if (!S.user) { non(''); return Promise.resolve(); }
+  return q(sb.rpc('apercu_membre', { p_personne: d.personne })).then(function (a) {
+    if (!a || !(a.personnes || []).length) return non('Aperçu impossible');
+    S.apercu = { ids: a.personnes, foyer: a.foyer_id, personne: a.personne_id, nom: a.nom, equipe: a.equipe }; S.apercuDemande = null;
+  }).catch(function (e) { non(e && e.message && e.message.length < 120 ? e.message : 'Aperçu impossible'); });
+}
 function demarrer() {
   if (!sb) { $('app').innerHTML = '<main><section class="card empty">Connexion au club impossible pour le moment. Vérifie ta connexion internet.</section></main>'; return; }
   sb.auth.getSession().then(function (r) {
     S.user = r.data && r.data.session ? r.data.session.user : null;
+    return preparerApercu();
+  }).then(function () {
     return Promise.all([chargerPublic(), chargerUtilisateur()]);
-  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerLiensGroupes(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
+  }).then(filtrerApercu).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerLiensGroupes(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
     .then(function () { return Promise.all([chargerSouvenirs(), chargerInterclubs()]); }).then(render).catch(render);
   sb.auth.onAuthStateChange(function (ev, session) {
     if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) {
+      if (S.apercuDemande) return; // aperçu en préparation : demarrer() charge tout
       S.user = session.user;
       chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerLiensGroupes(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(function () { return Promise.all([chargerSouvenirs(), chargerInterclubs()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
     }
