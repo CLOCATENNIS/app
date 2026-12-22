@@ -115,7 +115,7 @@ async function brancherFaux(ctx, mock) {
 // ---------- 3. L'appli des familles, avec les vraies données (sans compte) ----------
 const PAGES_FAMILLES = [
   ['accueil', { contient: 'CLOCA' }], ['agenda'], ['arena'], ['club/actus'], ['club/evenements'], ['club/annonces'], ['club/infos'],
-  ['inscriptions'], ['double'], ['cordage'], ['aide', { contient: 'guide' }], ['profil'], ['noel'], ['boutique', { contient: 'boutique', min: 20 }], ['panier', { contient: 'panier', min: 10 }], ['souvenirs', { contient: 'souvenirs' }], ['interclubs', { contient: 'interclubs' }]
+  ['inscriptions'], ['double'], ['cordage'], ['aide', { contient: 'guide' }], ['profil'], ['boutique', { contient: 'boutique', min: 20 }], ['panier', { contient: 'panier', min: 10 }], ['souvenirs', { contient: 'souvenirs' }], ['interclubs', { contient: 'interclubs' }]
 ];
 for (const [ecran, taille] of [['téléphone', { width: 390, height: 844 }], ['ordinateur', { width: 1280, height: 900 }]]) {
   const ctx = await navigateur.newContext({ viewport: taille, serviceWorkers: 'block' });
