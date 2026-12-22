@@ -4911,16 +4911,16 @@ function vueAccueilApp(m, arg, O) {
   var dessiner = function () {
     var M = E.mot;
     var h = '<div class="card stack" style="margin-bottom:14px"><div class="sect" style="margin-top:0">Annonces à la une</div>' +
-      '<p class="mut small" style="margin:0">Des cartes en haut de l\'accueil (fête, tombola, apéro, stage…). Chacune s\'affiche seule entre ses dates, et seulement pour le public choisi. Sur téléphone, elles défilent de gauche à droite. N\'oublie pas d\'enregistrer en bas de la page.</p><div class="list">' +
+      '<p class="mut small" style="margin:0">Des cartes en haut de l\'accueil (fête, tombola, apéro, stage…). Chacune s\'affiche seule entre ses dates, et seulement pour le public choisi. Sur téléphone, elles défilent de gauche à droite. « Supprimer » agit tout de suite ; pour le reste, n\'oublie pas d\'enregistrer en bas de la page.</p><div class="list">' +
       (E.une.length ? E.une.map(function (a, i) {
         var st = uneStatutG(a);
-        return '<div class="it" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;width:100%">' +
+        return '<div class="it" style="flex-direction:column;align-items:stretch;gap:6px"><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%">' +
           '<div style="display:flex;gap:10px;align-items:center;min-width:0">' + (a.image ? '<img src="' + esc(imgG(a.image)) + '" alt="" style="width:56px;height:36px;object-fit:cover;border-radius:6px;flex:none">' : '<span style="width:6px;height:36px;border-radius:3px;flex:none;background:' + ((UNE_COUL_G.filter(function (c) { return c[0] === (a.couleur || 'ac'); })[0] || UNE_COUL_G[0])[2]) + '"></span>') +
           '<span style="min-width:0"><b>' + esc(a.titre || 'Nouvelle annonce') + '</b><span class="xs" style="display:block;color:' + st[1] + ';font-weight:600">' + esc(st[0]) + ' · ' + esc(unePublicLib(a)) + '</span></span></div>' +
-          '<div class="chips" style="flex:none">' + fleches('une', i, E.une.length) + '<button class="btn sm line" data-ued="' + i + '">' + (UO === i ? 'Fermer' : 'Modifier') + '</button></div></div>' +
+          '<div class="chips" style="flex:none">' + fleches('une', i, E.une.length) + '<button class="btn sm line" data-ued="' + i + '">' + (UO === i ? 'Fermer' : 'Modifier') + '</button>' + (UO === i ? '' : '<button class="btn sm ko" data-ux="' + i + '" aria-label="Supprimer ' + esc(a.titre || 'cette annonce') + '">Supprimer</button>') + '</div></div>' +
           (UO === i ? formUne(a, i) : '') + '</div>';
       }).join('') : '<div class="it mut small">Aucune annonce pour l\'instant.</div>') + '</div>' +
-      '<div class="chips"><button class="btn sm line" id="ac-uadd">+ Nouvelle annonce</button></div></div>';
+      '<div class="chips"><button class="btn sm line" id="ac-uadd">+ Nouvelle annonce</button>' + (E.une.length > 1 ? '<button class="btn sm ko" id="ac-utout">Tout supprimer</button>' : '') + '</div></div>';
     var hUne = h; h = '';
     h += '<div class="card stack" style="margin-bottom:14px"><div class="sect" style="margin-top:0">Mot du club</div>' +
       '<p class="mut small" style="margin:0">Un bandeau en haut de l\'accueil, pour un message du moment (reprise des cours, fermeture, bonne année…).</p>' +
@@ -4961,7 +4961,21 @@ function vueAccueilApp(m, arg, O) {
     all('[data-uimgx]').forEach(function (b) { b.onclick = function () { E.une[+b.dataset.uimgx].image = ''; dessiner(); }; });
     all('[data-uimg]').forEach(function (x) { x.onchange = function () { var i = +x.dataset.uimg, f = x.files[0]; if (!f) return; toast('Envoi de l\'image…'); envoyerPhoto(f, 'fetes').then(function (u) { E.une[i].image = u; dessiner(); toast('Image ajoutée : pense à enregistrer'); }).catch(function () { toast('Envoi de l\'image impossible'); }); }; });
     all('[data-udup]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.udup, c = copie(E.une[i]); c.id = 'u' + Date.now(); c.titre = c.titre + ' (copie)'; c.actif = false; E.une.splice(i + 1, 0, c); UO = i + 1; dessiner(); }; });
-    all('[data-ux]').forEach(function (b) { b.onclick = function () { var i = +b.dataset.ux; if (!confirm('Supprimer l\'annonce « ' + (E.une[i].titre || 'sans titre') + ' » ?')) return; E.une.splice(i, 1); UO = -1; dessiner(); }; });
+    // Suppression enregistrée tout de suite (22/12/2026) : on retire les cartes de la version en ligne, sans envoyer les autres modifications en cours
+    var supprimerUne = function (ids, msg) {
+      var garde = function (a) { return ids.indexOf(a.id) < 0; };
+      return q(sb.from('reglages_publics').select('valeur').eq('cle', 'accueil').maybeSingle()).then(function (r) {
+        var v = r && r.valeur ? copie(r.valeur) : copie(E);
+        v.une = (Array.isArray(v.une) ? v.une : copie(E.une)).filter(garde);
+        return q(sb.from('reglages_publics').upsert({ cle: 'accueil', valeur: v, maj_le: new Date().toISOString() }));
+      }).then(function () { E.une = E.une.filter(garde); UO = -1; dessiner(); toast(msg); }).catch(function () { toast('Suppression impossible'); });
+    };
+    all('[data-ux]').forEach(function (b) { b.onclick = function () { var a = E.une[+b.dataset.ux]; if (!confirm('Supprimer l\'annonce « ' + (a.titre || 'sans titre') + ' » ?\n\nElle disparaît tout de suite de l\'appli.')) return; b.disabled = true; supprimerUne([a.id], 'Annonce supprimée').then(function () { b.disabled = false; }); }; });
+    if ($('ac-utout')) $('ac-utout').onclick = function () {
+      var b = this, n = E.une.length, vives = E.une.filter(function (a) { var s = uneStatutG(a)[0]; return s.indexOf('En ligne') === 0 || s.indexOf('Programmée') === 0; }).length;
+      if (!confirm('Supprimer les ' + n + ' annonces à la une ?\n\n' + (vives ? 'Attention : ' + vives + (vives > 1 ? ' sont encore en ligne ou programmées.' : ' est encore en ligne ou programmée.') : 'Aucune n\'est encore en ligne.') + ' Cette action ne s\'annule pas.')) return;
+      b.disabled = true; supprimerUne(E.une.map(function (a) { return a.id; }), 'Annonces supprimées').then(function () { b.disabled = false; });
+    };
     $('ac-uadd').onclick = function () { E.une.unshift({ id: 'u' + Date.now(), actif: true, titre: '', quand: '', texte: '', image: '', lien: '', lien_txt: '', couleur: 'ac', public: 'tous', debut: '', fin: '' }); UO = 0; dessiner(); var t = document.querySelector('[data-un="0|titre"]'); if (t) t.focus(); };
     all('[data-mot]').forEach(function (x) { x.oninput = x.onchange = function () { E.mot[x.dataset.mot] = x.type === 'checkbox' ? x.checked : x.value; }; });
     all('[data-coul]').forEach(function (b) { b.onclick = function () { E.mot.couleur = b.dataset.coul; dessiner(); }; });
