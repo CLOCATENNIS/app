@@ -119,15 +119,37 @@ function ouvrirChoix() {
   inp.oninput = function () {
     clearTimeout(t); var v = inp.value.trim(); if (v.length < 2) { res.innerHTML = ''; return; }
     t = setTimeout(function () {
-      c.rpc('comptes_chercher', { p_q: v }).then(function (r) {
-        var l = (r && r.data) || [];
-        res.innerHTML = l.length ? l.map(function (x) {
+      // 22/12/2026 : on cherche aussi les adhérents et l'équipe du club qui n'ont jamais ouvert l'appli
+      Promise.all([c.rpc('comptes_chercher', { p_q: v }), c.rpc('membres_sans_compte', { p_q: v }).then(function (x) { return x; }, function () { return {}; })]).then(function (rr) {
+        var r = rr[0], l = (r && r.data) || [], sans = (rr[1] && rr[1].data) || [];
+        if (inp.value.trim() !== v) return; // réponse d'une recherche précédente
+        var suite = sans.length > 20; if (suite) sans = sans.slice(0, 20);
+        var lienAppli = location.origin + racine();
+        var blocSans = sans.map(function (x) {
+          var f = (x.fonctions || []).map(function (k) { return { direction: 'Direction', coach: 'Coach', bureau: 'Bureau', president: 'Président', tresorier: 'Trésorier', secretaire: 'Secrétaire', cordeur: 'Cordeur', accueil: 'Accueil' }[k] || ''; }).filter(Boolean).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(', ');
+          return '<div style="border:1px dashed var(--bd,#ccc);border-radius:10px;padding:10px 12px;opacity:.85"><b>' + esc((x.prenom || '') + ' ' + (x.nom || '')) + '</b>' + (f ? ' <span style="font-size:12px;color:#b4532a">· ' + esc(f) + '</span>' : '') +
+            '<div style="font-size:12px;margin-top:2px">' + (x.adresse ? 'Pas encore de connexion : il suffit d\'ouvrir l\'appli une fois avec l\'adresse mail déclarée au club (un code arrive par mail).' : 'Aucune adresse mail déclarée : ajoute-la sur sa fiche, puis il suffira d\'ouvrir l\'appli une fois.') + '</div>' +
+            (x.adresse ? '<button data-simu-lien style="margin-top:6px;border:1px solid var(--bd,#ddd);background:transparent;color:inherit;border-radius:8px;padding:5px 10px;cursor:pointer;font:600 12px Inter,system-ui,sans-serif">Copier le lien de l\'appli</button>' : '') +
+            // Voir l'appli comme cette personne la verra, sans créer de compte ni rien modifier (apercu.js)
+            (x.personne_id && window.Apercu ? '<button data-simu-voir="' + x.personne_id + '" data-nom="' + esc((x.prenom || '') + ' ' + (x.nom || '')) + '" style="margin:6px 0 0 6px;border:1px solid var(--bd,#ddd);background:transparent;color:inherit;border-radius:8px;padding:5px 10px;cursor:pointer;font:600 12px Inter,system-ui,sans-serif">👁 Voir son appli</button>' : '') + '</div>';
+        }).join('') + (suite ? '<span style="font-size:13px;opacity:.7">D\'autres personnes correspondent : précise le nom.</span>' : '');
+        res.innerHTML = (l.length ? l.map(function (x) {
           var roles = (x.roles || '').split(', ').filter(Boolean).map(function (k) { return ROLES[k] || k; }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(', ');
           return '<button data-simu="' + x.user_id + '" data-nom="' + esc(x.noms || x.email) + '" style="text-align:left;border:1px solid var(--bd,#ddd);background:var(--card,#fff);color:inherit;border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit"><b>' + esc(x.noms || 'Compte sans fiche') + '</b>' + (roles ? ' <span style="font-size:12px;color:#b4532a">· ' + esc(roles) + '</span>' : '') + '<div style="font-size:12px;opacity:.7;overflow-wrap:anywhere">' + esc(x.email) + '</div></button>';
-        }).join('') : '<span style="font-size:13px;opacity:.7">' + (r && r.error ? 'Recherche impossible : ' + esc(r.error.message) : 'Aucun compte trouvé.') + '</span>';
+        }).join('') : sans.length ? '' : '<span style="font-size:13px;opacity:.7">' + (r && r.error ? 'Recherche impossible : ' + esc(r.error.message) : 'Personne ne correspond à cette recherche.') + '</span>') + blocSans;
+        Array.prototype.forEach.call(res.querySelectorAll('[data-simu-lien]'), function (b) {
+          b.onclick = function () {
+            var ok = function () { b.textContent = 'Lien copié ✓'; };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lienAppli).then(ok, function () { window.prompt('Lien de l\'appli à envoyer :', lienAppli); });
+            else window.prompt('Lien de l\'appli à envoyer :', lienAppli);
+          };
+        });
+        Array.prototype.forEach.call(res.querySelectorAll('[data-simu-voir]'), function (b) {
+          b.onclick = function () { window.Apercu.ouvrir(b.getAttribute('data-simu-voir'), b.getAttribute('data-nom'), racine() + '#/accueil'); };
+        });
         Array.prototype.forEach.call(res.querySelectorAll('[data-simu]'), function (b) {
           b.onclick = function () {
-            var nom = b.getAttribute('data-nom');
+            var nom = b.getAttribute('data-nom'); if (window.Apercu) window.Apercu.oublier();
             b.disabled = true; b.style.opacity = '.6';
             demarrer(b.getAttribute('data-simu'), nom).catch(function (e) { b.disabled = false; b.style.opacity = ''; alert('Connexion impossible : ' + (e && e.message ? e.message : e)); });
           };
