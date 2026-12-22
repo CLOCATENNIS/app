@@ -109,6 +109,12 @@ if (sb) (function () {
   sb.rpc = function (n, a) { return S.apercu && /enregistrer|nouveau_lien|changer|ajouter|retirer|quitter|deposer|notifier|envoyer|messages_lus|declarer/.test(n) ? bloque() : rpc(n, a); };
 })();
 
+// La base laisse la direction et l'auteur relire leurs actus expirées ou programmées (pour la gestion) :
+// dans l'appli, on ne montre que celles en ligne, comme aux familles (22/12/2026). 10 min de marge si l'heure du téléphone retarde.
+function actuEnLigne(a) {
+  var n = Date.now();
+  return new Date(a.publie_le).getTime() <= n + 6e5 && (!a.expire_le || new Date(a.expire_le).getTime() > n);
+}
 function chargerPublic() {
   if (!sb) return Promise.resolve();
   var depuis = new Date(); depuis.setDate(depuis.getDate() - 60);
@@ -116,7 +122,7 @@ function chargerPublic() {
     q(sb.from('publications').select('*').order('epingle', { ascending: false }).order('publie_le', { ascending: false }).limit(20)).catch(function () { return []; }),
     q(sb.from('evenements').select('*, groupes!evenements_groupe_id_fkey(nom,couleur), evenement_groupes(groupe_id, groupes(nom,couleur))').gte('debut', depuis.toISOString()).order('debut')).catch(function () { return []; }),
     q(sb.from('fetes').select('*').eq('actif', true).order('debut')).catch(function () { return []; })
-  ]).then(function (r) { S.pubs = r[0]; S.evts = r[1]; S.fetes = r[2]; return q(sb.from('reglages_publics').select('cle, valeur')).catch(function () { return []; }); })
+  ]).then(function (r) { S.pubs = r[0].filter(actuEnLigne); S.evts = r[1]; S.fetes = r[2]; return q(sb.from('reglages_publics').select('cle, valeur')).catch(function () { return []; }); })
     .then(function (l) { S.reglages = {}; (l || []).forEach(function (x) { S.reglages[x.cle] = x.valeur; }); appliquerReglages(); });
 }
 // Réglages modifiables depuis l'espace gestion (Administration → Réglages de l'appli)
