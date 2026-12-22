@@ -2864,7 +2864,8 @@ function remplirGroupe(gid) {
       return '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(fmtJour(new Date(j + 'T12:00:00'))) + '</b> · ' + parJour[j].length + ' absent' + (parJour[j].length > 1 ? 's' : '') + ' : ' + esc(parJour[j].map(function (a) { return a.personnes ? a.personnes.prenom + ' ' + a.personnes.nom.charAt(0) + '.' : '?'; }).join(', ')) + '</div>';
     }).join('') : '<span class="mut small">Aucune absence signalée pour les prochains cours.</span>') + '</section>';
     var notesOk = S.isDir || coachDuGroupe(gid);
-    var h = hAbs + (peutEcrireGroupe(gid) ? formEcrireGroupe(gid) : '') + (!notesOk ? '' : '<section class="card stack" style="gap:10px"><span class="eyebrow">Nouvelle note</span>' +
+    var h = hAbs + (peutEcrireGroupe(gid) ? formEcrireGroupe(gid) : '') +
+      (S.apercu ? '' : '<section class="card stack" id="grp-liens-z" style="gap:10px;display:none"><span class="eyebrow">Liens de discussion</span><div id="grp-liens"></div></section>') + (!notesOk ? '' : '<section class="card stack" style="gap:10px"><span class="eyebrow">Nouvelle note</span>' +
       '<label class="f">Pour<select class="f" id="nt-p"><option value="">Tout le groupe</option>' + mb.map(function (m) { return '<option value="' + m.personne_id + '">' + esc(m.personnes.prenom + ' ' + m.personnes.nom) + '</option>'; }).join('') + '</select></label>' +
       '<label class="f">Séance du (facultatif)<input class="f" type="date" id="nt-j"></label>' +
       '<label class="f">Note<textarea class="f" id="nt-t" rows="3" maxlength="2000" placeholder="Ex. Nicolas : changement de prise en coup droit. Absent les 2 prochaines semaines."></textarea></label>' +
@@ -2881,6 +2882,7 @@ function remplirGroupe(gid) {
     }).join('') + '</section>';
     box.innerHTML = h;
     lierEcrireGroupe(gid);
+    if ($('grp-liens')) LiensGroupe.editer($('grp-liens'), gid, { zone: $('grp-liens-z'), sb: sb, q: q, esc: esc, toast: toast, apres: chargerLiensGroupes });
     // Infos ADOC des joueurs : bouton visible seulement pour les rôles autorisés (Rôles et accès) ; la base filtre aussi
     if (window.ADOC_FICHE) q(sb.rpc('adoc_droits')).then(function (d) {
       if (!d || !d.voir || !d.voir.length) return;
@@ -4153,12 +4155,15 @@ function pageMessages() {
   }).join('') + '</div>';
   if (MSGF === 'annonces' && nonLus().length > 1) h += '<button class="chip" id="msg-tout" style="align-self:flex-end">Tout marquer comme lu</button>';
   if (S.peutPrive && !S.apercu) h += '<button class="fab" id="msg-new" aria-label="Nouveau message" title="Nouveau message">' + ic('plus', 26, '#fff') + '<span>Nouveau message</span></button>';
+  var liensG = MSGF === 'club' ? carteLiensGroupes(S.liensGrp) : ''; // liens externes des groupes, en haut du filtre « Club »
+  h += liensG;
   h += items.length ? '<section class="card tight">' + items.map(function (i) { return i.h; }).join('') + '</section>'
-    : '<section class="card empty">' + (({ annonces: 'Aucune annonce du club pour le moment. Les infos du club et des coachs arriveront ici, avec une notification.', club: 'Rien pour le moment. Les discussions CLOC\'ARENA et Next Gen dont tu fais partie arriveront ici.', Interclub: 'Rien pour le moment. Les discussions de ton équipe d\'interclub arriveront ici.', prives: S.peutPrive && !S.apercu ? 'Aucune conversation. Touche « Nouveau message » pour écrire à un adhérent du club.' : 'Aucune conversation. Touche « Envoyer un message » sous une petite annonce pour en démarrer une.' })[MSGF] || 'Rien pour le moment.') + '</section>';
+    : liensG ? '' : '<section class="card empty">' + (({ annonces: 'Aucune annonce du club pour le moment. Les infos du club et des coachs arriveront ici, avec une notification.', club: 'Rien pour le moment. Les discussions CLOC\'ARENA et Next Gen dont tu fais partie arriveront ici.', Interclub: 'Rien pour le moment. Les discussions de ton équipe d\'interclub arriveront ici.', prives: S.peutPrive && !S.apercu ? 'Aucune conversation. Touche « Nouveau message » pour écrire à un adhérent du club.' : 'Aucune conversation. Touche « Envoyer un message » sous une petite annonce pour en démarrer une.' })[MSGF] || 'Rien pour le moment.') + '</section>';
   h += '</main>';
   setTimeout(function () {
     Array.prototype.forEach.call(document.querySelectorAll('[data-msgf]'), function (b) { b.onclick = function () { MSGF = b.dataset.msgf; render(); }; });
     if ($('msg-new')) $('msg-new').onclick = function () { nouveauMessage(); };
+    lierLiensGroupes();
     if ($('msg-tout')) $('msg-tout').onclick = function () {
       var ids = nonLus().map(function (x) { return x.messages.id; });
       q(sb.rpc('messages_lus', { ids: ids })).then(function () { nonLus().forEach(function (x) { x.lu_le = new Date().toISOString(); }); render(); });
@@ -5651,6 +5656,34 @@ function chargerQuestionnaire(id, choix, frais) {
 // Les droits (qui lit, qui écrit) sont appliqués par la base. Un fil « hors ligne » (réglé dans la gestion) n'apparaît dans l'appli pour personne, direction comprise.
 var DISC = { id: null, msgs: [], canal: null, tout: false, luT: null };
 var DISC_REP = {}; // conversation ouverte avec « Écrire à … » : le premier message rappelle à quel message du club on répond
+// Liens vers les discussions externes des groupes (WhatsApp…), ajoutés par la direction ou les coachs (22/12/2026)
+function chargerLiensGroupes() {
+  if (!S.user || S.apercu) { S.liensGrp = []; return Promise.resolve(); }
+  return q(sb.rpc('mes_liens_groupes')).then(function (l) { S.liensGrp = l || []; }).catch(function () { S.liensGrp = []; });
+}
+function carteLiensGroupes(l) {
+  if (!l || !l.length) return '';
+  return '<section class="card tight"><div class="eyebrow" style="padding:12px 0 4px">Groupes de discussion</div>' + l.map(function (x) {
+    return '<button class="row" data-lien-grp="' + x.id + '" style="width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;gap:12px">' +
+      '<span style="width:44px;height:44px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--navy)">' + ic('chat', 20, '#fff') + '</span>' +
+      '<span class="stack" style="flex:1;gap:2px;min-width:0"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.nom) + '</b><span class="small mut" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.groupe) + ' · ' + esc(LiensGroupe.service(x.adresse).nom) + (x.pour === 'encadrement' ? ' · coachs' : '') + '</span></span>' + ic('next', 18, 'var(--mut)') + '</button>';
+  }).join('') + '</section>';
+}
+function lierLiensGroupes() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lien-grp]'), function (b) {
+    b.onclick = function () {
+      var x = (S.liensGrp || []).filter(function (y) { return y.id === b.dataset.lienGrp; })[0]; if (!x) return;
+      var s = LiensGroupe.service(x.adresse);
+      modale('<div class="stack" style="gap:12px"><h2 style="margin:0;font-size:20px;padding-right:30px">' + esc(x.nom) + '</h2>' +
+        '<span class="small">Tu quittes l\'appli du club pour ouvrir <b>' + esc(s.nom) + '</b>.</span>' +
+        (s.numeros ? '<div class="card small" style="background:var(--soft);border-color:var(--soft)">Dans un groupe ' + esc(s.nom) + ', ton numéro de téléphone est visible des autres membres.</div>' : '') +
+        '<a class="btn" id="lg-go" href="' + esc(x.adresse) + '" target="_blank" rel="noopener noreferrer">Ouvrir ' + esc(s.nom) + '</a><button class="btn line" id="lg-x">Annuler</button></div>', function () {
+        $('lg-x').onclick = fermerModale;
+        $('lg-go').onclick = function () { setTimeout(fermerModale, 50); };
+      });
+    };
+  });
+}
 function chargerDiscussions() {
   S.discs = []; S.discsHors = [];
   if (!S.user || S.apercu) return Promise.resolve();
@@ -6072,12 +6105,12 @@ function demarrer() {
   sb.auth.getSession().then(function (r) {
     S.user = r.data && r.data.session ? r.data.session.user : null;
     return Promise.all([chargerPublic(), chargerUtilisateur()]);
-  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
+  }).then(function () { return Promise.all([chargerAgenda(), chargerClassement().catch(function () { }), chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerLiensGroupes(), chargerMonAccueil(), chargerNotifs(), chargerPrive(), chargerBoutique(), chargerPochettes()]); })
     .then(function () { return Promise.all([chargerSouvenirs(), chargerInterclubs()]); }).then(render).catch(render);
   sb.auth.onAuthStateChange(function (ev, session) {
     if (ev === 'SIGNED_IN' && (!S.user || S.user.id !== session.user.id)) {
       S.user = session.user;
-      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(function () { return Promise.all([chargerSouvenirs(), chargerInterclubs()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
+      chargerUtilisateur().then(chargerAgenda).then(function () { return Promise.all([chargerCordage().catch(function () { }), chargerMessages(), chargerQuestionnaires(), chargerDiscussions(), chargerLiensGroupes(), chargerNotifs(), chargerBoutique(), chargerPochettes()]); }).then(function () { return Promise.all([chargerSouvenirs(), chargerInterclubs()]); }).then(function () { go(location.hash.indexOf('profil') >= 0 ? '#/accueil' : location.hash || '#/accueil'); });
     }
   });
 }
