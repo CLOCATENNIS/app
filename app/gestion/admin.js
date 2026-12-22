@@ -1159,6 +1159,7 @@ function vueGroupes(m) {
       '<div class="row2"><label class="l">Couleur<input class="f" type="color" id="gr-c" value="' + esc(g.couleur || '#1f5a85') + '"></label><label class="c" style="margin-top:18px"><input type="checkbox" id="gr-a"' + (g.actif !== false ? ' checked' : '') + '>Actif (décoché = archivé, n\'apparaît plus dans les listes)</label></div>' +
       paletteGroupes() +
       '<div class="chips"><button class="btn" id="gr-ok">Enregistrer</button>' + (nouveau ? '' : '<button class="btn line" id="gr-dup">Dupliquer</button>') + (nouveau || sys ? '' : '<button class="btn ko" id="gr-x">Supprimer le groupe</button>') + '</div>' +
+      (nouveau ? '' : '<div id="gr-liens-z" style="display:none"><div class="sect">Liens de discussion</div><div id="gr-liens"></div></div>') +
       (nouveau ? '' : '<div class="sect">Membres (' + membres.length + ')</div>' + CHERCHEUR + '<div class="card list">' + (membres.length ? membres.map(function (p) { return '<div class="it"><span>' + esc(p.prenom + ' ' + p.nom) + ' <span class="mut xs">' + age(p.date_naissance) + ' ans</span></span><button class="btn sm ko" data-grm="' + p.id + '">Retirer</button></div>'; }).join('') : '<div class="it mut">Aucun membre.</div>') + '</div>') + '</div>', function (root) {
       all('[data-gcoul]').forEach(function (b) { b.onclick = function () { $('gr-c').value = b.dataset.gcoul; all('[data-gcoul]').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
       if ($('gr-dup')) $('gr-dup').onclick = function () {
@@ -1178,6 +1179,8 @@ function vueGroupes(m) {
         q(sb.from('groupes').delete().eq('id', g.id)).then(function () { toast('Groupe supprimé'); return Promise.all([chargerGroupes(true), chargerPers(true)]); }).then(function () { fermer(); dessiner(); }).catch(function () { toast('Suppression impossible'); });
       };
       if (nouveau) return;
+      // Liens vers une discussion externe (WhatsApp…), écran partagé avec l'espace coach (22/12/2026)
+      if ($('gr-liens')) LiensGroupe.editer($('gr-liens'), g.id, { zone: $('gr-liens-z'), sb: sb, q: q, esc: esc, toast: toast });
       var recharger = function () { return chargerPers(true).then(function () { fiche(g); dessiner(); }); };
       chercheurPers(root, function (p) { q(sb.from('groupe_membres').insert({ groupe_id: g.id, personne_id: p.id })).then(function () { toast(p.prenom + ' ajouté(e)'); recharger(); }).catch(function () { toast('Déjà dans le groupe ?'); }); },
         function (p) { return !(p.groupe_membres || []).some(function (x) { return x.groupe_id === g.id; }); });
@@ -1198,7 +1201,7 @@ function vueGroupes(m) {
   };
   // Créneau de cours : jour, horaires, lieu, profs, et joueurs du planning en attente d'inscription ADOC
   var horaireCreneau = function (root, g) {
-    var bloc = document.createElement('div'); bloc.className = 'stack'; root.querySelector('.stack').insertBefore(bloc, $('gr-ok').nextSibling);
+    var bloc = document.createElement('div'); bloc.className = 'stack'; root.querySelector('.stack').insertBefore(bloc, $('gr-ok').parentNode.nextSibling); // sous la ligne de boutons
     var JN = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
     Promise.all([q(sb.from('creneaux').select('*').eq('groupe_id', g.id).limit(1)), q(sb.from('creneaux_en_attente').select('id, nom_planning').eq('groupe_id', g.id)).catch(function () { return []; })]).then(function (r) {
       var c = r[0][0] || { jour_semaine: 1, heure_debut: '18:00', heure_fin: '19:00' };
@@ -3523,7 +3526,7 @@ var JCAT = {
   evenements: ['Agenda', 'événement / séance', 'événements / séances'], evenement_groupes: ['Agenda', 'groupe d\'événement', 'groupes d\'événements'], evenement_quotas: ['Agenda', 'quota de places', 'quotas de places'],
   creneaux: ['Agenda', 'créneau de cours', 'créneaux de cours'], periodes_sans_cours: ['Agenda', 'période sans cours', 'périodes sans cours', 1],
   personnes: ['Adhérents', 'adhérent', 'adhérents'], foyers: ['Adhérents', 'famille', 'familles', 1], groupe_membres: ['Adhérents', 'joueur dans un groupe', 'joueurs dans des groupes'], creneaux_en_attente: ['Adhérents', 'élève à placer', 'élèves à placer'],
-  groupes: ['Groupes', 'groupe', 'groupes'],
+  groupes: ['Groupes', 'groupe', 'groupes'], groupe_liens: ['Groupes', 'lien de discussion', 'liens de discussion'],
   arena_matchs: ['Scores CLOC\'ARENA', 'match', 'matchs'], arena_match_joueurs: ['Scores CLOC\'ARENA', 'joueur de match', 'joueurs de matchs'], arena_points: ['Scores CLOC\'ARENA', 'ligne de points', 'lignes de points', 1], arena_participations: ['Scores CLOC\'ARENA', 'participation', 'participations', 1], arena_formats: ['Scores CLOC\'ARENA', 'format', 'formats'],
   interclub_equipes: ['Interclubs', 'équipe', 'équipes', 1], interclub_joueurs: ['Interclubs', 'joueur d\'équipe', 'joueurs d\'équipes'], interclub_rencontres: ['Interclubs', 'rencontre', 'rencontres', 1],
   double_resultats: ['Double interne', 'score', 'scores'], double_equipes: ['Double interne', 'équipe', 'équipes', 1], double_dispos: ['Double interne', 'disponibilité', 'disponibilités', 1],
