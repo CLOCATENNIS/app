@@ -258,11 +258,11 @@ window.SOUV_OUTILS = { appeler: appeler, televerser: televerser, resumeEnvoi: re
 // ---------- Écrans de l'appli ----------
 window.SOUV = function (ctx) {
   var S = ctx.S, sb = ctx.sb, q = ctx.q, esc = ctx.esc, ic = ctx.ic, $ = ctx.$, toast = ctx.toast;
-  var D = { dossiers: null, verrous: [], resume: {}, medias: {}, droit: {}, reglages: {}, envoi: null, suivi: null };
+  var D = { dossiers: null, verrous: [], versVerrou: {}, resume: {}, medias: {}, droit: {}, reglages: {}, envoi: null, suivi: null };
   var CHAMPS_M = 'id, dossier_id, type, chemin, video_id, duree, largeur, hauteur, statut, auteur, auteur_nom, legende, cree_le, mp4';
 
   function charger() {
-    D.dossiers = null; D.verrous = []; D.resume = {}; D.medias = {}; D.droit = {};
+    D.dossiers = null; D.verrous = []; D.versVerrou = {}; D.resume = {}; D.medias = {}; D.droit = {};
     if (!S.user || !sb) { D.dossiers = []; return Promise.resolve(); }
     return Promise.all([
       q(sb.from('souvenirs_dossiers').select('id, parent_id, titre, description, publie, publie_le, expire_le, participation, validation, telechargement, couverture_media, ordre, cree_le').order('ordre').order('cree_le', { ascending: false })),
@@ -459,6 +459,12 @@ window.SOUV = function (ctx) {
     if (D.dossiers === null) { charger().then(function () { if (location.hash === '#/souvenirs/' + id) ctx.render(); }); return entete('Souvenirs', '#/souvenirs', 'Souvenirs') + '<main class="wrap"><div class="card empty mut">Chargement…</div></main>'; }
     var d = dossier(id);
     if (!d && verrou(id)) return pageVerrou(verrou(id));
+    // Sous-dossier rangé dans un dossier fermé (lien direct) : on propose de demander l'accès au dossier fermé
+    if (!d && !(id in D.versVerrou)) {
+      D.versVerrou[id] = null;
+      q(sb.rpc('souv_verrou', { p_dossier: id })).then(function (v) { D.versVerrou[id] = v; if (verrou(v) && location.hash === '#/souvenirs/' + id) ctx.render(); }).catch(function () { });
+    }
+    if (!d && verrou(D.versVerrou[id])) return pageVerrou(verrou(D.versVerrou[id]));
     if (!d) return entete('Souvenirs', '#/souvenirs', 'Souvenirs') + '<main class="wrap"><section class="card stack" style="gap:6px"><b>Dossier introuvable</b><span class="mut small">Ce dossier n\'existe plus, ou il ne concerne pas ta famille.</span><a class="btn line" href="#/souvenirs">Voir tous les souvenirs</a></section></main>';
     var parents = chemin(d), parent = parents[parents.length - 1];
     var sd = visiblesFamille(enfants(id)), vr = verrousDe(id);
