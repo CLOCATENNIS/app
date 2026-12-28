@@ -282,6 +282,7 @@ function compteurs() {
   if (peut('adherents')) p.push(q(sb.rpc('comptes_a_rattacher')).then(function (l) { c.adherents = (l || []).length; }).catch(function () { }));
   if (peut('niveaux')) p.push(nb(sb.from('niveau_demandes').select('id', { count: 'exact', head: true }).eq('statut', 'attente')).then(function (n) { c.niveaux = (c.niveaux || 0) + n; }).catch(function () { }));
   if (peut('niveaux')) p.push(nb(sb.from('personnes').select('id', { count: 'exact', head: true }).eq('actif', true).is('niveau_club', null)).then(function (n) { c.niveaux = (c.niveaux || 0) + n; }).catch(function () { })); // joueurs dont le niveau n'est pas défini
+  if (aRole('direction')) p.push(q(sb.rpc('souv_demandes_liste')).then(function (l) { c.souvenirs = (l || []).filter(function (x) { return x.statut === 'attente'; }).length; }).catch(function () { })); // demandes d'accès à un dossier Souvenirs
   if (peut('retours')) p.push(nb(sb.from('retours').select('id', { count: 'exact', head: true }).eq('statut', 'nouveau')).then(function (n) { c.retours = n; }).catch(function () { }));
   if (peut('double')) p.push(nb(sb.from('double_reservations').select('id', { count: 'exact', head: true }).eq('statut', 'demande')).then(function (n) { c.double = n; }).catch(function () { }));
   return Promise.all(p).then(function () { return c; });
@@ -5042,7 +5043,7 @@ function vueInterclubs(m, id) {
 function vueSouvenirs(m, id) {
   m.innerHTML = entete('Souvenirs', 'Photos et vidéos des événements du club, en dossiers et sous-dossiers. Chaque dossier n\'est visible que par les groupes choisis.') + '<div id="souv-box"></div>';
   if (!window.SOUVG) { $('souv-box').innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
-  window.SOUVG($('souv-box'), { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, choixGroupes: choixGroupes, chargerGroupes: chargerGroupes, lus: lus, groupes: function () { return A.groupes; }, direction: aRole('direction') || aRole(['bureau', 'accueil']), id: id || null });
+  window.SOUVG($('souv-box'), { sb: sb, q: q, esc: esc, $: $, all: all, toast: toast, panneau: panneau, fermer: fermer, choixGroupes: choixGroupes, chargerGroupes: chargerGroupes, lus: lus, groupes: function () { return A.groupes; }, direction: aRole('direction') || aRole(['bureau', 'accueil']), decide: aRole('direction'), id: id || null });
 }
 var VUES = { interclubs: vueInterclubs, souvenirs: vueSouvenirs, defi: vueDefi, droits: vueDroits, alaune: vueALaUne, accueilapp: vueAccueilApp, messages: vueMessages, discussions: vueDiscussions, questionnaires: vueQuestionnaires, adoc: vueAdoc, accueil: vueAccueil, actus: vueActus, evenements: vueEvenements, inscriptions: vueInscriptions, adherents: vueAdherents, groupes: vueGroupes, annonces: vueAnnonces, cordage: vueCordage, arena: vueArena, nextgen: vueNextGen, missions: vueMissions, boutique: vueBoutique, double: vueDouble, reseaux: vueReseaux, presence: vuePresence, equipe: vueEquipe, acces: vueAcces, historique: vueHistorique, retours: vueRetours, niveaux: vueNiveaux, reglages: vueReglages, fetes: vueFetes };
 function router() {
