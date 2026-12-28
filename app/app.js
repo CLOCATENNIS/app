@@ -6098,7 +6098,7 @@ setInterval(function () { if (S.user && document.visibilityState === 'visible') 
 var Pan = window.PANIER && sb ? window.PANIER({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, modale: modale, fermerModale: fermerModale, go: go, payer: payerEnLigne }) : null;
 var Btq = window.BTQ && sb ? window.BTQ({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, lienSur: lienSur, backLink: backLink, panier: Pan }) : null;
 // Souvenirs du club (souvenirs.js) : dossiers de photos et vidéos, visibles seulement par les personnes concernées
-var Sv = window.SOUV && sb ? window.SOUV({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, render: render, peutGerer: function () { return !S.apercu && aAcces('souvenirs'); } }) : null;
+var Sv = window.SOUV && sb ? window.SOUV({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, render: render, modale: modale, fermerModale: fermerModale, peutGerer: function () { return !S.apercu && aAcces('souvenirs'); } }) : null;
 function chargerSouvenirs() {
   if (!Sv) return Promise.resolve();
   return Sv.charger().then(function () {

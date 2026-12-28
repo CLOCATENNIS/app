@@ -5,10 +5,11 @@ window.SOUVG = function (zone, o) {
   'use strict';
   var sb = o.sb, q = o.q, esc = o.esc, $ = o.$, all = o.all, toast = o.toast, O = window.SOUV_OUTILS;
   if (!O) { zone.innerHTML = '<div class="card empty">Module indisponible : recharge la page.</div>'; return; }
-  var DOS = [], GRP = {}, RES = {}, REG = {}, MED = [], SEL = [];
+  var DOS = [], GRP = {}, RES = {}, REG = {}, MED = [], SEL = [], DEM = [];
   var VALIDEURS = [['bureau', 'Bureau'], ['enseignant', 'Enseignants'], ['coach', 'Coachs'], ['accueil', 'Accueil']];
   var DUREES = [[30, '1 mois'], [90, '3 mois'], [180, '6 mois'], [365, '1 an'], [730, '2 ans'], [0, 'Toujours (pas de suppression)']];
   var onglet = 'dossiers', envoi = false;
+  if (o.id === 'demandes') { o.id = null; if (o.decide) onglet = 'demandes'; } // lien des notifications : #/souvenirs/demandes
   var regDef = function () { return Object.assign({ duree_jours: 365, participation: false, validation: true, validateurs: ['direction'], video_max_min: 3, rappel_jours: 7 }, REG); };
   var ico = function (p, t) { return '<svg width="' + (t || 18) + '" height="' + (t || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
   var CAM = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>';
@@ -22,8 +23,10 @@ window.SOUVG = function (zone, o) {
       q(sb.from('souvenirs_dossier_groupes').select('dossier_id, groupe_id')),
       q(sb.rpc('souv_resume')),
       q(sb.from('reglages_publics').select('valeur').eq('cle', 'souvenirs').maybeSingle()).catch(function () { return null; }),
-      o.chargerGroupes().catch(function () { })
+      o.chargerGroupes().catch(function () { }),
+      o.decide ? q(sb.rpc('souv_demandes_liste')).catch(function () { return []; }) : []
     ]).then(function (r) {
+      DEM = Array.isArray(r[5]) ? r[5] : [];
       DOS = r[0] || []; GRP = {}; RES = {};
       (r[1] || []).forEach(function (x) { (GRP[x.dossier_id] = GRP[x.dossier_id] || []).push(x.groupe_id); });
       (r[2] || []).forEach(function (x) { RES[x.dossier_id] = x; });
@@ -58,6 +61,7 @@ window.SOUVG = function (zone, o) {
     b.push('<span class="badge">' + esc(cibleTxt(d)) + '</span>');
     if (d.participation) b.push('<span class="badge">Participation' + (d.validation ? ' avec validation' : ' libre') + '</span>');
     b.push(d.expire_le ? '<span class="badge">Supprimé le ' + jourFr(d.expire_le) + '</span>' : '<span class="badge">Conservé</span>');
+    if (d.demande_acces && d.cible === 'groupes') b.push('<span class="badge">Accès sur demande</span>');
     if (!d.telechargement) b.push('<span class="badge">Sans téléchargement</span>');
     if (r.a_valider) b.push('<span class="badge b-ac">' + r.a_valider + ' à valider</span>');
     return b.join(' ');
@@ -71,10 +75,12 @@ window.SOUVG = function (zone, o) {
 
   // ---------- Liste des dossiers ----------
   function vueListe() {
-    var n = aValiderTotal();
+    var n = aValiderTotal(), nd = DEM.filter(function (x) { return x.statut === 'attente'; }).length;
     var tabs = '<div class="chips" style="margin:0 0 14px"><button class="chip' + (onglet === 'dossiers' ? ' on' : '') + '" data-ong="dossiers">Dossiers</button><button class="chip' + (onglet === 'valider' ? ' on' : '') + '" data-ong="valider">À valider' + (n ? ' <span class="nb">' + n + '</span>' : '') + '</button>' +
+      (o.decide ? '<button class="chip' + (onglet === 'demandes' ? ' on' : '') + '" data-ong="demandes">Demandes d\'accès' + (nd ? ' <span class="nb">' + nd + '</span>' : '') + '</button>' : '') +
       (o.direction ? '<button class="chip' + (onglet === 'reglages' ? ' on' : '') + '" data-ong="reglages">Réglages</button>' : '') + '</div>';
     if (onglet === 'reglages') return tabs + '<div id="sg-c"></div>';
+    if (onglet === 'demandes') return tabs + vueDemandes();
     if (onglet === 'valider') return tabs + '<div id="sg-c"><div class="skel"></div></div>';
     var l = arbreOuvert(null, 0), plis = DOS.filter(function (d) { return enfants(d.id).length; }), toutOuvert = plis.length && plis.every(function (d) { return estOuvert(d.id); });
     return tabs + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><button class="btn" id="sg-new">' + ico('<path d="M12 5v14M5 12h14"/>') + ' Nouveau dossier</button>' +
@@ -99,6 +105,32 @@ window.SOUVG = function (zone, o) {
     all('[data-mod]', zone).forEach(function (b) { b.onclick = function () { formulaire(dos(b.dataset.mod)); }; });
     if (onglet === 'reglages') vueReglages($('sg-c'));
     if (onglet === 'valider') vueAValider($('sg-c'));
+    all('[data-dem]', zone).forEach(function (b) {
+      b.onclick = function () {
+        var x = b.dataset.dem.split('|'), d = DEM.filter(function (y) { return y.id === x[0]; })[0], ok = x[1] === '1';
+        if (!d) return;
+        if (!ok && d.statut === 'acceptee' && !confirm('Retirer à ' + d.nom + ' l\'accès au dossier « ' + d.titre + ' » ?')) return;
+        b.disabled = true;
+        q(sb.rpc('souv_repondre', { p_demande: d.id, p_ok: ok })).then(function (s) { toast(s === 'acceptee' ? 'Accès accordé, notification envoyée à ' + d.nom : s === 'retiree' ? 'Accès retiré' : 'Demande refusée'); tout(); }).catch(function (e) { b.disabled = false; ko(e); });
+      };
+    });
+  }
+
+  // ---------- Demandes d'accès (direction sportive) ----------
+  function vueDemandes() {
+    var att = DEM.filter(function (x) { return x.statut === 'attente'; }), acc = DEM.filter(function (x) { return x.statut === 'acceptee'; }), non = DEM.filter(function (x) { return x.statut === 'refusee' || x.statut === 'retiree'; });
+    var ligne = function (x, boutons) {
+      return '<div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 14px"><div class="stack" style="flex:1 1 220px;min-width:0;gap:3px">' +
+        '<span><b>' + esc(x.nom) + '</b> → <a href="#/souvenirs/' + x.dossier_id + '">' + esc(x.titre) + '</a></span>' +
+        (x.motif ? '<span class="small">« ' + esc(x.motif) + ' »</span>' : '<span class="small mut">Sans motif</span>') +
+        '<span class="xs mut">' + (x.famille ? esc(x.famille) + (x.groupes ? ' · ' + esc(x.groupes) : ' · aucun groupe') + ' · ' : '') + (x.statut === 'attente' ? 'demandé le ' + jourFr(x.cree_le.slice(0, 10)) : (x.statut === 'acceptee' ? 'accepté le ' : x.statut === 'retiree' ? 'accès retiré le ' : 'refusé le ') + jourFr((x.traite_le || x.cree_le).slice(0, 10))) + '</span></div>' +
+        '<div class="chips" style="flex:none">' + boutons + '</div></div>';
+    };
+    var titre = function (t, n) { return '<h3 style="margin:18px 0 8px">' + t + ' <span class="mut small">' + n + '</span></h3>'; };
+    return (att.length ? '<div class="stack" style="gap:8px">' + att.map(function (x) { return ligne(x, '<button class="btn sm" data-dem="' + x.id + '|1" style="background:var(--ok)">✓ Accepter</button><button class="btn sm ghost" data-dem="' + x.id + '|0">✗ Refuser</button>'); }).join('') + '</div>'
+      : '<div class="card empty mut">Aucune demande en attente. Pour en recevoir, coche « Les autres adhérents peuvent demander l\'accès » sur un dossier réservé à des groupes.</div>') +
+      (acc.length ? titre('Accès accordés', acc.length) + '<div class="stack" style="gap:8px">' + acc.map(function (x) { return ligne(x, '<button class="btn sm ghost" data-dem="' + x.id + '|0" style="color:var(--ko)">Retirer l\'accès</button>'); }).join('') + '</div>' : '') +
+      (non.length ? titre('Refusés ou retirés', non.length) + '<div class="stack" style="gap:8px">' + non.map(function (x) { return ligne(x, '<button class="btn sm ghost" data-dem="' + x.id + '|1">Accepter finalement</button>'); }).join('') + '</div>' : '');
   }
 
   // ---------- Créer / modifier un dossier ----------
@@ -117,7 +149,9 @@ window.SOUVG = function (zone, o) {
       '<label class="chip" data-cp="parent"><input type="radio" name="sf-cible" value="parent" style="display:none">Comme le dossier parent</label>' +
       '<label class="chip"><input type="radio" name="sf-cible" value="club" style="display:none">Tout le club</label>' +
       '<label class="chip"><input type="radio" name="sf-cible" value="groupes" style="display:none">Groupes choisis</label></div>' +
-      '<div id="sf-grp"' + (v.cible === 'groupes' ? '' : ' hidden') + '>' + o.choixGroupes(sel, 'sf-g') + '</div>' +
+      '<div id="sf-grp"' + (v.cible === 'groupes' ? '' : ' hidden') + '>' + o.choixGroupes(sel, 'sf-g') +
+      '<label class="check" style="margin-top:10px"><input type="checkbox" id="sf-dem"' + (v.demande_acces ? ' checked' : '') + '> Les autres adhérents peuvent demander l\'accès</label>' +
+      '<span class="xs mut" style="display:block;padding-left:26px">Ils voient le nom du dossier avec un cadenas, jamais les photos. La direction sportive accepte ou refuse chaque demande.</span></div>' +
       '<span class="xs mut">Les parents voient les dossiers de leurs enfants. Les coachs voient ceux de leurs groupes. Un sous-dossier n\'est visible que si son dossier parent l\'est aussi.</span></div>' +
       '<div class="stack" style="gap:8px"><b class="small">Options</b>' +
       '<label class="check"><input type="checkbox" id="sf-tel"' + (v.telechargement ? ' checked' : '') + '> Les familles peuvent télécharger les photos et vidéos</label>' +
@@ -153,7 +187,7 @@ window.SOUVG = function (zone, o) {
         var du = $('sf-duree').value, exp = du === 'garder' ? (d ? d.expire_le : null) : du === 'date' ? $('sf-date').value || null : +du ? dansJours(+du) : null;
         if (du === 'date' && !exp) return toast('Choisis la date de suppression');
         var val = {
-          titre: titre, description: $('sf-desc').value.trim() || null, parent_id: $('sf-parent').value || null, cible: c,
+          titre: titre, description: $('sf-desc').value.trim() || null, parent_id: $('sf-parent').value || null, cible: c, demande_acces: c === 'groupes' && $('sf-dem').checked,
           telechargement: $('sf-tel').checked, participation: $('sf-part').checked, validation: $('sf-val').checked,
           validateurs: ['direction'].concat(o.lus(p, 'sf-vr')), expire_le: exp
         };

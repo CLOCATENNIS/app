@@ -229,6 +229,7 @@ function visionneuse(liste, depart, o) {
   var s = document.createElement('style'); s.id = 'souv-css';
   s.textContent = '.souv-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(min-width:700px){.souv-grille{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1100px){.souv-grille{grid-template-columns:repeat(5,minmax(0,1fr))}}' +
     '.souv-carte{background:var(--card);border:1px solid var(--bd);border-radius:16px;overflow:hidden;text-decoration:none;color:var(--tx);display:flex;flex-direction:column;min-width:0}' +
+    'button.souv-verrou{padding:0;margin:0;font:inherit;text-align:left;cursor:pointer;width:100%}.souv-verrou{border-style:dashed}' +
     '.souv-couv{aspect-ratio:4/3;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--mut);position:relative;overflow:hidden}.souv-couv img{width:100%;height:100%;object-fit:cover;display:block}' +
     '.souv-couv .souv-dos{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px}' +
     '.souv-t{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}.souv-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
@@ -257,18 +258,19 @@ window.SOUV_OUTILS = { appeler: appeler, televerser: televerser, resumeEnvoi: re
 // ---------- Écrans de l'appli ----------
 window.SOUV = function (ctx) {
   var S = ctx.S, sb = ctx.sb, q = ctx.q, esc = ctx.esc, ic = ctx.ic, $ = ctx.$, toast = ctx.toast;
-  var D = { dossiers: null, resume: {}, medias: {}, droit: {}, reglages: {}, envoi: null, suivi: null };
+  var D = { dossiers: null, verrous: [], resume: {}, medias: {}, droit: {}, reglages: {}, envoi: null, suivi: null };
   var CHAMPS_M = 'id, dossier_id, type, chemin, video_id, duree, largeur, hauteur, statut, auteur, auteur_nom, legende, cree_le, mp4';
 
   function charger() {
-    D.dossiers = null; D.resume = {}; D.medias = {}; D.droit = {};
+    D.dossiers = null; D.verrous = []; D.resume = {}; D.medias = {}; D.droit = {};
     if (!S.user || !sb) { D.dossiers = []; return Promise.resolve(); }
     return Promise.all([
       q(sb.from('souvenirs_dossiers').select('id, parent_id, titre, description, publie, publie_le, expire_le, participation, validation, telechargement, couverture_media, ordre, cree_le').order('ordre').order('cree_le', { ascending: false })),
       q(sb.rpc('souv_resume')),
-      q(sb.from('reglages_publics').select('valeur').eq('cle', 'souvenirs').maybeSingle()).catch(function () { return null; })
+      q(sb.from('reglages_publics').select('valeur').eq('cle', 'souvenirs').maybeSingle()).catch(function () { return null; }),
+      q(sb.rpc('souv_demandables')).catch(function () { return []; }) // dossiers fermés sur lesquels je peux demander l'accès
     ]).then(function (r) {
-      D.dossiers = r[0] || [];
+      D.dossiers = r[0] || []; D.verrous = Array.isArray(r[3]) ? r[3] : [];
       (r[1] || []).forEach(function (x) { D.resume[x.dossier_id] = x; });
       D.reglages = (r[2] && r[2].valeur) || {};
     }).catch(function () { D.dossiers = []; });
@@ -308,6 +310,45 @@ window.SOUV = function (ctx) {
     return '<a class="souv-carte" href="#/souvenirs/' + d.id + '"><span class="souv-couv">' + (c ? '<img data-souv="' + esc(c) + '" alt="" loading="lazy">' : ic('cam', 34)) + badge + '</span>' +
       '<span class="souv-t"><b>' + esc(d.titre) + '</b><span class="xs mut">' + compteTxt(d) + '</span></span></a>';
   }
+  // ---------- Dossiers sur demande : on montre le nom et un cadenas, jamais une photo ----------
+  function verrou(id) { return D.verrous.filter(function (v) { return v.dossier_id === id; })[0] || null; }
+  function verrousDe(id) { return D.verrous.filter(function (v) { return (v.parent_id || null) === (id || null); }); }
+  function etatVerrou(v) { return v.statut === 'attente' ? 'Demande envoyée' : v.statut === 'refusee' ? 'Demande non acceptée' : v.statut === 'retiree' ? 'Accès retiré' : 'Demander l\'accès'; }
+  function carteVerrou(v) {
+    return '<button type="button" class="souv-carte souv-verrou" data-verrou="' + v.dossier_id + '"><span class="souv-couv">' + ic('lock', 34) + '</span>' +
+      '<span class="souv-t"><b>' + esc(v.titre) + '</b><span class="xs' + (v.statut ? ' mut' : '') + '"' + (v.statut ? '' : ' style="color:var(--ac);font-weight:700"') + '>' + etatVerrou(v) + '</span></span></button>';
+  }
+  function lierVerrous(racine) {
+    Array.prototype.forEach.call((racine || document).querySelectorAll('[data-verrou]'), function (b) { b.onclick = function () { fenetreAcces(b.dataset.verrou); }; });
+  }
+  function fenetreAcces(id) {
+    var v = verrou(id); if (!v) return;
+    if (v.statut) {
+      ctx.modale('<div class="stack" style="gap:12px"><b style="font-size:18px;padding-right:36px">' + esc(v.titre) + '</b><span class="small">' +
+        (v.statut === 'attente' ? 'Ta demande est envoyée. Tu recevras une notification dès que le club aura répondu.' : 'Le club n\'a pas ouvert ce dossier à ton compte. Pour en parler, contacte le club.') +
+        '</span><button class="btn line" id="sa-x">Fermer</button></div>', function () { $('sa-x').onclick = ctx.fermerModale; });
+      return;
+    }
+    ctx.modale('<div class="stack" style="gap:12px"><b style="font-size:18px;padding-right:36px">Demander l\'accès à « ' + esc(v.titre) + ' »</b>' +
+      '<span class="mut small">Ce dossier est réservé à certains groupes. Le club lit ta demande et tu reçois une notification avec la réponse.</span>' +
+      '<label class="f">Pourquoi veux-tu voir ce dossier ? <span class="mut" style="font-weight:400">(facultatif)</span><textarea class="f" id="sa-m" rows="3" maxlength="300" placeholder="Ex. mon fils était présent à la fête, j\'étais bénévole…"></textarea></label>' +
+      '<button class="btn" id="sa-ok">Envoyer la demande</button></div>', function () {
+      $('sa-ok').onclick = function () {
+        var b = this; b.disabled = true;
+        q(sb.rpc('souv_demander', { p_dossier: id, p_motif: $('sa-m').value.trim() || null })).then(function (s) {
+          v.statut = s || 'attente'; ctx.fermerModale(); toast(v.statut === 'attente' ? 'Demande envoyée au club' : etatVerrou(v)); ctx.render();
+        }).catch(function () { b.disabled = false; toast('Envoi impossible, réessaie'); });
+      };
+    });
+  }
+  // Lien direct (mail, message) vers un dossier fermé
+  function pageVerrou(v) {
+    var p = dossier(v.parent_id);
+    setTimeout(function () { lierVerrous($('app')); });
+    return entete(v.titre, p ? '#/souvenirs/' + p.id : '#/souvenirs', p ? p.titre : 'Souvenirs') + '<main class="wrap"><section class="card stack" style="gap:10px;text-align:center;padding:26px 18px"><span>' + ic('lock', 34, 'var(--mut)') + '</span>' +
+      '<b>Dossier réservé à certains groupes</b><span class="mut small">' + (v.statut === 'attente' ? 'Ta demande est envoyée. Tu recevras une notification dès que le club aura répondu.' : v.statut ? 'Le club n\'a pas ouvert ce dossier à ton compte. Pour en parler, contacte le club.' : 'Tu peux demander au club à voir ses photos et vidéos.') + '</span>' +
+      (v.statut ? '' : '<button type="button" class="btn" data-verrou="' + v.dossier_id + '">Demander l\'accès</button>') + '</section></main>';
+  }
   function entete(titre, retour, retourTxt, sous) {
     return '<div class="darkhead"><div class="wrap">' + ctx.backLink(retour, retourTxt, true) + '<div class="kicker" style="margin-top:6px">SOUVENIRS DU CLUB</div><h1>' + esc(titre) + '</h1>' + (sous ? '<p class="small" style="color:#c9d6e2;margin:6px 0 0">' + sous + '</p>' : '') + '</div></div>';
   }
@@ -315,10 +356,10 @@ window.SOUV = function (ctx) {
   function pageListe() {
     if (!S.user) return entete('Souvenirs', '#/accueil', 'Accueil') + '<main class="wrap"><section class="card stack" style="gap:10px"><b>Connecte-toi pour voir les souvenirs</b><span class="mut small">Les photos et vidéos du club sont réservées aux familles concernées.</span><a class="btn" href="#/profil">Me connecter</a></section></main>';
     if (D.dossiers === null) { charger().then(function () { if (/^#\/souvenirs\/?$/.test(location.hash)) ctx.render(); }); return entete('Souvenirs', '#/accueil', 'Accueil') + '<main class="wrap"><div class="card empty mut">Chargement…</div></main>'; }
-    var l = visiblesFamille(enfants(null));
-    setTimeout(function () { remplirImages(sb, $('app')); });
+    var l = visiblesFamille(enfants(null)), vr = verrousDe(null);
+    setTimeout(function () { remplirImages(sb, $('app')); lierVerrous($('app')); });
     return entete('Souvenirs', '#/accueil', 'Accueil', 'Les photos et vidéos des moments du club qui te concernent.') + '<main class="wrap">' +
-      (l.length ? '<div class="souv-grille">' + l.map(carte).join('') + '</div>' : '<section class="card stack" style="gap:6px;text-align:center;padding:26px 18px">' + ic('cam', 34, 'var(--mut)') + '<b>Pas encore de souvenirs</b><span class="mut small">Les photos et vidéos des fêtes, stages et animations apparaîtront ici dès que le club les partagera.</span></section>') +
+      (l.length || vr.length ? '<div class="souv-grille">' + l.map(carte).join('') + vr.map(carteVerrou).join('') + '</div>' : '<section class="card stack" style="gap:6px;text-align:center;padding:26px 18px">' + ic('cam', 34, 'var(--mut)') + '<b>Pas encore de souvenirs</b><span class="mut small">Les photos et vidéos des fêtes, stages et animations apparaîtront ici dès que le club les partagera.</span></section>') +
       (ctx.peutGerer() ? '<a class="btn line" href="gestion/#/souvenirs">Gérer les souvenirs (espace gestion)</a>' : '') + '</main>';
   }
 
@@ -364,7 +405,7 @@ window.SOUV = function (ctx) {
     if (aValider.length) h += '<section class="card stack" style="gap:10px;border:2px solid var(--ac)"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>À valider (' + aValider.length + ')</b><button class="btn" id="souv-tout" style="width:auto;min-height:38px">Tout valider</button></div>' +
       '<span class="mut small">Envoyés par les membres. Touche un souvenir pour le voir, puis valide ou refuse.</span><div class="souv-medias">' + aValider.map(function (m, i) { return vignette(m, i, { cle: 'sv' }); }).join('') + '</div></section>';
     h += vus.length ? '<div class="souv-medias" id="souv-grille">' + vus.map(function (m, i) { return vignette(m, i); }).join('') + '</div>'
-      : enfants(id).length ? '' : '<section class="card stack mut small" style="text-align:center;padding:22px">Pas encore de photos ni de vidéos dans ce dossier.</section>';
+      : enfants(id).length || verrousDe(id).length ? '' : '<section class="card stack mut small" style="text-align:center;padding:22px">Pas encore de photos ni de vidéos dans ce dossier.</section>';
     if (d && d.expire_le) h += '<p class="xs mut" style="text-align:center;margin:4px 0 0">Disponible jusqu\'au ' + new Date(d.expire_le + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) + (dr.telechargement ? ' : pense à télécharger tes souvenirs préférés.' : '.') + '</p>';
     z.innerHTML = h;
     remplirImages(sb, z);
@@ -417,17 +458,18 @@ window.SOUV = function (ctx) {
     if (!S.user) return pageListe();
     if (D.dossiers === null) { charger().then(function () { if (location.hash === '#/souvenirs/' + id) ctx.render(); }); return entete('Souvenirs', '#/souvenirs', 'Souvenirs') + '<main class="wrap"><div class="card empty mut">Chargement…</div></main>'; }
     var d = dossier(id);
+    if (!d && verrou(id)) return pageVerrou(verrou(id));
     if (!d) return entete('Souvenirs', '#/souvenirs', 'Souvenirs') + '<main class="wrap"><section class="card stack" style="gap:6px"><b>Dossier introuvable</b><span class="mut small">Ce dossier n\'existe plus, ou il ne concerne pas ta famille.</span><a class="btn line" href="#/souvenirs">Voir tous les souvenirs</a></section></main>';
     var parents = chemin(d), parent = parents[parents.length - 1];
-    var sd = visiblesFamille(enfants(id));
+    var sd = visiblesFamille(enfants(id)), vr = verrousDe(id);
     var h = entete(d.titre, parent ? '#/souvenirs/' + parent.id : '#/souvenirs', parent ? parent.titre : 'Souvenirs', (d.description ? esc(d.description) : '') + (!d.publie ? (d.description ? '<br>' : '') + '<b>Brouillon :</b> visible seulement par l\'équipe du club.' : '')) + '<main class="wrap">';
     if (parents.length > 1) h += '<div class="souv-chemin mut"><a href="#/souvenirs">Souvenirs</a>' + parents.map(function (p) { return ' › <a href="#/souvenirs/' + p.id + '">' + esc(p.titre) + '</a>'; }).join('') + ' › <b>' + esc(d.titre) + '</b></div>';
-    if (sd.length) h += '<div class="souv-grille">' + sd.map(carte).join('') + '</div>';
+    if (sd.length || vr.length) h += '<div class="souv-grille">' + sd.map(carte).join('') + vr.map(carteVerrou).join('') + '</div>';
     h += '<div id="souv-zone" class="stack" style="gap:12px">' + (D.medias[id] ? '' : '<div class="card empty mut">Chargement des photos…</div>') + '</div>';
     if (ctx.peutGerer()) h += '<a class="btn line" href="gestion/#/souvenirs/' + id + '">Gérer ce dossier (espace gestion)</a>';
     h += '</main>';
     setTimeout(function () {
-      remplirImages(sb, $('app'));
+      remplirImages(sb, $('app')); lierVerrous($('app'));
       if (D.medias[id]) remplirZone(id);
       chargerDossier(id).then(function () { if (location.hash === '#/souvenirs/' + id) remplirZone(id); }).catch(function () { var z = $('souv-zone'); if (z) z.innerHTML = '<div class="card empty mut">Impossible de charger les souvenirs. Vérifie ta connexion.</div>'; });
     });
