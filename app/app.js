@@ -5910,7 +5910,15 @@ function infosFil(d) {
     '<span class="xs mut">' + d.membres + ' membre' + (d.membres > 1 ? 's' : '') + (d.categorie ? ' · ' + esc(d.categorie) : '') + '</span></span></div>' +
     (d.description ? '<p class="small" style="margin:0">' + esc(d.description) + '</p>' : '') +
     (d.expire_le ? '<div class="small mut" style="padding:8px 12px;border-radius:12px;background:var(--soft)">' + ic('eph', 14) + ' Discussion éphémère : elle sera fermée le ' + esc(discFin(d, true)) + '.</div>' : '');
-  modale('<div class="stack" style="gap:12px">' + tete + '<b class="small" style="margin-top:4px">Membres</b><div id="inf-l" class="stack" style="gap:0"><div class="small mut">Chargement…</div></div></div>');
+  var eqIc = window.IC && Ic && !S.apercu ? Ic.equipeDuFil(d.id) : null; // discussion d'une équipe interclubs dont je suis capitaine
+  modale('<div class="stack" style="gap:12px">' + tete + (eqIc ? '<button type="button" class="btn" id="inf-aj">' + ic('plus', 18, '#fff') + ' Ajouter quelqu\'un</button><div id="inf-m"></div>' : '') + '<b class="small" style="margin-top:4px">Membres</b><div id="inf-l" class="stack" style="gap:0"><div class="small mut">Chargement…</div></div></div>');
+  if (eqIc) {
+    $('inf-aj').onclick = function () { fermerModale(); Ic.ajouter(eqIc, function () { q(sb.rpc('discussion_membres_liste', { p_disc: d.id })).then(function (l) { if (l && l.length) d.membres = l.length; }).catch(function () { }); }); };
+    Ic.manquants(eqIc).then(function (l) {
+      if (!$('inf-m') || !l.length) return;
+      $('inf-m').innerHTML = '<div class="small" style="padding:10px 12px;border-radius:12px;background:var(--soft)"><b>Pas encore dans la discussion :</b> ' + l.map(function (x) { return esc(x.prenom + ' ' + x.nom) + (x.fil === 'sans_compte' ? ' (pas encore sur l\'appli)' : ''); }).join(', ') + '. Une personne entre toute seule dès sa première connexion.</div>';
+    });
+  }
   q(sb.rpc('discussion_membres_liste', { p_disc: d.id })).then(function (l) {
     if (!$('inf-l')) return;
     l = l || [];

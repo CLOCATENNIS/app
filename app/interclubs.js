@@ -286,15 +286,68 @@ window.IC = function (ctx) {
       q(sb.from('interclub_rencontres').select('*').eq('equipe_id', id)),
       ids.length ? q(sb.from('interclub_dispos').select('rencontre_id, personne_id, reponse').in('rencontre_id', ids)) : vide,
       ids.length ? q(sb.from('interclub_apports').select('rencontre_id, objet, personne_id').in('rencontre_id', ids)) : vide,
-      ids.length ? q(sb.from('interclub_covoit').select('rencontre_id, personne_id, type, places').in('rencontre_id', ids)) : vide
+      ids.length ? q(sb.from('interclub_covoit').select('rencontre_id, personne_id, type, places').in('rencontre_id', ids)) : vide,
+      peutCap(id, 'cap_joueurs') ? q(sb.rpc('ic_effectif', { p_equipe: id })).catch(function () { return []; }) : vide
     ]).then(function (r) {
       var rr = r[1] || [];
       // Joueurs triés par classement FFT, le mieux classé en premier (sans classement : à la fin)
       (r[0] || []).sort(function (a, b) { return (rangClass(b.classement_fft) - rangClass(a.classement_fft)) || String(a.nom).localeCompare(String(b.nom), 'fr') || String(a.prenom).localeCompare(String(b.prenom), 'fr'); });
       D.renc = D.renc.filter(function (x) { return x.equipe_id !== id; }).concat(rr);
-      D.det[id] = { joueurs: r[0] || [], renc: rr, dispos: r[2] || [], apports: r[3] || [], covoit: r[4] || [] };
+      D.det[id] = { joueurs: r[0] || [], renc: rr, dispos: r[2] || [], apports: r[3] || [], covoit: r[4] || [], effectif: Array.isArray(r[5]) ? r[5] : [] };
     });
   }
+  // ----- Effectif et discussion : ce que les capitaines voient et peuvent ajouter -----
+  function pillFil(x) { return x.fil === 'sans_compte' ? ' <span class="ic-pill warn">Pas encore sur l\'appli</span>' : x.fil === 'absent' ? ' <span class="ic-pill warn">Pas dans la discussion</span>' : ''; }
+  function croix(x) { return x.retirable ? '<button type="button" data-icret="' + x.personne_id + '" aria-label="Retirer ' + esc(x.prenom) + '" style="flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--soft);color:var(--tx);font-size:18px;cursor:pointer">×</button>' : ''; }
+  function blocEquipe(e, det) {
+    var cap = peutCap(e.id, 'cap_joueurs'), eff = {}, amis = [], sans = false;
+    (det.effectif || []).forEach(function (x) { eff[x.personne_id] = x; if (x.type === 'discussion') amis.push(x); if (x.fil === 'sans_compte') sans = true; });
+    return '<section class="card stack" style="gap:0"><span class="eyebrow" style="margin-bottom:4px">L\'équipe · ' + det.joueurs.length + ' joueur' + (det.joueurs.length > 1 ? 's' : '') + '</span>' + det.joueurs.map(function (j) {
+      var x = eff[j.personne_id];
+      return '<div class="ic-ligne"><span>' + esc(j.prenom + ' ' + j.nom) + (j.capitaine ? ' <span class="ic-pill cap">' + (j.capitaine === 'adjoint' ? 'Capitaine adjoint' : 'Capitaine') + '</span>' : '') + (x ? pillFil(x) : '') + '</span><span style="display:flex;align-items:center;gap:8px;flex:none"><span class="xs mut">' + esc(j.classement_fft || '') + '</span>' + (x ? croix(x) : '') + '</span></div>';
+    }).join('') +
+      (amis.length ? '<span class="eyebrow" style="margin:14px 0 4px">Aussi dans la discussion</span>' + amis.map(function (x) { return '<div class="ic-ligne"><span>' + esc(x.prenom + ' ' + x.nom) + pillFil(x) + '</span>' + croix(x) + '</div>'; }).join('') : '') +
+      (cap ? (sans ? '<span class="xs mut" style="margin-top:10px">« Pas encore sur l\'appli » : dès que la personne se connecte avec l\'adresse mail donnée au club, elle entre toute seule dans la discussion.</span>' : '') +
+        '<button type="button" class="btn line" style="margin-top:12px" data-icaj="1">' + ic('plus', 18) + ' Ajouter quelqu\'un</button>' : '') + '</section>';
+  }
+  // Ajouter un joueur, ou une personne à la discussion seulement. fini() est appelé après chaque ajout.
+  function fenetreAjout(e, fini) {
+    var t = null, res = [];
+    fenetre('Ajouter quelqu\'un', '<span style="font-size:14px">' + esc(e.nom) + '. <b>Dans l\'équipe</b> : dispos, compo et discussion. <b>Discussion seulement</b> : pour un remplaçant ou un accompagnant.</span>' +
+      '<input class="f" id="ica-q" placeholder="Nom ou prénom d\'un adhérent" autocomplete="off"><div id="ica-r" style="display:flex;flex-direction:column;max-height:50vh;overflow:auto"><span class="xs mut">Tape au moins 2 lettres.</span></div>', function () {
+      var dessiner = function () {
+        var z = $('ica-r'); if (!z) return;
+        if ($('ica-q').value.trim().length < 2) { z.innerHTML = '<span class="xs mut">Tape au moins 2 lettres.</span>'; return; }
+        z.innerHTML = res.length ? res.map(function (p, i) {
+          return '<div class="ic-ligne" style="flex-wrap:wrap"><span style="flex:1 1 150px"><b>' + esc(p.prenom + ' ' + p.nom) + '</b>' + (p.classement_fft ? ' <span class="xs mut">' + esc(p.classement_fft) + '</span>' : '') + (p.compte ? '' : '<br><span class="xs mut">Pas encore sur l\'appli : entrera dans la discussion à sa première connexion</span>') + '</span>' +
+            (p.type === 'joueur' ? '<span class="ic-pill ok">Dans l\'équipe</span>' : '<span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" style="min-height:40px;width:auto;padding:0 14px;font-size:14px" data-icaou="' + i + '|equipe">Dans l\'équipe</button>' +
+              (!e.discussion_id ? '' : p.type === 'discussion' ? '<span class="ic-pill ok">Dans la discussion</span>' : '<button type="button" class="btn line" style="min-height:40px;width:auto;padding:0 14px;font-size:14px" data-icaou="' + i + '|discussion">Discussion seulement</button>') + '</span>') + '</div>';
+        }).join('') : '<span class="xs mut">Personne trouvé.</span>';
+        Array.prototype.forEach.call(z.querySelectorAll('[data-icaou]'), function (b) {
+          b.onclick = function () {
+            var v = b.dataset.icaou.split('|'), p = res[+v[0]]; b.disabled = true;
+            q(sb.rpc('ic_ajouter', { p_equipe: e.id, p_personne: p.personne_id, p_ou: v[1] })).then(function (fil) {
+              p.type = v[1] === 'equipe' ? 'joueur' : 'discussion'; dessiner();
+              toast(p.prenom + (v[1] === 'equipe' ? ' est dans l\'équipe' : ' est dans la discussion') + (fil === 'sans_compte' ? ' (dès sa première connexion à l\'appli)' : ''));
+              if (fini) fini();
+            }).catch(function (x) { b.disabled = false; ko(x); });
+          };
+        });
+      };
+      $('ica-q').focus();
+      $('ica-q').oninput = function () {
+        clearTimeout(t);
+        t = setTimeout(function () {
+          var c = $('ica-q') ? $('ica-q').value.trim() : '';
+          if (c.length < 2) { res = []; return dessiner(); }
+          q(sb.rpc('ic_chercher', { p_equipe: e.id, p_q: c })).then(function (l) { if ($('ica-q') && $('ica-q').value.trim() === c) { res = Array.isArray(l) ? l : []; dessiner(); } }).catch(ko);
+        }, 250);
+      };
+    });
+  }
+  // Depuis la discussion : équipe de ce fil si je peux y ajouter du monde
+  function equipeDuFil(did) { return (D.equipes || []).filter(function (e) { return e.discussion_id === did && peutCap(e.id, 'cap_joueurs'); })[0] || null; }
+  function manquants(e) { return q(sb.rpc('ic_effectif', { p_equipe: e.id })).then(function (l) { return (Array.isArray(l) ? l : []).filter(function (x) { return x.fil && x.fil !== 'dedans'; }); }).catch(function () { return []; }); }
   function recharger(id) { return chargerEquipe(id).then(function () { if (location.hash.indexOf('#/interclubs/' + id) === 0) ctx.render(); }).catch(ko); }
   function nomJ(det, pid, court) { var j = det.joueurs.filter(function (x) { return x.personne_id === pid; })[0]; return j ? (court ? j.prenom + ' ' + String(j.nom || '').charAt(0) + '.' : j.prenom + ' ' + j.nom) : '?'; }
 
@@ -435,9 +488,7 @@ window.IC = function (ctx) {
       (capR ? '<button class="btn line" data-icmod="">' + ic('plus', 18) + ' Ajouter une rencontre</button>' : '') +
       (membre && e.discussion_id ? '<a class="btn navy" href="#/discussion/' + e.discussion_id + '">' + ic('chat', 18, '#fff') + ' Discussion de l\'équipe</a>' : '') +
       blocCalendrier(e, liste, r || {}) + blocClassement(e) +
-      '<section class="card stack" style="gap:0"><span class="eyebrow" style="margin-bottom:4px">L\'équipe · ' + det.joueurs.length + ' joueur' + (det.joueurs.length > 1 ? 's' : '') + '</span>' + det.joueurs.map(function (j) {
-        return '<div class="ic-ligne"><span>' + esc(j.prenom + ' ' + j.nom) + (j.capitaine ? ' <span class="ic-pill cap">' + (j.capitaine === 'adjoint' ? 'Capitaine adjoint' : 'Capitaine') + '</span>' : '') + '</span><span class="xs mut">' + esc(j.classement_fft || '') + '</span></div>';
-      }).join('') + '</section>' +
+      blocEquipe(e, det) +
       (ctx.peutGerer() ? '<a class="btn line" href="gestion/#/interclubs/' + id + '">Gérer l\'équipe (espace gestion)</a>' : '') + '</main>';
   }
 
@@ -445,6 +496,15 @@ window.IC = function (ctx) {
   function lier(e, det, r) {
     var app = $('app'); if (!app) return;
     var tous = function (sel) { return Array.prototype.slice.call(app.querySelectorAll(sel)); };
+    tous('[data-icaj]').forEach(function (b) { b.onclick = function () { fenetreAjout(e, function () { recharger(e.id); }); }; });
+    tous('[data-icret]').forEach(function (b) {
+      b.onclick = function () {
+        var x = (det.effectif || []).filter(function (y) { return y.personne_id === b.dataset.icret; })[0]; if (!x) return;
+        if (!confirm('Retirer ' + x.prenom + ' ' + x.nom + (x.type === 'joueur' ? ' de l\'équipe et de la discussion ?' : ' de la discussion ?'))) return;
+        b.disabled = true;
+        q(sb.rpc('ic_retirer', { p_equipe: e.id, p_personne: x.personne_id })).then(function () { toast(x.prenom + (x.type === 'joueur' ? ' ne fait plus partie de l\'équipe' : ' n\'est plus dans la discussion')); recharger(e.id); }).catch(function (y) { b.disabled = false; ko(y); });
+      };
+    });
     tous('[data-icsel]').forEach(function (b) { b.onclick = function (ev) { ev.preventDefault(); D.sel[e.id] = b.dataset.icsel; ctx.render(); }; });
     tous('[data-icdis]').forEach(function (b) {
       b.onclick = function () {
@@ -613,6 +673,6 @@ window.IC = function (ctx) {
   }
 
   function page(arg) { return arg ? pageEquipe(arg) : pageListe(); }
-  return { charger: charger, page: page, nb: nb, sousTitre: sousTitre };
+  return { charger: charger, page: page, nb: nb, sousTitre: sousTitre, equipeDuFil: equipeDuFil, manquants: manquants, ajouter: function (e, fini) { fenetreAjout(e, function () { delete D.det[e.id]; if (fini) fini(); }); } };
 };
 })();
