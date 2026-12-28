@@ -3682,10 +3682,10 @@ function fftChangements(lu) {
     var p = (l.licence && parLic[lic(l.licence)]) || parNom[cle(l.nom) + '|' + cle(l.prenom)];
     if (!p) { inconnus.push(l); return; }
     var petit = p.date_naissance && age(p.date_naissance) <= 11;
-    var niv = petit && lu.colonnes.niv ? l.niv : undefined; // 12 ans et plus : la colonne Niveau est ignorée
+    var niv = petit && l.niv ? l.niv : undefined; // case vide : le niveau de l'appli est gardé ; 12 ans et plus : la colonne Niveau est ignorée
     if (!l.clt && !l.best && niv === undefined) { vides++; return; }
     var clt = l.clt || p.classement_fft || null, best = fftMeilleur(p.meilleur_classement_fft, l.best, clt);
-    var nivChange = niv !== undefined && (niv || null) !== (p.niveau_fft || null);
+    var nivChange = niv !== undefined && niv !== (p.niveau_fft || null);
     if (clt === (p.classement_fft || null) && best === (p.meilleur_classement_fft || null) && !nivChange) { pareil++; return; }
     changes.push({ p: p, clt: clt, best: best, niv: niv, nivChange: nivChange });
   });
@@ -3707,8 +3707,9 @@ function lireFft(XLSX, buf) {
   }) };
 }
 function nvImportFft() {
-  $('nv-l').innerHTML = '<div class="two"><div class="card stack"><b>1. Exporter depuis ADOC</b><span class="small">Le même export que pour la mise à jour des adhérents (<b>Adhérents → Gestion → Résultats</b>, bouton <b>Excel</b>), avec la colonne du <b>classement</b> (et, si ADOC la propose, le <b>meilleur classement</b>).</span>' +
-    '<div class="stack" style="gap:6px;background:var(--soft);border-radius:12px;padding:10px 12px"><b class="small">Colonnes à mettre dans l\'Excel, dans cet ordre (noms de l\'export ADOC) : Nom · Prénom · Licence · Dernier class. tennis · Meilleur class. tennis · Niveau</b>' +
+  $('nv-l').innerHTML = '<div class="two"><div class="card stack"><b>1. Exporter depuis ADOC</b><span class="small">Le même export que pour la mise à jour des adhérents (<b>Adhérents → Gestion → Résultats</b>, bouton <b>Excel</b>).</span>' +
+    '<b>2. Le déposer ici</b><span class="small">Dépose l\'export ADOC <b>tel quel</b> : l\'appli prend seulement ce qu\'il lui faut.</span><input class="f" type="file" id="ff-f" accept=".xls,.xlsx,.csv"><div id="ff-r"></div>' +
+    '<details style="background:var(--soft);border-radius:12px;padding:10px 12px"><summary class="small" style="cursor:pointer"><b>Voir les colonnes lues par l\'appli</b></summary><div class="stack" style="gap:6px;margin-top:8px">' +
       '<table class="t" style="font-size:13px"><thead><tr><th>Colonne</th><th>Obligatoire</th><th>À quoi elle sert</th></tr></thead><tbody>' +
       '<tr><td><b>Nom</b> et <b>Prénom</b></td><td>Conseillé</td><td>Retrouver le joueur si sa licence n\'est pas dans l\'appli</td></tr>' +
       '<tr><td><b>Licence</b></td><td>Oui</td><td>Retrouver le joueur dans l\'appli (ex. 9212937 L)</td></tr>' +
@@ -3716,8 +3717,7 @@ function nvImportFft() {
       '<tr><td><b>Meilleur class. tennis</b></td><td>Non</td><td>Si absent, l\'appli le calcule au fil des imports</td></tr>' +
       '<tr><td><b>Niveau</b></td><td>Non</td><td>Niveau FFT (ex. « Niveau Rouge »), pris seulement pour les <b>11 ans et moins</b> ; ignoré à partir de 12 ans</td></tr></tbody></table>' +
       '<span class="xs mut">Les autres colonnes de l\'export sont ignorées, l\'ordre n\'a pas d\'importance. Valeurs comme sur Ten\'Up : NC, 40, 30/5, 30/2, 30, 15/4, 15, 5/6, 0, -15… Case vide = on ne touche pas. Évite une 2e colonne « Ancien classement ». Feuille « Détaillé » (export ADOC) ou la première feuille ; en-têtes dans les 8 premières lignes.</span>' +
-      '<button class="btn sm line" id="ff-modele" style="align-self:flex-start">Télécharger un modèle Excel vide</button></div>' +
-    '<b>2. Le déposer ici</b><input class="f" type="file" id="ff-f" accept=".xls,.xlsx,.csv"><div id="ff-r"></div></div>' +
+      '<button class="btn sm line" id="ff-modele" style="align-self:flex-start">Télécharger un modèle Excel vide</button></div></details></div>' +
     '<div class="card stack"><b>Ce que fait l\'import</b><span class="small">• Retrouve chaque joueur par sa licence (sinon nom et prénom).<br>• Met à jour son classement FFT actuel.<br>• Garde toujours le <b>meilleur</b> classement connu : il ne baisse jamais.<br>• Tu vois tous les changements avant de valider.</span>' +
     '<b>Ce qu\'il ne touche jamais</b><span class="small">Le niveau club, fixé par la direction sportive, et tout le reste de la fiche.</span></div></div>';
   $('ff-modele').onclick = function () {
