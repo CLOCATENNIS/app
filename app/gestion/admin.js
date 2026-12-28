@@ -3245,8 +3245,9 @@ var DROITS_FIXES = ['droits', 'acces', 'equipe', 'reglages', 'historique', 'reto
 var DR = { onglet: 'roles', qui: null };
 function vueDroits(m) {
   m.innerHTML = entete('Rôles et accès', 'Qui voit quoi dans la gestion, et qui peut écrire aux familles. Règle d\'abord par rôle, puis ajuste personne par personne (ex. un membre du bureau chargé de la communication). La direction a toujours tout.') +
-    '<div class="chips" style="margin-bottom:14px"><button class="chip' + (DR.onglet === 'roles' ? ' on' : '') + '" data-dro="roles">Par rôle</button><button class="chip' + (DR.onglet === 'perso' ? ' on' : '') + '" data-dro="perso">Par personne</button></div><div id="dr-l"><div class="skel"></div></div>';
+    '<div class="chips" style="margin-bottom:14px"><button class="chip' + (DR.onglet === 'roles' ? ' on' : '') + '" data-dro="roles">Par rôle</button><button class="chip' + (DR.onglet === 'perso' ? ' on' : '') + '" data-dro="perso">Par personne</button>' + (window.IC_OUTILS ? '<button class="chip' + (DR.onglet === 'cap' ? ' on' : '') + '" data-dro="cap">Capitaines d\'interclubs</button>' : '') + '</div><div id="dr-l"><div class="skel"></div></div>';
   all('[data-dro]').forEach(function (b) { b.onclick = function () { DR.onglet = b.dataset.dro; vueDroits(m); }; });
+  if (DR.onglet === 'cap') return droitsCapitaines($('dr-l'));
   var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); if (x[0] === 'adoc') lignes = lignes.concat(DROITS_ADOC); }); lignes = lignes.concat(DROITS_APPLI);
   Promise.all([q(sb.from('acces_roles').select('role, module')), q(sb.rpc('equipe_acces')), q(sb.from('reglages_publics').select('valeur').eq('cle', 'prive_tous')).catch(function () { return []; })]).then(function (r) {
     var R = r[0] || [], E = r[1] || [], tous = !!(r[2] && r[2][0] && r[2][0].valeur === true);
@@ -3300,6 +3301,22 @@ function vueDroits(m) {
     }
     if ($('dr-qui')) $('dr-qui').onchange = function () { DR.qui = this.value; vueDroits(m); };
   }).catch(function () { $('dr-l').innerHTML = '<div class="card empty">Impossible de charger les accès (la mise à jour de la base n\'est peut-être pas encore faite).</div>'; });
+}
+// Capitaines d'interclubs : ce que le club leur permet, sur leur équipe seulement (réglage « interclubs », le même que dans Interclubs › Réglages)
+function droitsCapitaines(box) {
+  var O = window.IC_OUTILS, lire = function () { return q(sb.from('reglages_publics').select('valeur').eq('cle', 'interclubs').maybeSingle()).then(function (r) { return (r && r.valeur) || {}; }); };
+  lire().then(function (R) {
+    box.innerHTML = '<div class="card stack" style="gap:12px"><span class="small">Coche ce que les capitaines et capitaines adjoints peuvent faire, <b>seulement sur leur équipe</b>. La direction peut toujours tout faire. Les capitaines se nomment dans Compétitions › Interclubs.</span>' +
+      O.DROITS_CAP.map(function (d) {
+        return '<label class="small" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" style="width:18px;height:18px;flex:none;margin-top:1px;accent-color:var(--ac)" data-drc="' + d[0] + '"' + (O.droitCap(R, d[0]) ? ' checked' : '') + '><span><b>' + esc(d[1]) + '</b>' + (d[2] ? '<br><span class="xs mut">' + esc(d[2]) + '</span>' : '') + '</span></label>';
+      }).join('') + '</div><p class="mut xs">Chaque case s\'enregistre tout de suite.</p>';
+    all('[data-drc]', box).forEach(function (c) {
+      c.onchange = function () {
+        lire().then(function (v) { v = Object.assign({}, v); v[c.dataset.drc] = c.checked; return q(sb.from('reglages_publics').upsert({ cle: 'interclubs', valeur: v, maj_le: new Date().toISOString() })); })
+          .then(function () { toast('Droit des capitaines enregistré'); }).catch(function () { c.checked = !c.checked; toast('Enregistrement impossible'); });
+      };
+    });
+  }).catch(function () { box.innerHTML = '<div class="card empty">Impossible de charger les droits des capitaines.</div>'; });
 }
 function vueAcces(m) {
   var ROLES_AC = [['direction', 'Direction sportive (tout)'], ['bureau', 'Bureau / président (adhérents, actus, événements, annonces)'], ['accueil', 'Accueil (club house, annonces, cordage, inscriptions, actus)'], ['cordeur', 'Cordeur'], ['enseignant', 'Coach des cours (ses cours dans son agenda, ses groupes, notes, missions)'], ['coach', 'Coach d\'un groupe CLOC\'ARENA ou d\'une animation (saisit les scores, voit les joueurs du groupe)'], ['responsable', 'Responsable d\'un groupe (même chose, sans être coach)']];
@@ -3529,7 +3546,7 @@ var JCAT = {
   personnes: ['Adhérents', 'adhérent', 'adhérents'], foyers: ['Adhérents', 'famille', 'familles', 1], groupe_membres: ['Adhérents', 'joueur dans un groupe', 'joueurs dans des groupes'], creneaux_en_attente: ['Adhérents', 'élève à placer', 'élèves à placer'],
   groupes: ['Groupes', 'groupe', 'groupes'], groupe_liens: ['Groupes', 'lien de discussion', 'liens de discussion'],
   arena_matchs: ['Scores CLOC\'ARENA', 'match', 'matchs'], arena_match_joueurs: ['Scores CLOC\'ARENA', 'joueur de match', 'joueurs de matchs'], arena_points: ['Scores CLOC\'ARENA', 'ligne de points', 'lignes de points', 1], arena_participations: ['Scores CLOC\'ARENA', 'participation', 'participations', 1], arena_formats: ['Scores CLOC\'ARENA', 'format', 'formats'],
-  interclub_equipes: ['Interclubs', 'équipe', 'équipes', 1], interclub_joueurs: ['Interclubs', 'joueur d\'équipe', 'joueurs d\'équipes'], interclub_rencontres: ['Interclubs', 'rencontre', 'rencontres', 1],
+  interclub_equipes: ['Interclubs', 'équipe', 'équipes', 1], interclub_joueurs: ['Interclubs', 'joueur d\'équipe', 'joueurs d\'équipes'], interclub_invites: ['Interclubs', 'personne ajoutée à une discussion', 'personnes ajoutées aux discussions'], interclub_rencontres: ['Interclubs', 'rencontre', 'rencontres', 1],
   double_resultats: ['Double interne', 'score', 'scores'], double_equipes: ['Double interne', 'équipe', 'équipes', 1], double_dispos: ['Double interne', 'disponibilité', 'disponibilités', 1],
   publications: ['Actus', 'actu', 'actus', 1], publication_groupes: ['Actus', 'destinataire d\'actu', 'destinataires d\'actus'], mises_en_avant: ['Réseaux sociaux', 'publication mise en avant', 'publications mises en avant', 1],
   annonces: ['Petites annonces', 'annonce', 'annonces', 1],

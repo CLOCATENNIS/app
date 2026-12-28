@@ -4,8 +4,8 @@
 (function () {
 'use strict';
 var ROLES = [['', 'Joueur'], ['capitaine', 'Capitaine'], ['adjoint', 'Capitaine adjoint']];
-var DROITS = [['cap_tenup', 'Mettre à jour la poule depuis Ten\'Up'], ['cap_rencontres', 'Modifier les rencontres (date, heure, rendez-vous, report, annulation) et corriger les dispos'], ['cap_compo', 'Faire et publier la compo'], ['cap_orga', 'Gérer « qui ramène quoi » et le covoiturage'], ['cap_joueurs', 'Ajouter des joueurs à l\'équipe et des personnes à la discussion (un capitaine ne retire que les personnes ajoutées par un capitaine)']];
-var REG_DEF = { cap_tenup: true, cap_rencontres: true, cap_compo: true, cap_orga: true, cap_joueurs: true, apports: ['Viennoiseries', 'Pain', 'Boissons'], club_fournit: 'Les balles et les clés du club house.', tuto: '', mot_club: '' };
+var DROITS = window.IC_OUTILS.DROITS_CAP; // défini une seule fois, dans interclubs.js
+var REG_DEF = { apports: ['Viennoiseries', 'Pain', 'Boissons'], club_fournit: 'Les balles et les clés du club house.', tuto: '', mot_club: '' };
 function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 window.ICG = function (zone, o) {
@@ -204,7 +204,8 @@ window.ICG = function (zone, o) {
     var R = reg();
     box.innerHTML = '<div class="two"><div class="card stack"><div class="sect" style="margin-top:0">Ce que les capitaines peuvent faire</div>' +
       '<span class="mut xs">Capitaine et capitaine adjoint ont les mêmes droits, seulement sur leur équipe. La direction (et les rôles qui ont le module « Interclubs ») peut toujours tout faire.</span>' +
-      DROITS.map(function (d) { return '<label class="c"><input type="checkbox" data-icdr="' + d[0] + '"' + (R[d[0]] !== false ? ' checked' : '') + '> ' + esc(d[1]) + '</label>'; }).join('') + '</div>' +
+      DROITS.map(function (d) { return '<label class="c"><input type="checkbox" data-icdr="' + d[0] + '"' + (O.droitCap(REG, d[0]) ? ' checked' : '') + '> ' + esc(d[1]) + '</label>' + (d[2] ? '<span class="mut xs" style="display:block;padding-left:26px;margin-top:-4px">' + esc(d[2]) + '</span>' : ''); }).join('') +
+      '<span class="mut xs">Aussi dans Administration › Rôles et accès › Capitaines d\'interclubs.</span></div>' +
       '<div class="card stack"><div class="sect" style="margin-top:0">Valeurs proposées pour une nouvelle équipe</div>' +
       '<label class="l">Qui ramène quoi (une ligne par objet)<textarea class="f" id="icg-a" style="min-height:80px">' + esc((R.apports || []).join('\n')) + '</textarea></label>' +
       '<label class="l">Le club fournit<textarea class="f" id="icg-cf" maxlength="300" style="min-height:60px">' + esc(R.club_fournit || '') + '</textarea></label>' +
