@@ -215,7 +215,21 @@ function prochaine(l) {
   return l.slice().sort(function (x, y) { return String(y.jour || '').localeCompare(String(x.jour || '')); })[0] || null;
 }
 
-window.IC_OUTILS = { photoJpeg: photoJpeg, lienPhoto: lienPhoto, lireTenup: lireTenup, importer: importer, idsLien: idsLien, lienValide: lienValide, tuto: tuto, fenetre: fenetre, fermerFenetre: fermerFenetre, jourCourt: jourCourt, jourLong: jourLong, tableClassement: tableClassement, heureTxt: heureTxt, prochaine: prochaine, rangClass: rangClass, CLASS_ORDRE: CLASS_ORDRE };
+// Ce que les capitaines peuvent faire : [clé du réglage « interclubs », texte, précision, valeur tant que le club n'a rien réglé].
+// La même valeur de départ est dans la base (prive.ic_reglage). Réglé dans Rôles et accès ou dans Interclubs › Réglages.
+var DROITS_CAP = [
+  ['cap_tenup', 'Mettre à jour la poule depuis Ten\'Up', '', true],
+  ['cap_rencontres', 'Modifier les rencontres et corriger les dispos', 'Date, heure, rendez-vous, report, annulation.', true],
+  ['cap_compo', 'Faire et publier la compo', '', true],
+  ['cap_orga', 'Gérer « qui ramène quoi » et le covoiturage', '', true],
+  ['cap_joueurs', 'Ajouter des joueurs à l\'équipe et des personnes à la discussion', 'Un capitaine ne retire que les personnes ajoutées par un capitaine. La direction est prévenue quand l\'équipe change.', true]
+];
+function droitCap(reg, cle) {
+  if (reg && reg[cle] != null) return reg[cle] !== false;
+  var d = DROITS_CAP.filter(function (x) { return x[0] === cle; })[0]; return !d || d[3];
+}
+
+window.IC_OUTILS = { DROITS_CAP: DROITS_CAP, droitCap: droitCap, photoJpeg: photoJpeg, lienPhoto: lienPhoto, lireTenup: lireTenup, importer: importer, idsLien: idsLien, lienValide: lienValide, tuto: tuto, fenetre: fenetre, fermerFenetre: fermerFenetre, jourCourt: jourCourt, jourLong: jourLong, tableClassement: tableClassement, heureTxt: heureTxt, prochaine: prochaine, rangClass: rangClass, CLASS_ORDRE: CLASS_ORDRE };
 
 // ---------- Écrans de l'appli ----------
 window.IC = function (ctx) {
@@ -247,7 +261,7 @@ window.IC = function (ctx) {
     if (mieux && mieux.e) return jourCourt(mieux.r.jour) + ' · ' + mieux.e.nom;
     return 'Dispos, compo, classement';
   }
-  function peutCap(id, action) { return !S.apercu && (ctx.peutGerer() || (D.mes[id] && D.mes[id].capitaine && D.reg[action] !== false)); }
+  function peutCap(id, action) { return !S.apercu && (ctx.peutGerer() || (D.mes[id] && D.mes[id].capitaine && droitCap(D.reg, action))); }
   function entete(titre, retour, retourTxt, sous) {
     return '<div class="darkhead"><div class="wrap">' + ctx.backLink(retour, retourTxt, true) + '<div class="kicker" style="margin-top:6px">INTERCLUBS</div><h1>' + esc(titre) + '</h1>' + (sous ? '<p class="small" style="color:#c9d6e2;margin:6px 0 0">' + sous + '</p>' : '') + '</div></div>';
   }
