@@ -4,8 +4,8 @@
 (function () {
 'use strict';
 var ROLES = [['', 'Joueur'], ['capitaine', 'Capitaine'], ['adjoint', 'Capitaine adjoint']];
-var DROITS = [['cap_tenup', 'Mettre à jour la poule depuis Ten\'Up'], ['cap_rencontres', 'Modifier les rencontres (date, heure, rendez-vous, report, annulation) et corriger les dispos'], ['cap_compo', 'Faire et publier la compo'], ['cap_orga', 'Gérer « qui ramène quoi » et le covoiturage']];
-var REG_DEF = { cap_tenup: true, cap_rencontres: true, cap_compo: true, cap_orga: true, apports: ['Viennoiseries', 'Pain', 'Boissons'], club_fournit: 'Les balles et les clés du club house.', tuto: '', mot_club: '' };
+var DROITS = [['cap_tenup', 'Mettre à jour la poule depuis Ten\'Up'], ['cap_rencontres', 'Modifier les rencontres (date, heure, rendez-vous, report, annulation) et corriger les dispos'], ['cap_compo', 'Faire et publier la compo'], ['cap_orga', 'Gérer « qui ramène quoi » et le covoiturage'], ['cap_joueurs', 'Ajouter des joueurs à l\'équipe et des personnes à la discussion (un capitaine ne retire que les personnes ajoutées par un capitaine)']];
+var REG_DEF = { cap_tenup: true, cap_rencontres: true, cap_compo: true, cap_orga: true, cap_joueurs: true, apports: ['Viennoiseries', 'Pain', 'Boissons'], club_fournit: 'Les balles et les clés du club house.', tuto: '', mot_club: '' };
 function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 window.ICG = function (zone, o) {
@@ -101,7 +101,7 @@ window.ICG = function (zone, o) {
       '<span class="small mut">' + esc([e.saison, e.nb_simples + ' simple' + (e.nb_simples > 1 ? 's' : '') + ' + ' + e.nb_doubles + ' double' + (e.nb_doubles > 1 ? 's' : ''), e.tenup_titre, e.tenup_division].filter(Boolean).join(' · ')) + '</span></div>' +
       '<div class="card"><div class="sect" style="margin-top:0">Joueurs · ' + js.length + '</div><div class="list">' + (js.length ? js.map(function (j) {
         var p = pers(j.personne_id);
-        return '<div class="it"><span class="small"><b>' + esc(nomP(j.personne_id)) + '</b>' + (p && p.classement_fft ? ' <span class="mut xs">' + esc(p.classement_fft) + '</span>' : '') + (p && p.profil === 'jeune' ? ' <span class="badge">jeune</span>' : '') + '</span>' +
+        return '<div class="it"><span class="small"><b>' + esc(nomP(j.personne_id)) + '</b>' + (p && p.classement_fft ? ' <span class="mut xs">' + esc(p.classement_fft) + '</span>' : '') + (p && p.profil === 'jeune' ? ' <span class="badge">jeune</span>' : '') + (j.ajoute_par ? ' <span class="badge">ajouté par un capitaine</span>' : '') + '<span data-icfil="' + j.personne_id + '"></span></span>' +
           '<span style="display:flex;gap:6px;align-items:center"><select class="f" style="width:auto;min-height:32px" data-icrole="' + j.personne_id + '">' + ROLES.map(function (r) { return '<option value="' + r[0] + '"' + ((j.capitaine || '') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select>' +
           '<button class="btn sm ko" data-icdel="' + j.personne_id + '" title="Retirer de l\'équipe">×</button></span></div>';
       }).join('') : '<div class="it mut small">Aucun joueur pour le moment.</div>') + '</div>' +
@@ -121,12 +121,24 @@ window.ICG = function (zone, o) {
       (e.maj_tenup_le ? '<span class="xs mut">Dernière mise à jour le ' + esc(new Date(e.maj_tenup_le).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + (e.maj_tenup_par ? ' par ' + esc(e.maj_tenup_par) : '') + (e.tenup_nom ? '<br>Équipe du club sur Ten\'Up : ' + esc(e.tenup_nom) : '') + '</span>' : '') +
       (Array.isArray(e.classement) && e.classement.length ? O.tableClassement(e.classement, e.tenup_nom, esc) : '') + '</div>' +
       '<div class="card stack"><div class="sect" style="margin-top:0">Discussion de l\'équipe</div>' +
-      (e.discussion_id ? '<span class="small">Joueurs, parents des jeunes, capitaines (animateurs) et direction. Les membres suivent l\'équipe tout seuls.</span><div class="toolbar" style="margin:0"><a class="btn sm line" href="../#/discussion/' + e.discussion_id + '" target="_blank" rel="noopener">Ouvrir</a><button class="btn sm ko" id="icf-filx">Fermer la discussion</button></div>'
+      (e.discussion_id ? '<span class="small">Joueurs, parents des jeunes, capitaines (animateurs) et direction. Les membres suivent l\'équipe tout seuls, même si un compte est créé plus tard.</span><div id="icf-amis"></div><div class="toolbar" style="margin:0"><a class="btn sm line" href="../#/discussion/' + e.discussion_id + '" target="_blank" rel="noopener">Ouvrir</a><button class="btn sm ko" id="icf-filx">Fermer la discussion</button></div>'
         : '<span class="small mut">Pas de discussion pour cette équipe.</span><button class="btn sm" id="icf-fil">Créer la discussion</button>') + '</div>' +
       '<div class="card stack"><div class="sect" style="margin-top:0">Fin de saison</div><button class="btn sm line" id="icf-arch">' + (e.archive ? 'Réactiver l\'équipe' : 'Archiver l\'équipe') + '</button><button class="btn sm ko" id="icf-sup">Supprimer l\'équipe</button>' +
       '<span class="mut xs">Archiver la retire de l\'appli et ferme sa discussion, sans rien effacer. Supprimer efface aussi ses rencontres, dispos et compos.</span></div>' +
       '</div></div>';
     $('icf-mod').onclick = function () { formEquipe(e); };
+    // Qui n'est pas encore dans la discussion, et qui y est sans être joueur
+    q(sb.rpc('ic_effectif', { p_equipe: e.id })).then(function (l) {
+      if (!Array.isArray(l) || !$('icf-mod')) return;
+      l.forEach(function (x) {
+        var b = zone.querySelector('[data-icfil="' + x.personne_id + '"]');
+        if (b && x.type === 'joueur' && (x.fil === 'sans_compte' || x.fil === 'absent')) b.innerHTML = ' <span class="badge b-warn">' + (x.fil === 'sans_compte' ? 'pas encore sur l\'appli' : 'pas dans la discussion') + '</span>';
+      });
+      var am = l.filter(function (x) { return x.type === 'discussion'; });
+      if (!am.length || !$('icf-amis')) return;
+      $('icf-amis').innerHTML = '<div class="xs mut" style="margin-top:6px">Dans la discussion sans être joueurs :</div><div class="list">' + am.map(function (x) { return '<div class="it"><span class="small">' + esc(x.prenom + ' ' + x.nom) + (x.fil === 'sans_compte' ? ' <span class="badge b-warn">pas encore sur l\'appli</span>' : '') + '</span><button class="btn sm ko" data-icami="' + x.personne_id + '" title="Retirer de la discussion">×</button></div>'; }).join('') + '</div>';
+      all('[data-icami]').forEach(function (b) { b.onclick = function () { b.disabled = true; q(sb.rpc('ic_retirer', { p_equipe: e.id, p_personne: b.dataset.icami })).then(function () { toast('Retiré de la discussion'); recharger(); }).catch(function (x) { b.disabled = false; ko(x); }); }; });
+    }).catch(function () { });
     all('[data-icrole]').forEach(function (s) {
       s.onchange = function () { q(sb.from('interclub_joueurs').update({ capitaine: s.value || null }).eq('equipe_id', e.id).eq('personne_id', s.dataset.icrole)).then(function () { toast('Rôle enregistré'); recharger(); }).catch(ko); };
     });
