@@ -61,7 +61,7 @@ window.SOUVG = function (zone, o) {
     b.push('<span class="badge">' + esc(cibleTxt(d)) + '</span>');
     if (d.participation) b.push('<span class="badge">Participation' + (d.validation ? ' avec validation' : ' libre') + '</span>');
     b.push(d.expire_le ? '<span class="badge">Supprimé le ' + jourFr(d.expire_le) + '</span>' : '<span class="badge">Conservé</span>');
-    if (d.demande_acces && d.cible === 'groupes') b.push('<span class="badge">Accès sur demande</span>');
+    if (!d.demande_acces && d.cible === 'groupes') b.push('<span class="badge">Sans demande d\'accès</span>');
     if (!d.telechargement) b.push('<span class="badge">Sans téléchargement</span>');
     if (r.a_valider) b.push('<span class="badge b-ac">' + r.a_valider + ' à valider</span>');
     return b.join(' ');
@@ -128,7 +128,7 @@ window.SOUVG = function (zone, o) {
     };
     var titre = function (t, n) { return '<h3 style="margin:18px 0 8px">' + t + ' <span class="mut small">' + n + '</span></h3>'; };
     return (att.length ? '<div class="stack" style="gap:8px">' + att.map(function (x) { return ligne(x, '<button class="btn sm" data-dem="' + x.id + '|1" style="background:var(--ok)">✓ Accepter</button><button class="btn sm ghost" data-dem="' + x.id + '|0">✗ Refuser</button>'); }).join('') + '</div>'
-      : '<div class="card empty mut">Aucune demande en attente. Pour en recevoir, coche « Les autres adhérents peuvent demander l\'accès » sur un dossier réservé à des groupes.</div>') +
+      : '<div class="card empty mut">Aucune demande en attente. Les adhérents peuvent demander l\'accès à tous les dossiers réservés à des groupes, sauf ceux où l\'option est décochée.</div>') +
       (acc.length ? titre('Accès accordés', acc.length) + '<div class="stack" style="gap:8px">' + acc.map(function (x) { return ligne(x, '<button class="btn sm ghost" data-dem="' + x.id + '|0" style="color:var(--ko)">Retirer l\'accès</button>'); }).join('') + '</div>' : '') +
       (non.length ? titre('Refusés ou retirés', non.length) + '<div class="stack" style="gap:8px">' + non.map(function (x) { return ligne(x, '<button class="btn sm ghost" data-dem="' + x.id + '|1">Accepter finalement</button>'); }).join('') + '</div>' : '');
   }
@@ -136,7 +136,7 @@ window.SOUVG = function (zone, o) {
   // ---------- Créer / modifier un dossier ----------
   function formulaire(d, parentId) {
     var R = regDef(), neuf = !d, interdits = d ? [d.id].concat(descendants(d.id)) : [];
-    var v = d ? Object.assign({}, d) : { titre: '', description: '', parent_id: parentId || null, cible: parentId ? 'parent' : 'groupes', telechargement: true, participation: !!R.participation, validation: R.validation !== false, validateurs: (R.validateurs || ['direction']).slice(), expire_le: R.duree_jours ? dansJours(+R.duree_jours) : null };
+    var v = d ? Object.assign({}, d) : { titre: '', description: '', parent_id: parentId || null, cible: parentId ? 'parent' : 'groupes', demande_acces: true, telechargement: true, participation: !!R.participation, validation: R.validation !== false, validateurs: (R.validateurs || ['direction']).slice(), expire_le: R.duree_jours ? dansJours(+R.duree_jours) : null };
     var sel = (d && GRP[d.id] || []).slice();
     var options = arbre(null).filter(function (x) { return interdits.indexOf(x.d.id) < 0; }).map(function (x) { return '<option value="' + x.d.id + '"' + (v.parent_id === x.d.id ? ' selected' : '') + '>' + '— '.repeat(x.p) + esc(x.d.titre) + '</option>'; }).join('');
     var duree = '<select class="f" id="sf-duree">' + (d ? '<option value="garder" selected>' + (d.expire_le ? 'Garder : supprimé le ' + jourFr(d.expire_le) : 'Garder : conservé') + '</option>' : '') +
@@ -151,7 +151,7 @@ window.SOUVG = function (zone, o) {
       '<label class="chip"><input type="radio" name="sf-cible" value="groupes" style="display:none">Groupes choisis</label></div>' +
       '<div id="sf-grp"' + (v.cible === 'groupes' ? '' : ' hidden') + '>' + o.choixGroupes(sel, 'sf-g') +
       '<label class="check" style="margin-top:10px"><input type="checkbox" id="sf-dem"' + (v.demande_acces ? ' checked' : '') + '> Les autres adhérents peuvent demander l\'accès</label>' +
-      '<span class="xs mut" style="display:block;padding-left:26px">Ils voient le nom du dossier avec un cadenas, jamais les photos. La direction sportive accepte ou refuse chaque demande.</span></div>' +
+      '<span class="xs mut" style="display:block;padding-left:26px">Ils voient le nom du dossier avec un cadenas, jamais les photos. La direction sportive accepte ou refuse chaque demande. Décoche pour cacher complètement le dossier.</span></div>' +
       '<span class="xs mut">Les parents voient les dossiers de leurs enfants. Les coachs voient ceux de leurs groupes. Un sous-dossier n\'est visible que si son dossier parent l\'est aussi.</span></div>' +
       '<div class="stack" style="gap:8px"><b class="small">Options</b>' +
       '<label class="check"><input type="checkbox" id="sf-tel"' + (v.telechargement ? ' checked' : '') + '> Les familles peuvent télécharger les photos et vidéos</label>' +
@@ -187,7 +187,7 @@ window.SOUVG = function (zone, o) {
         var du = $('sf-duree').value, exp = du === 'garder' ? (d ? d.expire_le : null) : du === 'date' ? $('sf-date').value || null : +du ? dansJours(+du) : null;
         if (du === 'date' && !exp) return toast('Choisis la date de suppression');
         var val = {
-          titre: titre, description: $('sf-desc').value.trim() || null, parent_id: $('sf-parent').value || null, cible: c, demande_acces: c === 'groupes' && $('sf-dem').checked,
+          titre: titre, description: $('sf-desc').value.trim() || null, parent_id: $('sf-parent').value || null, cible: c, demande_acces: $('sf-dem').checked,
           telechargement: $('sf-tel').checked, participation: $('sf-part').checked, validation: $('sf-val').checked,
           validateurs: ['direction'].concat(o.lus(p, 'sf-vr')), expire_le: exp
         };
