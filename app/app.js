@@ -1395,7 +1395,7 @@ function contenuRegles(c) {
         'Stage de vacances : <b>5 points</b> de bonus.',
         'Match CLOC\'ARENA Versus (Orange, Vert, ados sélectionnés) : victoire <b>' + (V.tweener_v || 10) + '</b>, défaite <b>' + (V.tweener_d || 4) + '</b>.',
         'Un joueur invité ne marque pas de points ; le joueur du club, lui, marque les siens.'])) +
-      blocRegle('Les classements', pReg('Général, filles, garçons, et un par niveau. En cas d\'égalité : les points, puis le nombre de victoires, puis le nombre de matchs, puis le niveau (le niveau le plus bas passe devant).'));
+      blocRegle('Les classements', pReg('Général, filles, garçons, et un par niveau. Les points d\'abord. À égalité de points : participations, puis victoires, puis matchs joués, puis niveau (le plus petit niveau passe devant).'));
   }
   if (c === 'masters') {
     return blocRegle('C\'est quoi ?', pReg('Le circuit des adultes et des ados compétiteurs, toute la saison, avec deux classements : le <b>Classement ATP</b> et les <b>Rush Points</b>.')) +
@@ -1488,7 +1488,7 @@ function arenaClassement() {
       l.slice(3).map(function (c, i) {
         var me = mes.indexOf(c.personne_id) >= 0;
         return '<div class="rk' + (me ? ' me' : '') + '"><span>' + (i + 4) + '</span><span>' + lien(c, balleArena(c.niveau) + esc(c.joueur) + (me ? ' <span class="xs" style="color:#6f43a0">· ' + (S.compte && S.compte.personne_id === c.personne_id ? 'toi' : 'ta famille') + '</span>' : '')) + '</span><span class="n mut">' + c.participations + '</span><span class="n"><b>' + (+c.points) + '</b></span></div>';
-      }).join('') + '</section><p class="mut xs" style="text-align:center;margin:0 0 6px">Classement par points, puis nombre de participations.</p>';
+      }).join('') + '</section><p class="mut xs" style="text-align:center;margin:0 0 6px">Classement par points. À égalité : participations, puis victoires, puis matchs joués, puis niveau.</p>';
     box.innerHTML = h; lierFiltres();
   }).catch(function () { box.innerHTML = '<section class="card empty">Impossible de charger le classement pour le moment.</section>'; });
 }
