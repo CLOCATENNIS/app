@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 var sb, q, chargerPers, esc, all, toast, $;
-// Classement en direct (arena_classement_v2 : points + 1 par participation ; départage victoires, matchs, niveau),
+// Classement en direct (arena_classement_v2 : points + 1 par participation ; départage participations, victoires, matchs, niveau),
 // dessiné sur les fonds du dossier affiches/. Sans fond, l'appli dessine un fond simple aux bonnes couleurs.
 var AFF = {
   W: 1024, H: 1536, K: 2, // gabarit 1024 x 1536, sortie 2048 x 3072
@@ -212,7 +212,7 @@ function arAffichesPage(box) {
     box.innerHTML = '<div class="card stack" style="margin-bottom:12px"><b>Affiches des classements Tweener</b>' +
       (!P.length ? '' : '<label class="small" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Classement à afficher<select class="f" id="aff-ed" style="width:auto"><option value="">' + esc(r[1].libelle) + ' (en cours)</option>' +
         P.map(function (e) { return '<option value="' + e.id + '"' + (AFF.ed && AFF.ed.id === e.id ? ' selected' : '') + '>' + esc(e.libelle) + ' (classement final)</option>'; }).join('') + '</select></label>') +
-      '<span class="small mut">Toujours à jour : le classement est pris en direct (points + 1 point par participation ; à égalité : victoires, puis matchs, puis niveau). ' +
+      '<span class="small mut">Toujours à jour : le classement est pris en direct (points + 1 point par participation ; à égalité : participations, puis victoires, puis matchs, puis niveau). ' +
       'Image pour WhatsApp et les réseaux, PDF pour imprimer en A3. <b>Coche les pages que tu veux</b> : seules les pages cochées partent dans les téléchargements, le partage et le PDF du lot. Tes choix sont gardés.</span>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap"><button class="btn" id="aff-tout">PDF des pages cochées</button><button class="btn sm ghost" id="aff-tc">Tout cocher</button><button class="btn sm ghost" id="aff-td">Tout décocher</button><span class="mut xs" id="aff-etat"></span></div></div>' +
       '<div class="pgrid" id="aff-l">' + AFF.LISTE.map(function (a) {
