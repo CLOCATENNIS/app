@@ -262,6 +262,8 @@ window.IC = function (ctx) {
     return 'Dispos, compo, classement';
   }
   function peutCap(id, action) { return !S.apercu && (ctx.peutGerer() || (D.mes[id] && D.mes[id].capitaine && droitCap(D.reg, action))); }
+  // Voir toutes les équipes sans rien modifier (droit « interclubs_voir » de Rôles et accès, ex. président)
+  function voit() { return !!(ctx.peutVoir && ctx.peutVoir()); }
   function entete(titre, retour, retourTxt, sous) {
     return '<div class="darkhead"><div class="wrap">' + ctx.backLink(retour, retourTxt, true) + '<div class="kicker" style="margin-top:6px">INTERCLUBS</div><h1>' + esc(titre) + '</h1>' + (sous ? '<p class="small" style="color:#c9d6e2;margin:6px 0 0">' + sous + '</p>' : '') + '</div></div>';
   }
@@ -394,10 +396,10 @@ window.IC = function (ctx) {
         }).join('') + '</div>';
       }).join('') + '</section>';
     }
-    // Qui est dispo : visible par l'équipe ; les capitaines peuvent corriger
+    // Qui est dispo : visible par l'équipe et par ceux qui voient tous les interclubs ; les capitaines peuvent corriger
     var cap = peutCap(e.id, 'cap_rencontres'), groupes = { oui: [], peutetre: [], non: [], rien: [] };
     det.joueurs.forEach(function (j) { groupes[rep[j.personne_id] || 'rien'].push(j); });
-    if (det.joueurs.length && (miens.length || cap)) {
+    if (det.joueurs.length && (miens.length || cap || voit())) {
       var lig = function (cle, titre, cls) {
         if (!groupes[cle].length) return '';
         return '<div class="ic-ligne" style="align-items:flex-start"><span class="ic-pill ' + cls + '">' + titre + ' · ' + groupes[cle].length + '</span><span class="small" style="text-align:right">' + groupes[cle].map(function (j) {
@@ -411,7 +413,7 @@ window.IC = function (ctx) {
   }
   function blocCompo(e, det, r) {
     var cap = peutCap(e.id, 'cap_compo'), c = r.compo || {}, pub = !!r.compo_publiee_le;
-    if (!pub && !cap) return '<section class="card stack" style="gap:4px"><span class="eyebrow">Compo</span><span class="small mut">Pas encore publiée par le capitaine.</span></section>';
+    if (!pub && !cap && !(voit() && r.compo)) return '<section class="card stack" style="gap:4px"><span class="eyebrow">Compo</span><span class="small mut">Pas encore publiée par le capitaine.</span></section>';
     var slots = [], s = c.simples || [], d = c.doubles || [];
     for (var i = 0; i < e.nb_simples; i++) slots.push(['S' + (i + 1), s[i] ? esc(nomJ(det, s[i])) : '<span class="mut">À définir</span>']);
     for (var k = 0; k < e.nb_doubles; k++) { var p = d[k] || []; slots.push(['D' + (k + 1), (p[0] || p[1]) ? esc(p[0] ? nomJ(det, p[0]) : '?') + ' / ' + esc(p[1] ? nomJ(det, p[1]) : '?') : '<span class="mut">À définir</span>']); }

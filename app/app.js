@@ -6120,7 +6120,7 @@ function chargerSouvenirs() {
   }).catch(function () { });
 }
 // Interclubs (interclubs.js) : équipes du club en championnat, dispos, compo, organisation, poule Ten'Up
-var Ic = window.IC && sb ? window.IC({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, render: render, go: go, peutGerer: function () { return !S.apercu && aAcces('interclubs'); } }) : null;
+var Ic = window.IC && sb ? window.IC({ S: S, sb: sb, q: q, esc: esc, ic: ic, $: $, backLink: backLink, toast: toast, render: render, go: go, peutGerer: function () { return !S.apercu && aAcces('interclubs'); }, peutVoir: function () { return !S.apercu && (aAcces('interclubs') || aAcces('interclubs_voir')); } }) : null;
 function chargerInterclubs() {
   if (!Ic) return Promise.resolve();
   return Ic.charger().then(function () {

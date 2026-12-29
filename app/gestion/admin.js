@@ -77,7 +77,7 @@ var ICG = {
 function icg(n, t) { return '<svg width="' + (t || 20) + '" height="' + (t || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICG[n] + '</svg>'; }
 function rubDe(v) { return RUBRIQUES.filter(function (r) { return r[0] && r[1].indexOf(v) >= 0; })[0]; }
 function nomMod(id) { var m = MODULES.filter(function (x) { return x[0] === id; })[0]; return m ? m[1] : id; }
-var NOM_ROLE = { direction: 'Direction sportive', bureau: 'Bureau', accueil: 'Accueil', cordeur: 'Cordeur', enseignant: 'Coach des cours', coach: 'Coach d\'un groupe', responsable: 'Responsable d\'un groupe' };
+var NOM_ROLE = { direction: 'Direction sportive', president: 'Président', bureau: 'Bureau', accueil: 'Accueil', cordeur: 'Cordeur', enseignant: 'Coach des cours', coach: 'Coach d\'un groupe', responsable: 'Responsable d\'un groupe' };
 var TYPES_EVT = { seance: 'Séance', stage: 'Stage', tournoi: 'Tournoi', animation: 'Animation', reunion: 'Réunion / AG', autre: 'Autre' };
 var TYPES_GRP = { niveau: 'Niveaux CLOC\'ARENA', creneau: 'Créneaux de cours', activite: 'Activités', cours: 'Formules ADOC', profil: 'Profils', evenement: 'Événements', autre: 'Autres' };
 var A = { user: null, roles: [], mods: [], groupes: [], pers: null, view: 'accueil' };
@@ -3149,7 +3149,7 @@ var FONCTIONS = [
   ['coach', 'Coach', 'Ses cours dans son agenda, ses groupes, les notes, les missions, écrire à ses groupes.'],
   ['cordeur', 'Cordeur', 'L\'atelier cordage.'],
   ['accueil', 'Accueil', 'Club house, inscriptions, cordage, boutique, messages, annonces.'],
-  ['president', 'Président·e', 'Accès bureau : adhérents, actus, événements, boutique…'],
+  ['president', 'Président·e', 'Accès bureau (adhérents, actus, événements, boutique…) et accès du rôle Président, réglés dans Rôles et accès.'],
   ['vice_president', 'Vice-président·e', 'Accès bureau.'],
   ['tresorier', 'Trésorier·e', 'Accès bureau.'],
   ['secretaire', 'Secrétaire', 'Accès bureau.'],
@@ -3233,7 +3233,7 @@ function vueEquipe(m) {
 }
 
 // ---------- Rôles et accès : par rôle, puis personne par personne (la base applique la même règle) ----------
-var DROITS_ROLES = [['bureau', 'Bureau'], ['accueil', 'Accueil'], ['enseignant', 'Coachs'], ['cordeur', 'Cordeur'], ['coach', 'Coach d\'un groupe'], ['responsable', 'Responsable']];
+var DROITS_ROLES = [['president', 'Président'], ['bureau', 'Bureau'], ['accueil', 'Accueil'], ['enseignant', 'Coachs'], ['cordeur', 'Cordeur'], ['coach', 'Coach d\'un groupe'], ['responsable', 'Responsable']];
 var DROITS_APPLI = [['ecrire_groupes', 'Écrire à n\'importe quel groupe (appli)', 'Les coachs écrivent toujours à leurs propres groupes.'], ['prive', 'Démarrer un message privé (bouton + dans Messages)', 'Les adhérents peuvent toujours répondre.']];
 // sous « Boutique et ardoise » : qui fait quoi sur les commandes
 var DROITS_CMD = [['cmd_encaisser', 'Commandes : noter un paiement au club', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_preparer', 'Commandes : imprimer, mot du coach, annuler', 'Avec l\'accès « Boutique et ardoise ».'], ['cmd_remettre', 'Commandes : remettre à la famille', 'Avec l\'accès « Boutique et ardoise ».']];
@@ -3241,6 +3241,8 @@ var DROITS_CMD = [['cmd_encaisser', 'Commandes : noter un paiement au club', 'Av
 var DROITS_ADOC = [['adoc_identite', 'Infos ADOC : voir l\'identité', 'Nationalité, représentant légal, âge…'], ['adoc_telephones', 'Infos ADOC : voir téléphones et mails', ''], ['adoc_coordonnees', 'Infos ADOC : voir l\'adresse', ''],
   ['adoc_licence', 'Infos ADOC : voir la licence', 'Classements, échelon, ancienneté, réductions accordées…'], ['adoc_offres', 'Infos ADOC : voir les offres', 'Adhésion, formules de cours.'], ['adoc_divers', 'Infos ADOC : voir divers', 'Solde, échéances, badge, réservations, commentaire, saisies libres, compte Ten\'Up.'],
   ['adoc_modifier', 'Infos ADOC : modifier', 'Seulement les infos que la personne voit.']];
+// sous « Interclubs » : voir sans gérer (la gestion donne déjà la vue complète)
+var DROITS_IC = [['interclubs_voir', 'Interclubs : voir toutes les équipes, sans modifier', 'Dispos, compos en préparation, covoiturage, feuilles de match. Pas les discussions.']];
 var DROITS_FIXES = ['droits', 'acces', 'equipe', 'reglages', 'historique', 'retours'];
 var DR = { onglet: 'roles', qui: null };
 function vueDroits(m) {
@@ -3248,7 +3250,7 @@ function vueDroits(m) {
     '<div class="chips" style="margin-bottom:14px"><button class="chip' + (DR.onglet === 'roles' ? ' on' : '') + '" data-dro="roles">Par rôle</button><button class="chip' + (DR.onglet === 'perso' ? ' on' : '') + '" data-dro="perso">Par personne</button>' + (window.IC_OUTILS ? '<button class="chip' + (DR.onglet === 'cap' ? ' on' : '') + '" data-dro="cap">Capitaines d\'interclubs</button>' : '') + '</div><div id="dr-l"><div class="skel"></div></div>';
   all('[data-dro]').forEach(function (b) { b.onclick = function () { DR.onglet = b.dataset.dro; vueDroits(m); }; });
   if (DR.onglet === 'cap') return droitsCapitaines($('dr-l'));
-  var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); if (x[0] === 'adoc') lignes = lignes.concat(DROITS_ADOC); }); lignes = lignes.concat(DROITS_APPLI);
+  var lignes = []; MODULES.forEach(function (x) { lignes.push([x[0], x[1], '']); if (x[0] === 'boutique') lignes = lignes.concat(DROITS_CMD); if (x[0] === 'adoc') lignes = lignes.concat(DROITS_ADOC); if (x[0] === 'interclubs') lignes = lignes.concat(DROITS_IC); }); lignes = lignes.concat(DROITS_APPLI);
   Promise.all([q(sb.from('acces_roles').select('role, module')), q(sb.rpc('equipe_acces')), q(sb.from('reglages_publics').select('valeur').eq('cle', 'prive_tous')).catch(function () { return []; })]).then(function (r) {
     var R = r[0] || [], E = r[1] || [], tous = !!(r[2] && r[2][0] && r[2][0].valeur === true);
     var aRole = function (role, mod) { return R.some(function (x) { return x.role === role && x.module === mod; }); };
