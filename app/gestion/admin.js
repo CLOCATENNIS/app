@@ -1695,7 +1695,7 @@ function arLireScore(txt) {
 // Adresses : #/arena/<circuit> ou #/arena/<onglet>[/<id>] (onglets du Tweener).
 // ---------- Masters et Versus : chacun sa façon de fonctionner (notes Notion « Versus — cahier des charges V1 » et Masters) ----------
 var AR_ONGLETS = {
-  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['defi', 'Tournoi Défi'], ['import', 'Importer des points'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes CLOC\'ARENA'], ['notifs', 'Notifications']],
+  tweener: [['seances', 'Séances'], ['inscriptions', 'Inscriptions'], ['challenge', 'Challenge Week'], ['defi', 'Tournoi Défi'], ['import', 'Importer des points'], ['saisir', 'Saisir un match'], ['historique', 'Historique des saisies'], ['edition', 'Édition'], ['niveaux', 'Niveaux des joueurs'], ['affiches', 'Affiches classement'], ['cartes', 'Cartes CLOC\'ARENA'], ['notifs', 'Notifications']],
   masters: [['classement', 'Classement ATP'], ['rush', 'Rush Points'], ['quetes', 'Quêtes'], ['saisir', 'Saisir un défi'], ['historique', 'Historique des défis'], ['joueurs', 'Participants'], ['finale', 'Tournoi final'], ['notifs', 'Notifications']],
   versus: [['joueurs', 'Joueurs par catégorie'], ['demandes', 'Demandes de terrain'], ['matchs', 'Matchs'], ['litiges', 'Litiges'], ['adoc', 'À saisir dans ADOC'], ['reglages', 'Réglages']]
 };
@@ -2025,7 +2025,7 @@ function arNotifs(box, circuit) {
 }
 function vueArena(m, arg, suite) {
   if (arg === 'tweener' || arg === 'masters' || arg === 'versus') AR.circuit = arg;
-  else if (arg) { AR.tab = arg; if (arg === 'seances' || arg === 'inscriptions') AR.circuit = 'tweener'; } // séances et inscriptions : Tweener
+  else if (arg) { AR.tab = arg; if (arg === 'seances' || arg === 'inscriptions' || arg === 'edition') AR.circuit = 'tweener'; } // séances et inscriptions : Tweener
   var dir = aRole('direction');
   // Tweener : séances et inscriptions (bureau compris). Masters et Versus : direction sportive.
   var tabs = AR_ONGLETS[AR.circuit].filter(function (t) { return t[0] === 'seances' ? peut('evenements') : t[0] === 'inscriptions' ? peut('inscriptions') : (AR.circuit === 'masters' && t[0] === 'joueurs') ? (dir || aRole('enseignant')) : dir; });
@@ -2044,6 +2044,7 @@ function vueArena(m, arg, suite) {
   if (!dir && AR.circuit === 'masters' && AR.tab === 'joueurs') return arMasters(box, 'joueurs'); // les enseignants valident les demandes de retrait
   if (!dir) { box.innerHTML = '<div class="card empty">Réservé à la direction sportive.</div>'; return; }
   if (AR.circuit === 'versus') return arVersus(box, AR.tab);
+  if (AR.tab === 'edition') return window.EditionArena ? window.EditionArena.vue(box, { sb: sb, q: q, esc: esc, all: all, toast: toast, $: $, panneau: panneau, fermer: fermer }) : (box.innerHTML = '<div class="card empty">Page indisponible : recharge la page.</div>'); // edition.js
   if (AR.tab === 'affiches') return window.arAffiches ? window.arAffiches(box, { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Affiches indisponibles : recharge la page.</div>'); // affiches.js
   if (AR.tab === 'cartes') return window.arCartes ? window.arCartes(box, { sb: sb, q: q, chargerPers: chargerPers, esc: esc, all: all, toast: toast, $: $ }) : (box.innerHTML = '<div class="card empty">Cartes indisponibles : recharge la page.</div>'); // cartes.js
   if (AR.tab === 'notifs') return arNotifs(box, AR.circuit);
@@ -3547,7 +3548,7 @@ var JCAT = {
   creneaux: ['Agenda', 'créneau de cours', 'créneaux de cours'], periodes_sans_cours: ['Agenda', 'période sans cours', 'périodes sans cours', 1],
   personnes: ['Adhérents', 'adhérent', 'adhérents'], foyers: ['Adhérents', 'famille', 'familles', 1], groupe_membres: ['Adhérents', 'joueur dans un groupe', 'joueurs dans des groupes'], creneaux_en_attente: ['Adhérents', 'élève à placer', 'élèves à placer'],
   groupes: ['Groupes', 'groupe', 'groupes'], groupe_liens: ['Groupes', 'lien de discussion', 'liens de discussion'],
-  arena_matchs: ['Scores CLOC\'ARENA', 'match', 'matchs'], arena_match_joueurs: ['Scores CLOC\'ARENA', 'joueur de match', 'joueurs de matchs'], arena_points: ['Scores CLOC\'ARENA', 'ligne de points', 'lignes de points', 1], arena_participations: ['Scores CLOC\'ARENA', 'participation', 'participations', 1], arena_formats: ['Scores CLOC\'ARENA', 'format', 'formats'],
+  arena_matchs: ['Scores CLOC\'ARENA', 'match', 'matchs'], arena_editions: ['Scores CLOC\'ARENA', 'édition', 'éditions'], arena_match_joueurs: ['Scores CLOC\'ARENA', 'joueur de match', 'joueurs de matchs'], arena_points: ['Scores CLOC\'ARENA', 'ligne de points', 'lignes de points', 1], arena_participations: ['Scores CLOC\'ARENA', 'participation', 'participations', 1], arena_formats: ['Scores CLOC\'ARENA', 'format', 'formats'],
   interclub_equipes: ['Interclubs', 'équipe', 'équipes', 1], interclub_joueurs: ['Interclubs', 'joueur d\'équipe', 'joueurs d\'équipes'], interclub_invites: ['Interclubs', 'personne ajoutée à une discussion', 'personnes ajoutées aux discussions'], interclub_rencontres: ['Interclubs', 'rencontre', 'rencontres', 1],
   double_resultats: ['Double interne', 'score', 'scores'], double_equipes: ['Double interne', 'équipe', 'équipes', 1], double_dispos: ['Double interne', 'disponibilité', 'disponibilités', 1],
   publications: ['Actus', 'actu', 'actus', 1], publication_groupes: ['Actus', 'destinataire d\'actu', 'destinataires d\'actus'], mises_en_avant: ['Réseaux sociaux', 'publication mise en avant', 'publications mises en avant', 1],

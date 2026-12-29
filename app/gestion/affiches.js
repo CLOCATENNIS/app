@@ -21,7 +21,7 @@ var AFF = {
     { id: 'ro', titre: 'Rouge / Orange', gauche: 'Rouge', droite: 'Orange', fond: 'affiches/fond-rouge-orange.jpg', lay: { L: [41, 229, 478, 1399], R: [544, 232, 980, 1396], logo: [512, 92, 175], date: [512, 191, 15] } },
     { id: 'vj', titre: 'Vert / Jaune', gauche: 'Vert', droite: 'Jaune', fond: 'affiches/fond-vert-jaune.jpg', lay: { L: [42, 234, 476, 1396], R: [543, 234, 980, 1397], logo: [512, 92, 175], date: [512, 191, 15] } }
   ],
-  img: {}, data: null
+  img: {}, data: null, ed: null // ed : édition terminée choisie (vide : classement en cours)
 };
 
 function affNom(p) {
@@ -38,7 +38,7 @@ function affPolices() {
   return Promise.all(['600 20px Inter', '700 20px Inter', '800 20px Inter', 'italic 900 20px Inter', 'italic 700 20px Inter'].map(function (f) { return document.fonts.load(f).catch(function () { }); }));
 }
 function affCharger() {
-  return Promise.all([q(sb.rpc('arena_classement_v2')), chargerPers()]).then(function (r) {
+  return Promise.all([q(AFF.ed ? sb.rpc('arena_edition_classement', { p_id: AFF.ed.id }) : sb.rpc('arena_classement_v2')), chargerPers()]).then(function (r) {
     var P = {}; (r[1] || []).forEach(function (p) { P[p.id] = p; });
     AFF.data = (r[0] || []).map(function (c) { var p = P[c.personne_id] || {}; return { nom: p.nom ? affNom(p) : c.joueur, sexe: c.sexe, niveau: c.niveau, pts: +c.points }; });
     return AFF.data;
@@ -157,16 +157,16 @@ function affDessiner(a, page, idx, total) {
     else if (total > 1) suite = 'page ' + (idx + 1) + '/' + total;
     c.save(); c.shadowColor = '#000'; c.shadowBlur = 8;
     if (L.date[3] === 'bloc') { // date sur plusieurs lignes (coin de l'affiche)
-      var lignes = ['Classement au', jour].concat(suite ? [suite] : []), h = L.date[2] * 1.5, y0 = L.date[1] - (lignes.length - 1) * h / 2;
+      var lignes = (AFF.ed ? ['Classement final', AFF.ed.libelle.split(' · ')[0]] : ['Classement au', jour]).concat(suite ? [suite] : []), h = L.date[2] * 1.5, y0 = L.date[1] - (lignes.length - 1) * h / 2;
       lignes.forEach(function (t, i) { affTexte(c, t, L.date[0], y0 + i * h, 'italic ' + (i === 1 ? 800 : 700) + ' ' + (i === 1 ? L.date[2] + 3 : L.date[2]) + 'px Inter', i === 2 ? (L.acc || '#fff') : '#fff', 'center'); });
-    } else affTexte(c, 'Classement au ' + jour + (suite ? '  ·  ' + suite : ''), L.date[0], L.date[1], 'italic 700 ' + L.date[2] + 'px Inter', '#fff', 'center');
+    } else affTexte(c, (AFF.ed ? 'Classement final · ' + AFF.ed.libelle : 'Classement au ' + jour) + (suite ? '  ·  ' + suite : ''), L.date[0], L.date[1], 'italic 700 ' + L.date[2] + 'px Inter', '#fff', 'center');
     c.restore();
     return cv;
   });
 }
 
 // ---------- export ----------
-function affNomFichier(a, i, total) { return 'CLOCARENA_Tweener_' + a.titre.replace(/[^A-Za-zéèçÉ]+/g, '_').replace(/_+$/, '') + (total > 1 ? '_' + (i + 1) : '') + '.png'; }
+function affNomFichier(a, i, total) { return 'CLOCARENA_Tweener_' + (AFF.ed ? AFF.ed.libelle.replace(/[^A-Za-z0-9É]+/g, '_').replace(/É/g, 'E') + '_' : '') + a.titre.replace(/[^A-Za-zéèçÉ]+/g, '_').replace(/_+$/, '') + (total > 1 ? '_' + (i + 1) : '') + '.png'; }
 function affBlob(cv, type, qual) { return new Promise(function (ok) { cv.toBlob(ok, type || 'image/png', qual); }); }
 function affTelecharger(blob, nom) { var u = URL.createObjectURL(blob), l = document.createElement('a'); l.href = u; l.download = nom; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
 function affJsPDF() {
@@ -207,8 +207,11 @@ function affZoom(cv) {
 // ---------- page ----------
 function arAffichesPage(box) {
   box.innerHTML = '<div class="card"><div class="skel" style="height:120px"></div></div>';
-  affCharger().then(function () {
+  Promise.all([affCharger(), q(sb.rpc('arena_edition_etat')).catch(function () { return null; })]).then(function (r) {
+    var P = (r[1] || {}).passees || [];
     box.innerHTML = '<div class="card stack" style="margin-bottom:12px"><b>Affiches des classements Tweener</b>' +
+      (!P.length ? '' : '<label class="small" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">Classement à afficher<select class="f" id="aff-ed" style="width:auto"><option value="">' + esc(r[1].libelle) + ' (en cours)</option>' +
+        P.map(function (e) { return '<option value="' + e.id + '"' + (AFF.ed && AFF.ed.id === e.id ? ' selected' : '') + '>' + esc(e.libelle) + ' (classement final)</option>'; }).join('') + '</select></label>') +
       '<span class="small mut">Toujours à jour : le classement est pris en direct (points + 1 point par participation ; à égalité : victoires, puis matchs, puis niveau). ' +
       'Image pour WhatsApp et les réseaux, PDF pour imprimer en A3. <b>Coche les pages que tu veux</b> : seules les pages cochées partent dans les téléchargements, le partage et le PDF du lot. Tes choix sont gardés.</span>' +
       '<div class="toolbar" style="margin:0;flex-wrap:wrap"><button class="btn" id="aff-tout">PDF des pages cochées</button><button class="btn sm ghost" id="aff-tc">Tout cocher</button><button class="btn sm ghost" id="aff-td">Tout décocher</button><span class="mut xs" id="aff-etat"></span></div></div>' +
@@ -217,6 +220,7 @@ function arAffichesPage(box) {
           '<div class="aff-prev" style="display:flex;gap:8px;overflow-x:auto"><div class="skel" style="height:180px;width:120px"></div></div>' +
           '<div class="toolbar" style="margin:0"><button class="btn sm" data-affi="' + a.id + '">Image</button><button class="btn sm ghost" data-affp="' + a.id + '">PDF</button><button class="btn sm ghost" data-affs="' + a.id + '">Partager</button></div></div>';
       }).join('') + '</div>';
+    if ($('aff-ed')) $('aff-ed').onchange = function () { var v = this.value; AFF.ed = P.filter(function (e) { return e.id === v; })[0] || null; arAffichesPage(box); };
     var toiles = {}, NB = {};
     // Pages décochées (« general:1 » = 2e page du Général) : tout est coché par défaut, les choix restent d'une fois sur l'autre
     var EXCL = {};

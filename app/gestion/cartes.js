@@ -921,11 +921,13 @@ function arCartesPage(box, cmd) {
     var etatMots = function (n, reste) { return !reste ? 'écrit' : n > 1 ? reste + ' à écrire' : 'à écrire'; };
     var motActuel = function (m) { return CMD.br[m.cle] || { txt: m.it.mot_txt || '', sig: m.it.mot_sig || '' }; };
     // contour du verso = celui du recto ; null si la carte n'existe plus
+    var jourCmd = function (c) { return c && c.created_at ? new Date(c.created_at).toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' }) : null; };
     var palierItem = function (c, it) {
       if (/^coach:/.test(it.carte)) return coachsVente().then(function (lc) { var r = lc.filter(function (x) { return 'coach:' + x.personne_id === it.carte; })[0]; return r ? r.palier || 'or' : null; });
       var pid = c.personne_id;
-      if (!CMD.pal[pid]) { CMD.pal[pid] = q(sb.rpc('arena_tweener_palier', { p: pid })); CMD.pal[pid].catch(function () { delete CMD.pal[pid]; }); }
-      return CMD.pal[pid].then(function (d) { d = d || {}; return it.carte === 'palier' ? d.palier || 'commune' : (d.evenements || []).some(function (e) { return e.id === it.carte; }) ? 'evenement' : null; });
+      var j = jourCmd(c), cle = pid + '|' + (j || ''); // une carte commandée avant une clôture garde son édition
+      if (!CMD.pal[cle]) { CMD.pal[cle] = q(sb.rpc('arena_tweener_palier', { p: pid, p_jour: j })); CMD.pal[cle].catch(function () { delete CMD.pal[cle]; }); }
+      return CMD.pal[cle].then(function (d) { d = d || {}; return it.carte === 'palier' ? d.palier || 'commune' : (d.evenements || []).some(function (e) { return e.id === it.carte; }) ? 'evenement' : null; });
     };
     var ouvrirMot = function (id, oui) {
       var c = CMD.liste.filter(function (x) { return x.id === id; })[0], z = box.querySelector('[data-motz="' + id + '"]'), b = box.querySelector('[data-motb="' + id + '"]'); if (!c || !z) return;
@@ -1028,7 +1030,7 @@ function arCartesPage(box, cmd) {
     var recadrer = function (c, k) {
       var it = c.items[k]; if (!it) return;
       toast('Ouverture de la carte…');
-      Promise.all([donneesJoueur(c.personne_id), imageCarte(it.photo_path)]).then(function (r) {
+      Promise.all([donneesJoueur(c.personne_id, jourCmd(c)), imageCarte(it.photo_path)]).then(function (r) {
         var d = r[0], ph = r[1], nouvelle = null;
         var ki = it.carte === 'palier' ? -1 : (d.evenements || []).map(function (e) { return e.id; }).indexOf(it.carte);
         if (it.carte !== 'palier' && ki < 0) { toast('Événement de la carte introuvable'); return; }
@@ -1163,10 +1165,10 @@ function arCartesPage(box, cmd) {
     var coachsVente = function () { return LCV ? Promise.resolve(LCV) : q(sb.rpc('arena_cartes_coachs_vente')).then(function (l) { LCV = l || []; return LCV; }).catch(function () { return []; }); };
     var choisies = function () { return CMD.liste.filter(function (c) { return CMD.sel[c.id]; }); };
     var libChoisies = function () { return $('cmd-f').value === 'palette' ? (CMD.lib || []).filter(function (c) { return CMD.libSel[c.id]; }) : []; };
-    var donneesJoueur = function (pid) {
+    var donneesJoueur = function (pid, jour) {
       var p = J.filter(function (x) { return x.id === pid; })[0] || {};
-      return Promise.all([q(sb.rpc('arena_tweener_palier', { p: pid })), q(sb.rpc('arena_tweener_carte', { p: pid })).catch(function () { return {}; })]).then(function (r) {
-        return Object.assign({}, r[0], { prenom: p.prenom, nom: p.nom, niveau: p.niveau_arena, sexe: p.sexe, meilleur_niveau: (r[1] || {}).meilleur_niveau });
+      return Promise.all([q(sb.rpc('arena_tweener_palier', { p: pid, p_jour: jour || null })), q(sb.rpc('arena_tweener_carte', { p: pid })).catch(function () { return {}; })]).then(function (r) {
+        return Object.assign({}, r[0], { prenom: p.prenom, nom: p.nom, niveau: p.niveau_arena, sexe: p.sexe, meilleur_niveau: (r[0] || {}).meilleur_niveau || (r[1] || {}).meilleur_niveau });
       });
     };
     var imageCarte = function (chemin) {
@@ -1194,7 +1196,7 @@ function arCartesPage(box, cmd) {
       };
       choisies().forEach(function (c) {
         var lignes = aImprimer(c); if (!lignes.length) return;
-        suite = suite.then(function () { return donneesJoueur(c.personne_id); }).then(function (d) {
+        suite = suite.then(function () { return donneesJoueur(c.personne_id, jourCmd(c)); }).then(function (d) {
           var s2 = Promise.resolve();
           lignes.forEach(function (it) {
             if (/^coach:/.test(it.carte)) {
