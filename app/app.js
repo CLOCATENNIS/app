@@ -1457,20 +1457,28 @@ function chargerClassement() {
   if (S.classement) return Promise.resolve(S.classement);
   return q(sb.rpc('arena_classement')).then(function (d) { S.classement = d || []; return S.classement; });
 }
+function chargerEdition() { // sans réponse : on affiche le classement comme avant
+  if (S.edition) return Promise.resolve(S.edition);
+  return q(sb.rpc('arena_edition_etat')).then(function (d) { S.edition = d; return d; }).catch(function () { return null; });
+}
 function arenaClassement() {
   var box = $('arena-main');
   if (!estAdherent()) { box.innerHTML = carteReservee('Classement réservé aux adhérents du club'); return; }
-  chargerClassement().then(function (all) {
+  // Éditions terminées (29/12/2026) : le choix n'apparaît qu'une fois une édition clôturée
+  Promise.all([chargerEdition(), S.arenaEd ? q(sb.rpc('arena_edition_classement', { p_id: S.arenaEd })) : chargerClassement()]).then(function (rr) {
+    var ED = rr[0], all = rr[1] || [], passees = (ED && ED.passees) || [];
     var filtres = ['Général', 'Filles', 'Garçons'].concat(NIVEAUX);
     var f = S.arenaFiltre;
     var l = all.filter(function (c) { return f === 'Général' || (f === 'Filles' && c.sexe === 'F') || (f === 'Garçons' && c.sexe === 'M') || c.niveau === f; });
     var mes = S.pers.map(function (p) { return p.id; });
     var lien = function (c, inner) { return lienJoueur(c.personne_id, inner); };
-    var h = '<div class="chips">' + filtres.map(function (x) {
+    var h = (!passees.length ? '' : '<div class="chips">' + [{ id: '', libelle: 'Édition ' + ED.numero + ' · en cours' }].concat(passees).map(function (e) {
+      return '<button class="chip ' + ((S.arenaEd || '') === e.id ? 'on' : '') + '" data-edition="' + e.id + '">' + esc(e.libelle) + '</button>';
+    }).join('') + '</div>') + '<div class="chips">' + filtres.map(function (x) {
       var st = NIV[x] && f === x ? ' style="background:' + NIV[x].bg + ';border-color:' + NIV[x].bg + ';color:' + NIV[x].fg + '"' : '';
       return '<button class="chip ' + (f === x ? 'on' : '') + '" data-filtre="' + x + '"' + st + '>' + x + '</button>';
     }).join('') + '</div>';
-    if (!l.length) { box.innerHTML = h + '<section class="card empty">Pas encore de joueur classé ici.</section>'; lierFiltres(); return; }
+    if (!l.length) { box.innerHTML = h + '<section class="card empty">' + (passees.length && !S.arenaEd && !all.length ? 'L\'édition ' + ED.numero + ' commence ! Le classement apparaîtra après les premiers résultats.' : 'Pas encore de joueur classé ici.') + '</section>'; lierFiltres(); return; }
     var p = l.slice(0, 3), ordre = [1, 0, 2], hauteurs = [96, 70, 54], fonds = ['var(--ac)', '#dfe6ec', '#ede3d2'], txt = ['#fff', '#102f4a', '#102f4a'];
     h += '<section class="card podium">' + ordre.map(function (i) {
       var c = p[i]; if (!c) return '<div></div>';
@@ -1490,7 +1498,7 @@ function balleArena(n, t) {
   if (f) return '<img src="balles/' + f + '.webp" alt="' + esc(n) + '" title="' + esc(n) + '" width="' + t + '" height="' + t + '" loading="lazy" style="width:' + t + 'px;height:' + t + 'px;object-fit:contain;vertical-align:middle;margin-right:6px;flex:none">';
   var c = NIV[n]; return c ? '<span title="' + esc(n) + '" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + c.bg + ';vertical-align:middle;margin-right:6px"></span>' : '';
 }
-function lierFiltres() { Array.prototype.forEach.call(document.querySelectorAll('[data-filtre]'), function (b) { b.onclick = function () { S.arenaFiltre = b.dataset.filtre; arenaClassement(); }; }); }
+function lierFiltres() { Array.prototype.forEach.call(document.querySelectorAll('[data-edition]'), function (b) { b.onclick = function () { S.arenaEd = b.dataset.edition; arenaClassement(); }; }); Array.prototype.forEach.call(document.querySelectorAll('[data-filtre]'), function (b) { b.onclick = function () { S.arenaFiltre = b.dataset.filtre; arenaClassement(); }; }); }
 
 function arenaProgramme() {
   var box = $('arena-main'), now = debutJour(new Date());
@@ -1588,6 +1596,9 @@ function blocCircuit(ci) {
       return '<div title="' + esc(fmtCourt(new Date(x.date + 'T12:00:00')) + ' : ' + (+x.cumul) + ' pts') + '" style="flex:1;height:' + Math.max(6, Math.round(+x.cumul / max * 100)) + '%;border-radius:6px 6px 0 0;background:' + (i === pr.length - 1 ? c.bg : 'var(--soft)') + '"></div>';
     }).join('') + '</div></section>';
   }
+  if ((ci.editions || []).length) h += '<section class="card tight"><div class="eyebrow" style="padding:12px 0 4px">Éditions terminées</div>' + ci.editions.map(function (e) {
+    return '<div class="row"><div class="stack"><b class="small">' + esc(e.libelle) + '</b><span class="mut xs">' + e.rang + (e.rang === 1 ? 'er' : 'e') + ' au général' + (e.rang_niveau && e.niveau ? ' · ' + e.rang_niveau + (e.rang_niveau === 1 ? 'er' : 'e') + ' en ' + esc(e.niveau) : '') + ' · ' + e.matchs + ' match' + (e.matchs > 1 ? 's' : '') + '</span></div><b>' + String(+e.points).replace('.', ',') + ' pts</b></div>';
+  }).join('') + '</section>';
   h += '<section class="card tight"><div class="eyebrow" style="padding:12px 0 4px">Derniers matchs</div>' + ((ci.matchs || []).length ? ci.matchs.slice(0, 5).map(function (m) {
     return '<div class="row"><div class="stack"><b class="small">' + (m.partenaires ? 'avec ' + esc(m.partenaires) + ' ' : '') + 'contre ' + esc(m.adversaires || '—') + '</b><span class="mut xs">' + esc(fmtCourt(new Date(m.date + 'T12:00:00'))) + ' · ' + esc(m.format.toLowerCase()) + (m.invite ? ' · invité' : '') + '</span></div>' +
       '<div style="display:flex;gap:8px;align-items:center"><b class="small" style="white-space:nowrap">' + esc(scorePour(m.score, m.equipe)) + '</b><span class="badge" style="background:' + (m.gagne ? 'var(--ok)' : '#f3dcc8') + ';color:' + (m.gagne ? '#fff' : '#5d3a17') + '">' + (m.gagne ? 'Gagné' : 'Perdu') + '</span></div></div>';

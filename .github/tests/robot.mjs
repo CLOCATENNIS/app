@@ -15,7 +15,7 @@ const resultats = []; // { zone, page, ok, detail }
 const note = (zone, page, ok, detail = '') => { resultats.push({ zone, page, ok, detail }); console.log(`${ok ? '✅' : '❌'} ${zone} · ${page}${detail ? ' — ' + detail : ''}`); };
 
 // ---------- 1. Le code se lit sans erreur ----------
-const FICHIERS_JS = ['app/app.js', 'app/gestion/admin.js', 'app/sw.js', 'app/defi-moteur.js', 'app/gestion/defi.js', 'app/boutique.js', 'app/panier.js', 'app/pochette.js', 'app/gestion/boutique.js', 'app/gestion/commandes.js', 'app/gestion/cartes.js', 'app/souvenirs.js', 'app/gestion/souvenirs.js', 'app/interclubs.js', 'app/gestion/interclubs.js', 'app/liens-groupe.js'];
+const FICHIERS_JS = ['app/app.js', 'app/gestion/admin.js', 'app/gestion/edition.js', 'app/sw.js', 'app/defi-moteur.js', 'app/gestion/defi.js', 'app/boutique.js', 'app/panier.js', 'app/pochette.js', 'app/gestion/boutique.js', 'app/gestion/commandes.js', 'app/gestion/cartes.js', 'app/souvenirs.js', 'app/gestion/souvenirs.js', 'app/interclubs.js', 'app/gestion/interclubs.js', 'app/liens-groupe.js'];
 for (const f of FICHIERS_JS) {
   try { new Function(readFileSync(join(RACINE, f), 'utf8')); note('Code', f, true); }
   catch (e) { note('Code', f, false, e.message); }
@@ -100,7 +100,7 @@ const MOCK = {
     responsabilites: [{ role: 'direction', groupe_id: null }],
     fetes: [{ edition: 'noel-2026', titre: 'Fête de Noël', debut: '2026-12-19T13:00:00Z', fin: '2026-12-19T15:00:00Z', actif: true, inscription_ouverte: true, tombola_ouverte: true, prix_ticket: 2, carnet_nb: 5, prix_carnet: 8, tirage_publie: false }]
   },
-  rpc: { mes_acces: ['*'] }
+  rpc: { mes_acces: ['*'], arena_edition_etat: { numero: 2, saison: '2026-2027', libelle: 'Édition 2 · 2026-2027', debut: '2027-01-08', prevue: null, passees: [{ id: 'e1', numero: 1, libelle: 'Édition 1 · 2026-2027', debut: '2026-09-28', fin: '2026-12-31' }], gestion: { joueurs: 2, matchs: 1, participations: 2 } } }
 };
 const MOCK_FAMILLES = { session: null, tables: { fetes: MOCK.tables.fetes, publications: [{ id: 'p', titre: 'Actu de test', texte: 'Texte', publie_le: '2026-11-01T10:00:00Z', urgent: false }] }, rpc: { fete_ma_reponse: { participation: null, tickets: [], familles: 0 } } };
 async function brancherFaux(ctx, mock) {
@@ -130,7 +130,7 @@ for (const [ecran, taille] of [['téléphone', { width: 390, height: 844 }], ['o
 const adminJs = readFileSync(join(RACINE, 'app/gestion/admin.js'), 'utf8');
 const blocModules = (adminJs.match(/var MODULES = \[([\s\S]*?)\n\];/) || [])[1] || '';
 const modules = [...blocModules.matchAll(/^\s*\['([a-z]+)', '((?:[^'\\]|\\.)*)', \[/gm)].map((m) => [m[1], m[2].replace(/\\'/g, '\'')]);
-const sousPages = [['fetes/jeux', 'Jeux'], ['fetes/tombola', 'Tombola'], ['fetes/stage', 'Stages'], ['fetes/noel-2026', 'Fête de Noël']];
+const sousPages = [['fetes/jeux', 'Jeux'], ['fetes/tombola', 'Tombola'], ['fetes/stage', 'Stages'], ['fetes/noel-2026', 'Fête de Noël'], ['arena/edition', 'Édition Tweener'], ['arena/affiches', 'Affiches classement']];
 if (!modules.length) note('Gestion', 'liste des écrans', false, 'impossible de lire MODULES dans admin.js');
 {
   const ctx = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });

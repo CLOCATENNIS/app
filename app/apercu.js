@@ -6,7 +6,7 @@
   'use strict';
   // Lectures dont le résultat ne dépend pas du compte connecté
   var LECTURES = ['apercu_membre', 'comptes_liste', 'places_niveaux', 'nb_inscrits', 'nb_inscrits_liste',
-    'arena_classement', 'arena_classement_circuit', 'arena_resultats', 'arena_pochettes', 'arena_cartes_joueur', 'profil_joueur', 'versus_joueurs',
+    'arena_classement', 'arena_classement_circuit', 'arena_resultats', 'arena_edition_etat', 'arena_edition_classement', 'arena_pochettes', 'arena_cartes_joueur', 'profil_joueur', 'versus_joueurs',
     'masters_classement', 'masters_titres', 'masters_rush', 'masters_finale_noms', 'jeux_a_la_une', 'challenge_public', 'challenge_joueurs',
     'boutique_catalogue', 'annonces_joueurs', 'annonces_contacts', 'cordage_file', 'ic_joueurs'];
   // Lectures qui répondraient pour le compte de la direction : vides en aperçu, sans message
