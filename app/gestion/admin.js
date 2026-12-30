@@ -517,7 +517,7 @@ function vueEvenements(m, arg, O) {
       '<label class="l">Objectif / format (séances)<input class="f" id="v-o" value="' + esc(e.objectif) + '" placeholder="Ex. Flash match"></label>' +
       '<label class="l">Description<textarea class="f" id="v-x">' + esc(e.description) + '</textarea></label>' +
       '<div class="sect">Pour qui ?</div><span class="mut xs">Les familles des groupes choisis le verront dans leur agenda.</span>' + choixGroupes(gsel, 'eg') +
-      '<label class="c"><input type="checkbox" id="v-p"' + (e.public ? ' checked' : '') + '>Visible par tout le monde (même sans compte)</label>' +
+      '<label class="c"><input type="checkbox" id="v-p"' + (e.public ? ' checked' : '') + '>Visible par tout le monde (même sans compte)</label><span class="mut xs" id="v-p-n"></span>' +
       '<div class="sect">Inscriptions</div><label class="c"><input type="checkbox" id="v-io"' + (e.inscription_ouverte ? ' checked' : '') + '>Inscriptions ouvertes dans l\'appli</label>' +
       '<span class="mut xs">Places limitées : soit un total, soit par niveau (ex. 8 Rouge et 8 Violet), soit les deux.</span>' +
       '<div class="row2"><label class="l">Nombre de places au total (vide = illimité)<input class="f" type="number" min="1" id="v-pl" value="' + esc(e.places_max) + '"></label><label class="l">Prix en € (facultatif)<input class="f" inputmode="decimal" id="v-pr" value="' + esc(e.prix_euros == null ? '' : String(e.prix_euros).replace('.', ',')) + '"></label></div>' +
@@ -525,6 +525,17 @@ function vueEvenements(m, arg, O) {
       '<label class="c"><input type="checkbox" id="v-n">Prévenir les familles concernées (messagerie + notification)</label><textarea class="f" id="v-nm" rows="3" maxlength="4000" placeholder="Message aux familles" hidden></textarea>' +
       '<div class="chips"><button class="btn" id="v-ok">Enregistrer</button><button class="btn line" id="v-an">Annuler</button>' + (nouveau ? '' : '<button class="btn ko" id="v-sup">Supprimer</button>') + '</div></div>', function (r) {
       lierChips(r);
+      // « Visible par tout le monde » l'emporte sur les groupes : pour un nouvel événement, la case se décoche dès qu'on choisit un groupe
+      var publicChoisi = !nouveau;
+      var majPublic = function () {
+        var vise = lus(r, 'eg').length, c = $('v-p'); if (!c) return;
+        if (!publicChoisi) c.checked = !vise;
+        $('v-p-n').style.color = c.checked && vise ? 'var(--ko)' : '';
+        $('v-p-n').textContent = c.checked ? (vise ? 'Attention : case cochée, tout le monde voit cet événement, même en dehors des groupes choisis.' : '')
+          : vise ? 'Seules les familles concernées le voient, avec l\'encadrement du club.' : 'Tous les adhérents connectés le voient.';
+      };
+      $('v-p').onchange = function () { publicChoisi = true; majPublic(); };
+      majPublic();
       // Places par niveau : une case par groupe choisi
       var majQuotas = function () {
         all('[data-qt]', r).forEach(function (i) { if (i.value) quotas[i.dataset.qt] = i.value; else delete quotas[i.dataset.qt]; });
@@ -533,7 +544,7 @@ function vueEvenements(m, arg, O) {
           return '<label class="l" style="width:120px">' + esc(nomGroupe(g).replace("CLOC'ARENA ", '')) + '<input class="f" type="number" min="1" data-qt="' + g + '" value="' + esc(quotas[g] || '') + '" placeholder="∞"></label>';
         }).join('') + '</div>' : '';
       };
-      r.addEventListener('change', function (ev) { if (ev.target.name === 'eg') majQuotas(); });
+      r.addEventListener('change', function (ev) { if (ev.target.name === 'eg') { majQuotas(); majPublic(); } });
       if (e.id) q(sb.from('evenement_quotas').select('groupe_id, places').eq('evenement_id', e.id)).then(function (l) { (l || []).forEach(function (x) { quotas[x.groupe_id] = String(x.places); }); majQuotas(); }).catch(majQuotas); else majQuotas();
       var majMsg = function () {
         var st = $('v-st').value, t = $('v-t').value.trim(), dd = combine($('v-d').value, $('v-h1').value);
@@ -4196,7 +4207,7 @@ function jxAgenda(box, JE, enregistrer) {
   var ligne = function () {
     var hd = $('ja-hd').value || '19:00', hf = $('ja-hf').value || '';
     JE.config.evt_h = [hd, hf];
-    return { titre: JE.titre, type: 'animation', debut: combine(JE.jour, hd).toISOString(), fin: hf ? combine(JE.jour, hf).toISOString() : null, lieu: JE.lieu || null, public: true, inscription_ouverte: false, groupe_id: null,
+    return { titre: JE.titre, type: 'animation', debut: combine(JE.jour, hd).toISOString(), fin: hf ? combine(JE.jour, hf).toISOString() : null, lieu: JE.lieu || null, public: JE.public_cible === 'tous', inscription_ouverte: false, groupe_id: null,
       description: 'Inscriptions aux jeux le jour J dans l\'appli. Ici, indique seulement si tu viens.' };
   };
   var creer = function () {
@@ -4611,6 +4622,7 @@ function evtDePage(f, groupes) {
     return q(sb.from('evenements').select('id').eq('fete_edition', f.edition).maybeSingle()).then(function (x) {
       var row = { titre: f.titre, debut: f.debut, fin: f.fin || null, lieu: f.lieu || null };
       var nouveau = !x;
+      if ((nouveau || groupes) && gs.length && (f.public_cible === 'jeunes' || f.public_cible === 'adultes')) row.public = false; // réservée aux jeunes ou aux adultes : pas affichée à tout le monde
       return (x ? q(sb.from('evenements').update(row).eq('id', x.id).select('id').single())
         : q(sb.from('evenements').insert(Object.assign({ type: 'animation', statut: 'prevu', public: true, inscription_ouverte: false, fete_edition: f.edition, created_by: A.user.id, description: f.sous_titre || f.public_vise || null }, row)).select('id').single())
       ).then(function (r) {
@@ -4764,7 +4776,7 @@ function assistantEvenement(typeDepart) {
           var sous = '';
           if (x[0] === 'affiche' && W.f.affiche) sous = '<div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">' + (W.afficheApercu ? '<img src="' + W.afficheApercu + '" alt="" style="width:64px;border-radius:6px">' : '') + '<label class="btn sm line" style="cursor:pointer">' + (W.afficheFichier ? 'Changer d\'image' : 'Choisir l\'image…') + '<input type="file" accept="image/jpeg,image/png,image/webp" id="as-aff" hidden></label><span class="mut xs">' + (W.afficheFichier ? esc(W.afficheFichier.name) : 'Tu peux aussi l\'ajouter plus tard avec « Options ».') + '</span></div>';
           if (x[0] === 'payant' && W.f.payant) sous = '<label class="l" style="margin-top:6px">Prix par personne en €<input class="f" inputmode="decimal" id="as-px" value="' + esc(W.prix) + '" placeholder="Ex. 15"></label>';
-          if (x[0] === 'prevenir' && W.f.prevenir) sous = '<textarea class="f" id="as-msg" rows="3" style="margin-top:6px" placeholder="Message aux adhérents concernés">' + esc(W.message) + '</textarea><span class="mut xs">' + (W.qui === 'groupes' ? 'Envoyé aux familles des groupes choisis.' : 'Envoyé à tout le club (les messages ne se trient pas entre adultes et jeunes).') + '</span>';
+          if (x[0] === 'prevenir' && W.f.prevenir) sous = '<textarea class="f" id="as-msg" rows="3" style="margin-top:6px" placeholder="Message aux adhérents concernés">' + esc(W.message) + '</textarea><span class="mut xs">' + ({ groupes: 'Envoyé aux familles des groupes choisis.', adultes: 'Envoyé aux adultes du club.', jeunes: 'Envoyé aux familles des jeunes du club.' }[W.qui] || 'Envoyé à tout le club.') + '</span>';
           if (x[0] === 'budget' && W.f.budget) sous = '<div class="tw" style="margin-top:6px"><table class="t"><thead><tr><th>Nom</th><th style="width:90px">Prix €</th><th style="width:84px">Qté</th><th style="width:90px">Total</th><th></th></tr></thead><tbody>' + W.budget.map(function (l, i) {
             var t = (parseFloat(String(l.prix).replace(',', '.')) || 0) * (parseFloat(l.qte) || 0);
             return '<tr><td><input class="f" data-asb="' + i + '|nom" value="' + esc(l.nom) + '" placeholder="Ex. Chocolats"></td><td><input class="f" inputmode="decimal" data-asb="' + i + '|prix" value="' + esc(l.prix) + '"></td><td><input class="f" type="number" min="0" data-asb="' + i + '|qte" value="' + esc(l.qte) + '"></td><td class="small">' + euros(t) + '</td><td><button class="btn sm ghost" data-asbx="' + i + '" aria-label="Retirer">×</button></td></tr>';
@@ -4802,15 +4814,19 @@ function assistantEvenement(typeDepart) {
     if ($('as-ok')) $('as-ok').onclick = function () { creer(this); };
   };
   var creer = function (b) {
+    // « Les adultes » et « Les jeunes » : les groupes du même nom, pour que seules ces familles voient l'événement
+    var nomG = { adultes: 'Adultes', jeunes: 'Jeunes' }[W.qui];
+    var gsW = W.qui === 'groupes' ? W.groupes : nomG ? A.groupes.filter(function (g) { return g.type === 'profil' && g.nom === nomG; }).map(function (g) { return g.id; }) : [];
+    if (nomG && !gsW.length) return toast('Groupe « ' + nomG + ' » introuvable (Adhérents → Groupes)');
     b.disabled = true;
     var debut = combine(W.jour, W.hd || '00:00'), fin = W.hf ? combine(W.jourFin || W.jour, W.hf) : null;
-    var row = { titre: W.titre, type: W.type, debut: debut.toISOString(), fin: fin ? fin.toISOString() : null, lieu: W.lieu || null, statut: 'prevu', public: W.qui !== 'groupes',
+    var row = { titre: W.titre, type: W.type, debut: debut.toISOString(), fin: fin ? fin.toISOString() : null, lieu: W.lieu || null, statut: 'prevu', public: W.qui === 'tous',
       inscription_ouverte: W.reponse === 'inscription', places_max: W.reponse === 'inscription' && W.places ? +W.places : null, prix_euros: W.f.payant ? parseFloat(String(W.prix).replace(',', '.')) : null };
     var pc = W.qui === 'adultes' ? 'adultes' : W.qui === 'jeunes' ? 'jeunes' : 'tous', evt = null, page = null, soucis = [];
     var etape = function (p, quoi) { return p.catch(function () { soucis.push(quoi); }); };
     q(sb.from('evenements').insert(row).select('id').single()).then(function (x) {
-      evt = Object.assign({ id: x.id, evenement_groupes: W.groupes.map(function (g) { return { groupe_id: g }; }) }, row);
-      return W.qui === 'groupes' && W.groupes.length ? q(sb.from('evenement_groupes').insert(W.groupes.map(function (g) { return { evenement_id: x.id, groupe_id: g }; }))) : null;
+      evt = Object.assign({ id: x.id, evenement_groupes: gsW.map(function (g) { return { groupe_id: g }; }) }, row);
+      return gsW.length ? q(sb.from('evenement_groupes').insert(gsW.map(function (g) { return { evenement_id: x.id, groupe_id: g }; }))) : null;
     }).then(function () {
       return (W.f.page || W.f.lots) ? etape(creerPageEvt(evt, pc, W.f.lots).then(function (p) { page = p.edition; }), 'la page') : null;
     }).then(function () {
@@ -4818,7 +4834,7 @@ function assistantEvenement(typeDepart) {
       if (W.f.affiche && W.afficheFichier) P.push(etape(envoyerAffiche(W.afficheFichier, 'evenements').then(function (url) { evt.affiche_url = url; return q(sb.from('evenements').update({ affiche_url: url }).eq('id', evt.id)); }), 'l\'affiche'));
       if (W.f.budget) P.push(etape(enregistrerBudget(evt.id, W.budget), 'le budget'));
       if (W.f.une) P.push(etape(ajouterUne(evt, page ? '#/fete/' + page : '#/evenement/' + evt.id, pc), 'la carte à la une'));
-      if (W.f.prevenir) P.push(diffuser({ titre: W.titre, texte: W.message.trim() || W.titre, cible: W.qui === 'groupes' ? 'evenement' : 'tous', evt: evt.id, lien: '#/evenement/' + evt.id, source: 'direct' }));
+      if (W.f.prevenir) P.push(diffuser({ titre: W.titre, texte: W.message.trim() || W.titre, cible: gsW.length ? 'groupes' : 'tous', groupes: gsW.length ? gsW : null, evt: evt.id, lien: '#/evenement/' + evt.id, source: 'direct' }));
       return Promise.all(P);
     }).then(function () {
       fermer();
